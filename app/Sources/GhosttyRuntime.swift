@@ -78,8 +78,6 @@ final class GhosttyRuntime: @unchecked Sendable {
         shell-integration = none
         clipboard-read = deny
         clipboard-write = deny
-        window-padding-x = 18
-        window-padding-y = 12
         """
         ghostty_config_load_string(config,policy,UInt(policy.utf8.count),"geju.conf")
         ghostty_config_finalize(config)

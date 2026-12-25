@@ -5,50 +5,70 @@ import { act, agents, measure, post, receive, states, tilde, title } from './bri
 import { Icon, Tool } from './icons'
 import { Rail } from './rail'
 import { BoardView, Chief, Preferences } from './panels'
+import { clamp, gap, limits, sidebar, sizeTree, type Axis, type Track } from './layout'
 
-function Handle({axis,group}:{axis:'x'|'y';group?:string}) {
-  const isRail = !group
-  const x = axis === 'x'
-  const drag = React.useRef<{target:HTMLElement;rect:DOMRect;value?:number}|undefined>(undefined)
-  const end = (e:React.PointerEvent) => {
-    const state = drag.current
-    if (!state) return
-    drag.current = undefined
-    document.body.classList.remove('sizing')
-    const {target,value} = state
-    if (value !== undefined && e.type!=='pointercancel') {
-      if (group) post('ratio',{target:group,value})
-      else post('width',{value})
+type Drag = {
+  target:HTMLElement; handle:HTMLElement; id:number; start:number; position:number; extent:number
+  value?:number
+}
+function Handle({axis,group,track,value}:{axis:Axis;group?:string;track?:Track;value:number}) {
+  const x = axis==='x'
+  const drag = React.useRef<Drag|undefined>(undefined)
+  const send = (n:number) => {
+    if (group) post('ratio',{target:group,value:n})
+    else post('width',{value:n})
+  }
+  const position = (handle:HTMLDivElement) => {
+    const target=handle.parentElement!
+    const bounds=target.getBoundingClientRect()
+    const line=handle.getBoundingClientRect()
+    // Preserve the point where the user grabbed the handle. A click never nudges it.
+    const position=x ? line.left-bounds.left+(group?line.width/2:0) : line.top-bounds.top+line.height/2
+    return {target,handle,position,extent:x?bounds.width:bounds.height}
+  }
+  const preview = (e:React.PointerEvent) => {
+    const state=drag.current
+    if (!state || state.id!==e.pointerId) return
+    const delta=(x?e.clientX:e.clientY)-state.start
+    if (!delta && state.value===undefined) return
+    const px=state.position+delta
+    const v=clamp(group?px/state.extent:Math.round(px),limits(track,state.extent))
+    if (state.value===v) return
+    state.value=v
+    state.target.style.setProperty('--preview',group?v*100+'%':v+'px')
+    measure()
+  }
+  const finish = (e:React.PointerEvent) => {
+    const state=drag.current
+    if (!state || state.id!==e.pointerId) return
+    if (e.type==='pointerup') preview(e)
+    drag.current=undefined
+    state.handle.classList.remove('dragging')
+    if (e.type==='pointerup' && state.value!==undefined && state.value!==value) {
+      send(state.value)
     } else {
-      target.style.removeProperty('--preview')
+      state.target.style.removeProperty('--preview')
       measure()
     }
   }
-  return <div role="separator" tabIndex={0} aria-label={isRail?'Sidebar width':'Split position'}
-    aria-orientation={x?'vertical':'horizontal'} className={'handle '+axis+(isRail?' rail-handle':'')}
+  return <div role="separator" tabIndex={0} aria-label={group?'Split position':'Sidebar width'}
+    aria-orientation={x?'vertical':'horizontal'} aria-valuenow={group?Math.round(value*100):value}
+    aria-valuemin={group?10:sidebar.min} aria-valuemax={group?90:sidebar.max}
+    className={'handle '+axis+(group?'':' rail-handle')}
     onPointerDown={e=>{
-      if (e.button !== 0) return
+      if (e.button!==0 || drag.current) return
       e.preventDefault()
-      const target = e.currentTarget.parentElement!
-      drag.current = {target,rect:target.getBoundingClientRect()}
       e.currentTarget.setPointerCapture(e.pointerId)
-      document.body.classList.add('sizing')
-    }} onPointerMove={e=>{
-      const state = drag.current
-      if(!state) return
-      const {rect,target} = state
-      const n = x ? e.clientX-rect.left : e.clientY-rect.top
-      state.value = isRail ? Math.min(420,Math.max(202,Math.round(n))) : Math.max(.1,Math.min(.9,n/(x?rect.width:rect.height)))
-      target.style.setProperty('--preview',isRail ? state.value+'px' : state.value*100+'%')
-      measure()
-    }} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}
-    onDoubleClick={()=>group?post('ratio',{target:group,value:.5}):post('width',{value:268})}
+      drag.current={...position(e.currentTarget),start:x?e.clientX:e.clientY,id:e.pointerId}
+      e.currentTarget.classList.add('dragging')
+    }} onPointerMove={preview} onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish}
+    onDoubleClick={()=>send(group ? .5 : sidebar.initial)}
     onKeyDown={e=>{
-      const delta = ['ArrowUp','ArrowLeft'].includes(e.key)?-1:['ArrowDown','ArrowRight'].includes(e.key)?1:0
+      const delta=e.key===(x?'ArrowLeft':'ArrowUp')?-1:e.key===(x?'ArrowRight':'ArrowDown')?1:0
       if (!delta) return
-      const parent = e.currentTarget.parentElement!
-      if (group) post('ratio',{target:group,value:parseFloat(parent.style.getPropertyValue('--ratio'))/100+delta*.04})
-      else post('width',{value:parseInt(parent.style.getPropertyValue('--width'))+delta*8})
+      e.preventDefault()
+      const {position:pos,extent}=position(e.currentTarget)
+      send(clamp(group?pos/extent+delta*.04:Math.round(pos+delta*8),limits(track,extent)))
     }}/>
 }
 
@@ -63,20 +83,22 @@ function Search() {
   </div>
 }
 
-function Split({node,byID,active}:{node:Tree;byID:Map<string,Pane>;active:string}) {
+function Split({node,byID,active,tracks}:{node:Tree;byID:Map<string,Pane>;active:string;tracks:Map<string,Track>}) {
   const ref = React.useRef<HTMLDivElement>(null)
   const ratio = 'ratio' in node ? node.ratio : undefined
   React.useLayoutEffect(()=>{ ref.current?.style.removeProperty('--preview') },[ratio])
   if ('children' in node) {
-    return <div ref={ref} className={'split split-'+node.axis} style={{'--ratio':node.ratio*100+'%'} as React.CSSProperties}>
-      <Split node={node.children[0]} byID={byID} active={active}/>
-      <Handle axis={node.axis} group={node.key}/>
-      <Split node={node.children[1]} byID={byID} active={active}/>
+    const track = tracks.get(node.key)!
+    const style = {'--ratio':node.ratio*100+'%', '--min':track.min+'px', '--end':track.end+'px','--gap':gap+'px'} as React.CSSProperties
+    return <div ref={ref} className={'split split-'+node.axis} style={style}>
+      <Split key={node.children[0].key} node={node.children[0]} byID={byID} active={active} tracks={tracks}/>
+      <Handle axis={node.axis} group={node.key} value={node.ratio} track={track}/>
+      <Split key={node.children[1].key} node={node.children[1]} byID={byID} active={active} tracks={tracks}/>
     </div>
   }
   const pane = byID.get(node.tabs[node.tab])!
   return <div className={'leaf'+(pane.id===active?' active':'')} data-group={node.key}>
-    <div className="tab-row">
+    {node.tabs.length>1 && <div className="tab-row">
       <div className="tabs" role="tablist">{node.tabs.map(id=>{
         const p = byID.get(id)!
         return <div className={'tab '+p.status+(id===pane.id?' picked':'')} key={id}>
@@ -86,26 +108,26 @@ function Split({node,byID,active}:{node:Tree;byID:Map<string,Pane>;active:string
             <span className="truncate">{p.title || agents[p.agent]}</span>
             {p.unread && <i className="unread"/>}
           </button>
-          <Tool name="close" size={12} label="Close terminal" hit={()=>act('close',p)}/>
         </div>
       })}</div>
       <Tool name="plus" size={15} label="New tab in pane  ⌥⌘T" hit={()=>act('tab',pane)}/>
       <div className="grow" onDoubleClick={()=>post('zoom')}/>
       <div className={'leaf-state '+pane.status}><i className="dot"/>{pane.agent!=='shell'?states[pane.status]:''}</div>
-    </div>
+    </div>}
     <div data-pane={pane.id} data-incarnation={pane.incarnation} className="terminal-rect" aria-hidden="true"/>
   </div>
 }
 
 function Toolbar({s,w,p}:{s:DesktopSnapshot;w:Space;p:Pane}) {
-  return <header className={'toolbar'+(!s.sidebarVisible?' pad':'')}>
+  return <header data-titlebar className={'toolbar'+(!s.sidebarVisible?' pad':'')}>
     {!s.sidebarVisible && <Tool name="sidebar" label="Show sidebar  ⌘B" hit={()=>post('sidebar')}/>}
-    <button className="crumbs" onClick={()=>act('select',p)} title={p.cwd}>
+    <div className="crumbs" title={p.cwd}>
       <Icon name="folder" size={15}/><b className="truncate">{title(w)}</b>
       <Icon name="right" size={11}/><span className="truncate">{p.agent==='shell' ? tilde(p.cwd) : agents[p.agent]}</span>
-    </button>
+    </div>
     <div className="grow"/>
     {s.mode==='terminal' && <div className="layout-tools">
+      <Tool name="plus" label="New tab in pane  ⌥⌘T" hit={()=>act('tab',p)}/>
       <Tool name="search" label="Find  ⌘F" on={s.search} hit={()=>post('find')}/>
       <Tool name="x" label="Split right  ⌘D" hit={()=>post('x')}/>
       <Tool name="y" label="Split down  ⇧⌘D" hit={()=>post('y')}/>
@@ -120,14 +142,6 @@ function Toolbar({s,w,p}:{s:DesktopSnapshot;w:Space;p:Pane}) {
   </header>
 }
 
-function fits(tree:Tree, width:number, height:number):boolean {
-  if ('tabs' in tree) return width>=146 && height>=106
-  const horiz=tree.axis==='x'
-  return tree.children.every((child,i)=>{
-    const share=i===0?tree.ratio:1-tree.ratio
-    return fits(child,horiz?width*share-2:width,horiz?height:height*share-2)
-  })
-}
 function App({s}:{s:DesktopSnapshot}) {
   const ref = React.useRef<HTMLDivElement>(null)
   const w = s.workspaces.find(o=>o.id===s.current)!
@@ -144,13 +158,16 @@ function App({s}:{s:DesktopSnapshot}) {
     window.addEventListener('resize',update)
     return ()=>{ observer.disconnect();window.removeEventListener('resize',update) }
   },[s.layout])
+  const {minimum,tracks} = sizeTree(w.tree)
   const compact = !s.zoomed && s.mode==='terminal' && 'children' in w.tree && space[0]>0 &&
-    !fits(w.tree,space[0],space[1]-(s.search?36:0))
+    (minimum.x>space[0] || minimum.y>space[1]-(s.search?36:0))
   const ids=w.panes.map(item=>item.id)
   const tree = s.zoomed ? {key:p.id,tabs:[p.id],tab:0} :
     compact ? {key:'compact',tabs:ids,tab:ids.indexOf(p.id)} : w.tree
+  // Compact mode can change mid-drag. Keep the tentative width until the
+  // host commits a layout or the pointer gesture is cancelled.
+  React.useLayoutEffect(()=>{ ref.current?.style.removeProperty('--preview') },[s.layout,s.sidebar])
   React.useLayoutEffect(()=>{
-    ref.current?.style.removeProperty('--preview')
     const obs = new ResizeObserver(()=>measure())
     document.querySelectorAll<HTMLElement>('[data-pane],#root').forEach(n=>obs.observe(n))
     const tab = document.querySelector<HTMLElement>('.leaf.active .tab.picked')
@@ -159,15 +176,16 @@ function App({s}:{s:DesktopSnapshot}) {
     return ()=>obs.disconnect()
   },[s.generation,s.layout,compact,s.active])
   React.useLayoutEffect(()=>{measure()},[s])
-  const style = {'--width':(s.sidebarVisible?s.sidebar:0)+'px'} as React.CSSProperties
+  const width = !s.navigation && s.sidebar===268 ? sidebar.initial : s.sidebar
+  const style = {'--width':(s.sidebarVisible?width:0)+'px'} as React.CSSProperties
   return <div ref={ref} style={style} data-theme={s.theme} className={'app'+(s.sidebarVisible?'':' no-rail')}>
-    {s.sidebarVisible && <><Rail s={s} w={w}/><Handle axis="x"/></>}
+    {s.sidebarVisible && <><Rail s={s} w={w}/><Handle axis="x" value={width}/></>}
     <div className="main">
       <Toolbar s={s} w={w} p={p}/>
       <div className="work">
         <div className="center" ref={center} data-compact={compact}>
           {s.mode==='board' ? <BoardView s={s} w={w}/> : s.mode==='settings' ? <Preferences s={s} w={w}/> :
-            <>{s.search && <Search/>}<div className="canvas"><Split node={tree} byID={byID} active={s.active}/></div></>}
+            <>{s.search && <Search/>}<div className="canvas"><Split key={tree.key} node={tree} byID={byID} active={s.active} tracks={tracks}/></div></>}
         </div>
         {s.chief && s.mode!=='settings' && <Chief key={w.id} s={s} w={w}/>}
       </div>

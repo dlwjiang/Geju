@@ -26,12 +26,26 @@ export const tilde = (path:string) => path.replace(/^\/Users\/[^/]+(?=\/|$)/,'~'
 export function title(w:Space) {
   return w.name || leaf(w.home) || 'Workspace'
 }
-export function age(ts:number,now:number) {
-  const diff = Math.max(0,Math.floor((now-ts)/1000))
-  if (diff < 60) return 'now'
-  if (diff < 3600) return Math.floor(diff/60)+'m'
-  if (diff < 86400) return Math.floor(diff/3600)+'h'
-  return Math.floor(diff/86400)+'d'
+// Send the unoccupied parts of both title bars along with the pane geometry.
+// macOS gets the original mouseDown for dragging. Buttons, form fields and the
+// divider stay in WebKit, including on a narrow window or a hidden sidebar.
+function titlebarSpans() {
+  const spans:{x:number;end:number;h:number}[]=[]
+  for (const el of document.querySelectorAll<HTMLElement>('[data-titlebar]')) {
+    const r=el.getBoundingClientRect()
+    const controls=Array.from(el.querySelectorAll('button,input,a,[tabindex],[draggable=true]'),
+      item=>item.getBoundingClientRect()).filter(item=>item.width>0).sort((a,b)=>a.left-b.left)
+    let x=Math.max(76,r.left)
+    const take=(end:number)=>{
+      if (end>x) spans.push({x,end,h:r.bottom})
+    }
+    for (const control of controls) {
+      take(Math.min(r.right,control.left))
+      x=Math.max(x,control.right)
+    }
+    take(r.right)
+  }
+  return spans
 }
 
 let scheduled = 0
@@ -45,10 +59,11 @@ export function measure(force = false) {
       const r = el.getBoundingClientRect()
       return {key:el.dataset.pane,incarnation:el.dataset.incarnation,x:r.x,y:r.y,w:r.width,h:r.height}
     })
-    const signature = JSON.stringify([current?.layout,width,height,frames])
+    const titlebar=titlebarSpans()
+    const signature = JSON.stringify([current?.layout,width,height,frames,titlebar])
     if (last === signature) return
     last = signature
-    post('frames',{frames,width,height,batch:++batch,compact:!!document.querySelector('[data-compact="true"]')})
+    post('frames',{frames,titlebar,width,height,batch:++batch,compact:!!document.querySelector('[data-compact="true"]')})
   }
   if (force || document.hidden) {
     if (scheduled) cancelAnimationFrame(scheduled)

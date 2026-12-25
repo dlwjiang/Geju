@@ -10,40 +10,44 @@ The build machine used arm64 macOS 27.0.1, Xcode 27.1, Apple Swift 6.4 in Swift 
 
 | Check | Evidence |
 | --- | --- |
-| `npm run check` | TypeScript, Swift shared tests, CLI build, shell syntax, packaged model checksums, host type checking with the pinned SDK and 47 Node tests passed. The 31 project tests and 16 Relay tests had zero failures and zero skips. |
+| `npm run check` | TypeScript, Swift shared tests, CLI build, shell syntax, packaged model checksums, host type checking with the pinned SDK and 52 Node tests passed. The 36 project tests and 16 Relay tests had zero failures and zero skips. |
 | Launch commands | `npm run dev -- --prepare` and `npm start -- --prepare` verified existing builds and compiled both profiles from a Git archive with no prebuilt app. This used cached GhosttyKit and npm packages offline in a directory containing spaces. Both signatures passed. [Launcher tests](../verification/launch.test.mjs) also exercise first use, repeat use, a native rebuild, a running app and a mismatched bundle with inert replacements for the compiler, installer, opener and watcher. GUI launch remains a user check. |
 | Swift reference tests | 16 lifecycle traces, 30,000 randomized state events, 5,000 randomized layout operations, 12,000 ring reads, full 64-pane snapshot, unnamed Unix socket pair with peer PID and UID checks, replay and duplicate approval checks. The 139 native projections across the 16 traces agreed with the desktop labels, SQLite ticket reducer, phone status and unread recipient after every step. |
 | Shell and resume | Original zsh startup chain, existing functions and aliases, NVM-style PATH, argv quoting, credential removal, stdio MCP tools, separate conversation IDs in the same folder, cold restore without tokens and rejection of ambiguous selectors. |
 | Controller | Actual SQLite WAL lease fencing, gap recovery, at-most-once task claim, stale enrichment rejection, ticket history, explicit status overrides, duplicate requests, deadlines and all directed graphs on four vertices for wait-cycle detection. |
+| Native interactions | [AppKit and WebKit tests](../app/Tests/Interactions.swift) used ⌘N and ⌘T menu events, verified focused PTYs and hit-tested title bars with both sidebar states. A real WebKit drag changed only the intended native frame dimension, first by 55 points in width and then by 45 points in height. The positions survived a UI reload. A 53-point sidebar drag crossed into compact mode and back while held without changing the focused terminal or saved split ratios. Workspace reorder, history, direct session jumps, inline rename and sidebar resizing passed. |
+| Sidebar | A [synthetic fixture](../app/Tests/FlightStrips.fixture.js) renders five workspaces with 28 sessions. At 448 points wide the first six-session card measures roughly 183 points tall. The check covers one-line rows, focus, title cleanup, elapsed time and port filtering. [Offline tests](../verification/desktop.test.ts) also exercise nested layout constraints and the sidebar model. |
 | Native integration | Real macOS PTYs, layout and selection of panes, marked text, native input during reload, WebKit termination callback recovery, one-use tool reviews through a remount, local preemption, restart, child exit and stale-generation rejection. Twenty synthetic agent identities across 17 workspaces were checked by switching the selected Board. A separate Ghostty zsh launch invoked a disposable stand-in CLI after the first valid frame. |
 | Relay | Tested the real HTTP handler without listening, one-use pairing, origin checks, read-only denials, scoped drafts and approvals, stream recovery, login clearing, deltas, no blind retry, and the bundled TermPrism model running locally. An offline 390 × 844 WKWebView rendered the roster, Board, Chief, review arguments and terminal text. Permission changes disabled input. Locking cleared terminal content. |
 | `npm run build` and `npm run build:stable` | Both optimized bundles passed deep, strict ad-hoc signature verification. Each was about 40 MiB on disk. The fixed build has no DEV checkout key. The DEV UI and controller revision markers were unchanged by packaging the fixed build. |
 
 ### Timing sample
 
-One successful native fixture run on this Mac after workspace scoping. These are wall-clock observations from the harness, including its polling interval. The app bundles are optimized. The fixture host is a separately compiled test executable.
+One successful run of `npm run test:desktop` on this Mac with the interaction regressions included. These are wall-clock observations from the harness, including its polling interval. The app bundles are optimized. The fixture host is a separately compiled test executable.
 
 | Measurement | Samples | Median | p95 |
 | --- | ---: | ---: | ---: |
-| Injected PTY text to screen text observable during a UI reload | 25 | 2.13 ms | 2.57 ms |
-| UI reload request to accepted layout with 20 PTYs | 25 | 38.84 ms | 44.40 ms |
-| Atomic CSS revision change to computed style in WebKit | 20 | 5.79 ms | 7.83 ms |
-| Supervised warm restart to first SQLite-backed Board | 20 | 70.68 ms | 76.82 ms |
+| Injected PTY text to screen text observable during a UI reload | 25 | 2.09 ms | 3.35 ms |
+| UI reload request to accepted layout with 20 PTYs | 25 | 37.79 ms | 40.38 ms |
+| Atomic CSS revision change to computed style in WebKit | 20 | 6.18 ms | 7.35 ms |
+| Supervised warm restart to first SQLite-backed Board | 20 | 83.19 ms | 98.74 ms |
 
-The first native pane and accepted layout took 237 ms from the test's UI load call. The separate four-pane reload took 30 ms. The twenty-terminal run checked foreground process identities and all twenty initial echoes. Echo timings use injected text and a synchronous text read. They exclude the physical keyboard, display presentation and human perception. Reload polling can add about 10 ms. The CSS sample starts with prepared assets and excludes editor saves, watcher debounce and compilation. The child uses inherited pipes in the test. The shipping controller uses the host’s private Unix socket for requests. This sample falls inside the proposed 200 ms controller target for the fixture. The live workload and a comparison with classic cmux remain open.
+The first native pane and accepted layout took 230 ms from the test's UI load call. The separate four-pane reload took 25 ms. The twenty-terminal run checked foreground process identities and all twenty initial echoes. Echo timings use injected text and a synchronous text read. They exclude the physical keyboard, display presentation and human perception. Reload polling can add about 10 ms. The CSS sample starts with prepared assets and excludes editor saves, watcher debounce and compilation. The child uses inherited pipes in the test. The shipping controller uses the host’s private Unix socket for requests. This sample falls inside the proposed 200 ms controller target for the fixture. The live workload and a comparison with classic cmux remain open.
+
+### Interaction regression
+
+The initial fixture called split commands directly, only split the newest right-hand child and tested window size changes. That missed a CSS dependency on the first child's own ratio, a missing ⌘N binding and a hard-coded drag area above the sidebar. The old build received a 55-point drag and left the first pane at 499 points wide. The regression now splits the first child, tests native hit targets, sends mouse events through WKWebView and checks Ghostty frames before and after mouse-up. The invisible test does not physically move an onscreen window.
 
 ### Reproduce
 
-Run these from the checkout with a local macOS GUI session. The two smoke steps compile a fixture and run it against the packaged DEV resources. They leave local WebKit snapshots in `.build/screens`. A WebKit-only screenshot excludes the separate native terminal views.
+Run these in a macOS GUI session. The desktop test uses a signed copy in `.build/check/desktop` and its own assets. It can run alongside an active DEV app without replacing the bundle or changing the watcher markers. Local WebKit screenshots under `.build/screens` include `flight-strips.png`. They omit the native traffic lights and terminal views.
 
 ```sh
 npm run check
-npm run build
-npm run build:stable
-bash scripts/verify-build.sh
-bash scripts/native-smoke.sh compile
-bash scripts/native-smoke.sh run
+npm run test:desktop
 ```
+
+To check the normal distribution bundles separately, quit the affected apps when safe to end their shells, then run `npm run build`, `npm run build:stable` and `bash scripts/verify-build.sh`.
 
 The native smoke test uses [NativeSmoke.swift](../app/Tests/NativeSmoke.swift), [FixtureChannel.swift](../app/Tests/FixtureChannel.swift), [the test-only pipe client](../verification/pipe-client.mjs) and [a phone fixture](../verification/phone-fixture.mjs). The phone fixture disables networking, supplies synthetic state and schedules the DOM commit callback with a timer because the invisible window has no reliable display clock. It does not exercise iOS Safari’s frame scheduler or service worker lifecycle.
 
@@ -99,7 +103,7 @@ Task expiry uses the next deadline from SQLite and reconciliation after restart.
 Use a disposable project and harmless prompts. These steps intentionally require an actual user session. Stop before granting a permission you do not want to test.
 
 1. **Start with local terminals.** Open DEV alongside cmux and the fixed copy. In each Geju shell run `geju status` and `printf '%s\n' "$GEJU_SOCK"`. Expect distinct paths, the correct surface and a ready controller. Avoid sharing the contents of launch or shell credential variables. Check your usual shell configuration, one existing listening service’s port, and a linked Git worktree branch.
-2. **Check real input.** Compose Chinese text with the system IME, select and copy a multiline string, paste into a safe text field, drag a file, move the window between displays and run VoiceOver across the sidebar and terminal. Resize splits and try shortcuts with a web text field focused. Look for duplicate input, wrong-pane actions, clipped views or lost focus.
+2. **Check real input.** Drag the title bar in the middle of the window, repeat with the sidebar hidden and confirm that the window follows the pointer. Compose Chinese text with the system IME, select and copy a multiline string, paste into a safe text field, drag a file, move the window between displays and run VoiceOver across the sidebar and terminal. Resize splits and try shortcuts with a web text field focused. Look for duplicate input, wrong-pane actions, clipped views or lost focus.
 3. **Try each installed CLI.** Use a simple question, a tool that requests permission, a local denial, a background worker and a normal exit. Check the correct strip, pending badge and ticket. Reopen DEV after a safe quit. Confirm it shows a fresh shell and offers only the correct saved conversation. An old prompt must never be sent. Record missed events per CLI version.
 4. **Edit during work.** Keep `npm run dev` running, or attach `npm run watch` to a DEV window opened directly. Save and undo CSS, TSX and controller edits separately. Confirm the original shell PID, scrollback and unfinished Chief draft. Test a deliberate local TypeScript error and undo it. The watcher should leave the previous checked build in use. Keep the fixed build and original cmux session open during the check.
 5. **Pair read only first.** Share a non-sensitive workspace using an existing private route. Try a second use of the link, confirm terminal controls are disabled, switch between Classic and Prism and sleep and wake the phone. Stop sharing and verify access is gone. If enabling controls, re-pair and test one scoped action with a harmless target. A simultaneous local answer must prevent a second decision. Web Push needs a separate opt-in and device test.

@@ -78,6 +78,49 @@ struct Workspace: Codable, Equatable {
     }
 }
 
+// A visit names a live terminal, so changing the order of cards or tabs does
+// not invalidate the title-bar arrows. This state survives a WebKit remount.
+struct FocusHistory {
+    private var previous = [String]()
+    private var next = [String]()
+    private var current:String
+    init(_ key:String) { current = key }
+    var canGoBack:Bool { !previous.isEmpty }
+    var canGoForward:Bool { !next.isEmpty }
+
+    mutating func visit(_ key:String) {
+        guard current != key else { return }
+        previous.append(current)
+        if previous.count > 128 { previous.removeFirst() }
+        next.removeAll()
+        current = key
+    }
+    mutating func step(back:Bool) -> String? {
+        if back {
+            guard let key = previous.popLast() else { return nil }
+            next.append(current)
+            current = key
+        } else {
+            guard let key = next.popLast() else { return nil }
+            previous.append(current)
+            current = key
+        }
+        return current
+    }
+    mutating func prune(_ removed:Set<String>, active:String) {
+        func kept(_ visits:[String]) -> [String] {
+            visits.reduce(into:[]) { result, key in
+                if !removed.contains(key) && result.last != key { result.append(key) }
+            }
+        }
+        previous = kept(previous)
+        next = kept(next)
+        current = active
+        while previous.last == active { previous.removeLast() }
+        while next.last == active { next.removeLast() }
+    }
+}
+
 struct Layout: Codable, Equatable {
     static let limit = 64
     var spaces: [Workspace]
@@ -93,7 +136,8 @@ struct Layout: Codable, Equatable {
         return true
     }
     var theme = "luminance"
-    var sidebar = 268
+    var sidebar = 448
+    var sidebarCustomized:Bool?
     var active: String { spaces[current].active }
     var all: [String] { spaces.flatMap { $0.tree.all } }
     var visible: [String] { spaces[current].tree.visible }
@@ -151,9 +195,17 @@ struct Layout: Codable, Equatable {
         select(selected)
     }
 
+    func closable(_ key:String,others:Bool) -> [Workspace] {
+        guard spaces.contains(where:{$0.key == key}) else { return [] }
+        return spaces.filter { !$0.pinned && (others ? $0.key != key : $0.key == key) }
+    }
+
     static func restore(from path: URL, home: String) -> Layout {
         guard let data = try? Data(contentsOf:path), data.count < 512*1024,
               var state = try? JSONDecoder().decode(Self.self, from:data), state.valid() else { return Layout(home:home) }
+        // v1 previously wrote 268 for untouched layouts. Keep custom sizes,
+        // including 268 if someone explicitly returns to it after upgrading.
+        if state.sidebarCustomized == nil && state.sidebar == 268 { state.sidebar = 448 }
         let keys = Set(state.all)
         state.bookmarks = state.bookmarks?.filter { keys.contains($0.key) && $0.value.valid }
         return state

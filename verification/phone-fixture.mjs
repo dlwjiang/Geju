@@ -21,7 +21,8 @@ store.handle({type:'desktop',action:'askChief',workspace:w.id,text:'What needs m
 const board=store.project(w.id,true)
 store.close()
 const reviews=[{title:'Read',target:'a',arguments:'{"file_path":"package.json"}',digest:'0',review:'r1',revision:'2',incarnation:'2'}]
-const load=(file)=>readFileSync('dist/geju DEV.app/Contents/Resources/relay/public/'+file,'utf8')
+const resources=process.argv[2] || 'dist/geju DEV.app/Contents/Resources'
+const load=(file)=>readFileSync(resources+'/relay/public/'+file,'utf8')
 const html=load('index.html').replace(/<link\b[^>]+>/g,'').replace(/<img\b[^>]+>/g,'')
   .replace('<head>',"<head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'\"><script>window.onerror=m=>{window.failure=String(m)};window.onunhandledrejection=e=>window.failure=String(e.reason)</script>")
   .replace('</head>',()=>'<style>'+load('styles.css')+'</style></head>')

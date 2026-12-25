@@ -17,8 +17,8 @@ import GhosttyKit
         try await Task.sleep(nanoseconds:120_000_000)
         try await capture(d.web,name)
     }
-    @MainActor static func capture(_ web:WKWebView,_ name:String) async throws {
-        let image=try await web.takeSnapshot(configuration:nil)
+    @MainActor static func capture(_ web:WKWebView,_ name:String,configuration:WKSnapshotConfiguration? = nil) async throws {
+        let image=try await web.takeSnapshot(configuration:configuration)
         guard let tiff=image.tiffRepresentation, let bitmap=NSBitmapImageRep(data:tiff),
               let png=bitmap.representation(using:.png,properties:[:]) else { throw HostError("Snapshot failed") }
         let url=URL(fileURLWithPath:".build/screens/"+name+".png")
@@ -54,20 +54,27 @@ import GhosttyKit
         first.view.typeText("Hello-Geju-001")
         try await wait("PTY echo") { first.view.readText()?.contains("Hello-Geju-001")==true }
         try await snap(d,"workspace")
+        try await windowControls(d)
+        try await railFixture(d)
         try await traces(d,first,member)
-        for action in ["x","y","x"] {
+        for (index,action) in ["x","y","x"].enumerated() {
+            // Make a nested first child. A right-leaning tree hides CSS inheritance bugs.
+            if index == 1 { d.reveal(first.key) }
             d.perform(action)
             try await wait("split "+action){d.frameGuard.lastBatch>0 && d.visible.allSatisfy { d.panes[$0]?.view.isHidden==false }}
         }
         let stableIDs=d.layout.all
         guard stableIDs.count==4, d.panes.values.allSatisfy({$0.view.frame.width>=50}) else {throw HostError("Failed split layout")}
         try await wait("four ptys"){d.panes.values.allSatisfy{$0.view.foreground>1}}
+        try await dividerGestures(d,first)
         let foregrounds=d.panes.mapValues{$0.view.foreground}
         let old=d.document
+        let afterDrag = d.panes.mapValues { $0.view.frame }
         let t0=mono()
         d.loadUI("")
         first.view.typeText("-live-reload")
         try await wait("surviving reload"){d.webApplied && d.document != old}
+        try await wait("divider positions after remount") { d.panes.mapValues { $0.view.frame } == afterDrag }
         try await wait("independent input"){first.view.readText()?.contains("live-reload")==true}
         print("4 real PTYs survived reload in \((mono()-t0)/1_000_000) ms.")
         d.webViewWebContentProcessDidTerminate(d.web)

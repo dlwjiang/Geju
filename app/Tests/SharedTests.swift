@@ -221,6 +221,38 @@ enum Traces {
                 expect(copy==l)
             }
         }
+        var nav=FocusHistory("a")
+        nav.visit("b")
+        nav.visit("b")
+        nav.visit("c")
+        expect(nav.step(back:true)=="b" && nav.canGoForward)
+        expect(nav.step(back:true)=="a" && !nav.canGoBack)
+        expect(nav.step(back:false)=="b")
+        nav.visit("d")
+        expect(!nav.canGoForward)
+        nav.prune(["a","d"],active:"b")
+        expect(!nav.canGoForward && !nav.canGoBack)
+        nav.visit("a")
+        nav.visit("b")
+        nav.visit("c")
+        nav.prune(["a"],active:"c")
+        expect(nav.step(back:true)=="b" && !nav.canGoBack)
+        var desks=Layout(home:"/tmp")
+        let protected=desks.spaces[0].key
+        desks.spaces[0].pinned=true
+        desks.add("workspace",directory:"/tmp")
+        let other=desks.spaces[1].key
+        desks.add("workspace",directory:"/tmp")
+        expect(desks.closable(protected,others:false).isEmpty)
+        expect(desks.closable(desks.spaces[2].key,others:true).map(\.key)==[other])
+        expect(desks.closable("missing",others:true).isEmpty)
+        let path=URL(fileURLWithPath:".build/check/sidebar.json")
+        desks.sidebar=268
+        try JSONEncoder().encode(desks).write(to:path)
+        expect(Layout.restore(from:path,home:"/").sidebar==448)
+        desks.sidebarCustomized=true
+        try JSONEncoder().encode(desks).write(to:path)
+        expect(Layout.restore(from:path,home:"/").sidebar==268)
         var guardFrame=RevisionedFrame(generation:"g",revision:"5")
         let frame:JSON=["generation":"g","layout":"5","batch":1]
         expect(guardFrame.accept(frame));expect(!guardFrame.accept(frame))

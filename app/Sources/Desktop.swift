@@ -7,6 +7,27 @@ final class StageView:NSView {
 }
 
 final class DragRegion:NSView {
+    // Coordinates come from the same accepted WebKit layout as the terminals.
+    // Pass everything outside empty title-bar spans straight through to WebKit.
+    private(set) var regions = [NSRect]()
+    override var isFlipped:Bool { true }
+    override func acceptsFirstMouse(for event:NSEvent?) -> Bool { true }
+
+    func update(_ spans:[JSON], width:CGFloat) {
+        frame = NSRect(x:0,y:0,width:width,height:48)
+        regions = spans.prefix(48).compactMap { span in
+            guard let left = span["x"] as? Double, let right = span["end"] as? Double,
+                  let height = span["h"] as? Double, left.isFinite, right.isFinite,
+                  left >= 76, right <= width+1, right > left, (1...48).contains(height) else { return nil }
+            return NSRect(x:left,y:0,width:right-left,height:height)
+        }
+        isHidden = regions.isEmpty
+    }
+    override func hitTest(_ point:NSPoint) -> NSView? {
+        guard !isHidden, let superview, frame.width == superview.bounds.width else { return nil }
+        let local = convert(point,from:superview)
+        return regions.contains(where: { $0.contains(local) }) ? self : nil
+    }
     override func mouseDown(with event:NSEvent) {
         if event.clickCount == 2 { window?.zoom(nil) } else { window?.performDrag(with:event) }
     }
@@ -49,6 +70,7 @@ final class Pane {
         var p = state.presentation()
         p["id"] = key
         p["title"] = alias ?? name
+        if !forCore { p["terminalTitle"] = title }
         p["alias"] = alias ?? ""
         p["cwd"] = forCore ? "" : directory
         p["branch"] = branch
@@ -77,6 +99,7 @@ final class Desktop:NSObject, NSWindowDelegate {
     let drag = DragRegion()
     let web:WKWebView
     var layout:Layout
+    lazy var history = FocusHistory(layout.active)
     var panes:[String:Pane] = [:]
     var journal = Journal()
     let supervisor:Supervisor
@@ -125,7 +148,6 @@ final class Desktop:NSObject, NSWindowDelegate {
     var current: Workspace { layout.spaces[layout.current] }
     var focused: Pane? { panes[layout.active] }
     var visible:[String] { mode == "terminal" ? (zoomed ? [layout.active] : layout.visible) : [] }
-    var sidebarWidth:CGFloat { sidebarVisible ? CGFloat(layout.sidebar) : 0 }
 
     init(profile:Profile,runtime:GhosttyRuntime) {
         self.profile = profile
@@ -179,6 +201,7 @@ final class Desktop:NSObject, NSWindowDelegate {
     }
 
     func prepareWindow(saveFrame:Bool) {
+        history = FocusHistory(layout.active)
         window.delegate = self
         window.minSize = NSSize(width:820,height:480)
         window.isReleasedWhenClosed = false
@@ -336,7 +359,7 @@ final class Desktop:NSObject, NSWindowDelegate {
             else if !p.closed {
                 p.closed = true
                 reclaim(p)
-                p.notice = "Shell exited. Open a new terminal with ⌘T."
+                p.notice = "Shell exited. Open a new workspace with ⌘N."
                 p.session.note()
                 changed("exit",key)
                 inform(p.notice)

@@ -7,13 +7,25 @@ case "$profile" in
   stable) name=geju; bundle=io.geju ;;
   *) echo 'Expected dev or stable' >&2; exit 64 ;;
 esac
+# Desktop tests need a fresh signed bundle even while the user is working
+# in DEV. Keep both the app and its live asset markers isolated in that case.
+case "${2:-}" in
+  '') destination=dist ;;
+  --test) destination=.build/check/desktop ;;
+  *) echo 'Expected --test or no build flag' >&2; exit 64 ;;
+esac
+product_path="$destination/$name.app"
+if [[ -x "$product_path/Contents/MacOS/geju" ]] && lsof -t "$product_path/Contents/MacOS/geju" >/dev/null 2>&1; then
+  echo "$name is running. Quit it when safe to end its shells, or use npm run test:desktop to build in isolation." >&2
+  exit 1
+fi
 source scripts/native.sh
 node -e 'const [v,m]=process.versions.node.split(".").map(Number); if (v<22||v===22&&m<18||v===23&&m<6) { console.error("Install Node 22.18+ or 24+");process.exit(1) }'
-mkdir -p dist .build/outputs .build/swift-cache
+mkdir -p "$destination" .build/outputs .build/swift-cache
 (cd "$slice" && shasum -a 256 -c ../../../scripts/ghostty.sha256)
 build=$(mktemp -d "$PWD/.build/outputs/$profile.XXXXXXXX")
 assets="$build/assets"
-if [[ "$profile" == dev ]]; then assets="$PWD/.build/live"; fi
+if [[ "$profile" == dev && "$destination" == dist ]]; then assets="$PWD/.build/live"; fi
 node --disable-warning=ExperimentalWarning scripts/watch.mjs --once "$assets"
 product="$build/$name.app"
 mac="$product/Contents/MacOS"
@@ -53,6 +65,6 @@ codesign --force --sign - --identifier "$bundle.cli" "$res/bin/geju"
 codesign --force --sign - "$product"
 codesign --verify --deep --strict "$product"
 # Keep the running bundle intact until the replacement is fully assembled.
-if [[ -e "dist/$name.app" ]]; then mv "dist/$name.app" "$build/previous.app"; fi
-mv "$product" "dist/$name.app"
-echo "Built $PWD/dist/$name.app"
+if [[ -e "$product_path" ]]; then mv "$product_path" "$build/previous.app"; fi
+mv "$product" "$product_path"
+echo "Built $PWD/$product_path"

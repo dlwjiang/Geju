@@ -34,6 +34,7 @@ Use macOS 14 or newer, Xcode command-line tools and Node 24 with npm. A fresh ch
 | Change Swift or native resources | Save your work, stop the watcher, quit DEV with ⌘Q, then run `npm run dev` again. Quitting ends that app's shells. |
 | Reattach hot reload to an already open DEV window | Run `npm run watch`. This command only watches files. |
 | Run the offline checks | Run `npm run check`. |
+| Check the native controls while DEV is open | Run `npm run test:desktop` from a macOS GUI session. It builds a separate copy and uses disposable shells. |
 | Refresh the fixed copy | Quit the fixed copy when safe, then run `npm run build:stable && npm start`. |
 
 ## What works
@@ -43,7 +44,9 @@ Use macOS 14 or newer, Xcode command-line tools and Node 24 with npm. A fresh ch
 - **Board and Chief** store tickets and conversation history in local SQLite. Use the early UI to review progress, pin decisions and delegate to visible sessions. Tool reviews, cooperative messaging and reviewed OpenAI requests are opt-in.
 - **Relay** adapts the local v50 phone app for one explicitly shared workspace. Read-only pairing, local TermPrism parsing, Board, Chief, limited controls and Web Push have separate controls. Sharing is off by default.
 
-Use **⌘O** for a folder, **⌘T** for another workspace, **⌘D** or **⇧⌘D** to split, **⇧⌘B** for Board, **⌘J** for Chief and **⌘,** for settings. Quit ends shells. Reload the UI with **⌥⌘R** to keep them alive.
+Use **⌘O** for a folder, **⌘N** or **⌘T** for another workspace, **⌥⌘T** for a tab, **⌘D** or **⇧⌘D** to split, **⇧⌘B** for Board, **⌘J** for Chief and **⌘,** for settings. Quit ends shells. Reload the UI with **⌥⌘R** to keep them alive.
+
+Drag a vertical divider left or right, or a horizontal divider up or down. Double-click a divider to reset it. Drag open space in the top bar to move the window. In the sidebar, click a status to jump to a terminal, drag a card to reorder it, or right-click for workspace actions.
 
 ## Guides and evidence
 

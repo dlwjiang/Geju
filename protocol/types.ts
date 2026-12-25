@@ -11,7 +11,7 @@ export type Tree = { key:string; tabs:string[]; tab:number } |
   { key:string; axis:'x'|'y'; children:[Tree,Tree]; ratio:number }
 export interface Pane {
   id: string; incarnation: U64; revision: U64; attention: U64
-  title: string; cwd: string; alias: string; agent: Vendor; status: Strip
+  title: string; terminalTitle?:string; cwd: string; alias: string; agent: Vendor; status: Strip
   execution: 'unknown' | 'running' | 'idle' | 'waiting'
   ports: number[]; workers: number; unread: boolean; changedAt: number
   created: number; branch: string; questions: string[]; notice: string; stale: boolean; resumable: string
@@ -45,7 +45,7 @@ export interface Review {
 }
 export interface DesktopSnapshot extends Snapshot<Pane> {
   profile:string; generation:string; mode:Mode; theme:'luminance'|'stone'|'sage'
-  sidebar:number; sidebarVisible:boolean; chief:boolean; search:boolean; zoomed:boolean
+  navigation?:{back:boolean;forward:boolean}; sidebar:number; sidebarVisible:boolean; chief:boolean; search:boolean; zoomed:boolean
   controller:{status:'stopped'|'ready'|'starting'|'retrying'|'failed'; gen:U64; hint:string; startup:number}
   board:Partial<Board>; relay:{enabled:boolean;workspace:string;running:boolean;control:boolean;push:boolean;port:number}
   composition:string; toolReview:boolean; reviews:Review[]; asking:boolean; toast:string; toastID:string

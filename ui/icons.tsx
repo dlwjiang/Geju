@@ -5,6 +5,7 @@ const paths = {
   plus:'M5 12h14M12 5v14',
   close:'M6 6l12 12M18 6L6 18',
   arrow:'M4 12h15m-6-6 6 6-6 6',
+  back:'M20 12H5m6-6-6 6 6 6',
   send:'M12 19V5m-6 6 6-6 6 6',
   down:'M6 9l6 6 6-6',
   up:'M6 15l6-6 6 6',
@@ -43,11 +44,6 @@ export function Icon({ name, size=16 }:{ name:SymbolName; size?:number }) {
   return <svg className="icon" width={size} height={size} viewBox="0 0 24 24" strokeWidth={1.65}
     fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d={paths[name]}/>
-  </svg>
-}
-export function Mark() {
-  return <svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-    <path d="M2 1h7v4H5v10h4v4H2a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1zm16 0h-7v4h4v10h-4v4h7a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1zM7 8h6v4H7z"/>
   </svg>
 }
 export function Tool({ name,label,hit,on,size=16,disabled }: {

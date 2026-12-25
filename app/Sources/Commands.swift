@@ -68,14 +68,34 @@ extension Desktop {
         }
         if panes[key] === p { removePane(key) }
     }
-    func removePane(_ key:String) {
-        guard let p = panes.removeValue(forKey:key) else { return }
-        recent.append((p.directory,layout.names[key] ?? ""))
-        if recent.count > 10 { recent.removeFirst() }
-        pendingStart[key] = nil
-        p.session.end(at:nowMs())
-        layout.close(key,fallback:NSHomeDirectory())
-        p.view.shutdown()
+    func closeWorkspaces(_ key:String,others:Bool) {
+        let targets = layout.closable(key,others:others)
+        guard !targets.isEmpty else { return }
+        let keys = targets.flatMap { $0.tree.all }
+        let action = others ? "Close Other Workspaces" : "Close Workspace"
+        let count = keys.count == 1 ? "one terminal" : "\(keys.count) terminals"
+        let message = "This will end \(count) and any commands running there." +
+            (others ? " Pinned workspaces stay open." : "")
+        guard confirm(action+"?",message,action),
+              targets == layout.closable(key,others:others) else { return }
+        if others { layout.select(key) }
+        removePanes(keys)
+    }
+
+    func removePane(_ key:String) { removePanes([key]) }
+    private func removePanes(_ keys:[String]) {
+        guard keys.contains(where:{panes[$0] != nil}) else { return }
+        for key in keys {
+            guard let p = panes.removeValue(forKey:key) else { continue }
+            recent.append((p.directory,layout.names[key] ?? ""))
+            if recent.count > 10 { recent.removeFirst() }
+            pendingStart[key] = nil
+            p.session.end(at:nowMs())
+            layout.close(key,fallback:NSHomeDirectory())
+            p.view.shutdown()
+            changed("close",key)
+        }
+        history.prune(Set(keys),active:layout.active)
         let remaining = Set(layout.spaces.map(\.key))
         if !relayWorkspace.isEmpty && !remaining.contains(relayWorkspace) { stopRelay() }
         cooperate.formIntersection(remaining)
@@ -85,7 +105,6 @@ extension Desktop {
         toolGrants = toolGrants.filter { remaining.contains($0.key) }
         zoomed = false
         mount()
-        changed("close",key)
         markLayout()
     }
 
@@ -123,6 +142,13 @@ extension Desktop {
                   p.state.adapter == .shell, p.session.bookmark == point, layout.select(key) else { return }
             create("tab",path:point.directory,launch:point.agent,resume:point.conversation)
         case "close": closePane(key)
+        case "closeWorkspace","closeOthers": closeWorkspaces(key,others:action == "closeOthers")
+        case "back","forward":
+            if let location = history.step(back:action == "back") { reveal(location) }
+        case "markUnread":
+            guard let p = target, !p.state.unread else { return }
+            p.session.note()
+            changed("attention",p.key)
         case "restore":
             if let (directory,name) = recent.popLast() {
                 create("tab",path:directory)
@@ -147,7 +173,7 @@ extension Desktop {
         case "workspaceName","pin","reorder":
             guard let i = layout.spaces.firstIndex(where:{$0.key == key}) else { return }
             if action == "workspaceName" {
-                guard let value = ask("Name this workspace",layout.spaces[i].name), let j = layout.spaces.firstIndex(where:{$0.key == key}) else { return }
+                guard let value = (data["text"] as? String) ?? ask("Name this workspace",layout.spaces[i].name), let j = layout.spaces.firstIndex(where:{$0.key == key}) else { return }
                 layout.spaces[j].name = clean(value,limit:64)
             } else if action == "pin" {
                 layout.spaces[i].pinned.toggle()
@@ -160,7 +186,8 @@ extension Desktop {
             markLayout(focus:false)
         case "width":
             guard let n = data["value"] as? Int else { return }
-            layout.sidebar = min(420,max(202,n))
+            layout.sidebar = min(520,max(202,n))
+            layout.sidebarCustomized = true
             markLayout(focus:false)
         case "theme":
             guard ["luminance","stone","sage"].contains(text) else { return }

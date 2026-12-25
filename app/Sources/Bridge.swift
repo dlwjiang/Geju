@@ -120,6 +120,7 @@ extension Desktop:WKNavigationDelegate, WKScriptMessageHandler {
             guard let frames = PaneFrame.parse(body,visible:expected,in:stage.bounds,safeLeft:sidebarVisible ? 176 : 0),
                   frameGuard.accept(body) else { return }
             webApplied = true
+            drag.update(body["titlebar"] as? [JSON] ?? [],width:stage.bounds.width)
             apply(frames)
             return
         }
@@ -142,12 +143,11 @@ extension Desktop:WKNavigationDelegate, WKScriptMessageHandler {
             }
             p.view.show(true,dim:p.key != layout.active)
         }
-        drag.isHidden = !sidebarVisible || !webReady
-        drag.frame = NSRect(x:76,y:0,width:max(0,sidebarWidth-132),height:41)
         CATransaction.commit()
         if wantFocus { focusNative() }
     }
     func nativeFrames() {
+        drag.update([["x":76.0,"end":Double(stage.bounds.width),"h":34.0]],width:stage.bounds.width)
         guard mode == "terminal" else { apply([]); return }
         let b = stage.bounds
         let area = NSRect(x:4,y:36,width:max(1,b.width-8),height:max(1,b.height-40))
@@ -155,6 +155,7 @@ extension Desktop:WKNavigationDelegate, WKScriptMessageHandler {
         apply(fallback.count == visible.count ? fallback : [PaneFrame(key:layout.active,rect:area)])
     }
     func markLayout(focus:Bool = true,structural:Bool = true) {
+        history.visit(layout.active)
         if focus { wantFocus = true }
         if structural {
             geometry += 1
@@ -182,6 +183,7 @@ extension Desktop:WKNavigationDelegate, WKScriptMessageHandler {
         if !forCore {
             state["generation"] = document
             state["profile"] = profile.name
+            state["navigation"] = ["back":history.canGoBack,"forward":history.canGoForward]
             state["mode"] = mode
             state["theme"] = layout.theme
             state["zoomed"] = zoomed

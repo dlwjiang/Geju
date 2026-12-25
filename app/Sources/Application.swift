@@ -78,11 +78,12 @@ final class Application:NSObject,NSApplicationDelegate,NSMenuDelegate {
             let item = menu.addItem(withTitle:title,action:sel,keyEquivalent:key)
             item.keyEquivalentModifierMask = flags
         }
-        func item(_ menu:NSMenu,_ title:String,_ key:String,_ action:String,_ flags:NSEvent.ModifierFlags = [.command]) {
+        @discardableResult func item(_ menu:NSMenu,_ title:String,_ key:String,_ action:String,_ flags:NSEvent.ModifierFlags = [.command]) -> NSMenuItem {
             let i = menu.addItem(withTitle:title,action:#selector(invoke(_:)),keyEquivalent:key)
             i.keyEquivalentModifierMask = flags
             i.target = self
             i.representedObject = action
+            return i
         }
         let app = addMenu(name)
         native(app,"About "+name,"",#selector(NSApplication.orderFrontStandardAboutPanel(_:)))
@@ -95,7 +96,10 @@ final class Application:NSObject,NSApplicationDelegate,NSMenuDelegate {
         app.addItem(.separator())
         native(app,"Quit "+name,"q",#selector(NSApplication.terminate(_:)))
         let file = addMenu("File")
-        item(file,"New Workspace","t","workspace")
+        item(file,"New Workspace","n","workspace")
+        let alternate = item(file,"New Workspace","t","workspace")
+        alternate.isHidden = true
+        alternate.allowsKeyEquivalentWhenHidden = true
         item(file,"Open Folder…","o","open")
         item(file,"New Tab in Pane","t","tab",[.command,.option])
         item(file,"Reopen Directory","t","restore",[.command,.shift])
