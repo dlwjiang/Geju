@@ -7,6 +7,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { dirname, join, resolve } from 'node:path'
 
 function checkout(t) {
+  mkdirSync(resolve('.build/check'),{recursive:true})
   const root=mkdtempSync(resolve('.build/check/launch fixture '))
   t.after(()=>rmSync(root,{recursive:true,force:true}))
   const file=(name,body='')=>{
