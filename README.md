@@ -1,27 +1,38 @@
 # geju 格局
 
-A macOS terminal workspace for parallel coding agents. The first dogfood build is in `dist/`. You can use the terminal while editing the workspace UI and the local controller.
+A native macOS terminal workspace for parallel coding agents. You can keep the terminals running while you edit the React interface and local controller.
 
-## Start here
+## Run geju
 
-```sh
-open "dist/geju DEV.app"
-npm run watch
-```
-
-Run the watcher in a terminal and leave it running. It writes local files. There is no development web server. For a separate copy that stays on its bundled version, open `dist/geju.app`. Use separate working directories or Git worktrees when agents should edit different files.
-
-From a fresh checkout on macOS 14 or newer with Xcode command-line tools and Node 24 available, use the following steps. The bootstrap downloads the pinned GhosttyKit artifact and locked npm packages. Subsequent builds use local dependencies.
+Open Terminal on your Mac. From this checkout, run
 
 ```sh
-bash scripts/bootstrap.sh
-npm run check
-npm run build
-npm run build:stable
-bash scripts/verify-build.sh
+cd ~/Documents/GitHub/geju
+npm run dev
 ```
 
-Both builds are signed locally for this Mac. `build:stable` means fixed assets in an independent profile. Both contain the same v1 dogfood code.
+**A Mac window opens.** There is no localhost URL. On the first run, the command prepares missing dependencies and compiles `dist/geju DEV.app`. Later runs reuse the native build when possible. Leave that Terminal tab running while you edit. Ctrl+C stops hot reload. The Geju window stays open.
+
+1. Press **⌘O** in Geju to pick a project folder. Pick this checkout to work on Geju itself.
+2. Run `geju status` in the new shell to check the connection. Press **⌘D** for a second pane.
+3. Choose **New agent** or type `geju run codex` if Codex is installed. Click the agent in the sidebar to return to its terminal.
+4. Press **⇧⌘B** for the ticket board or **⌘J** for Chief. The first session needs no phone pairing or Chief API key.
+
+For daily work with a fixed interface, run **`npm start`**. It opens `dist/geju.app` and returns to your shell. The two profiles have independent sessions and settings. Projects opened in both still share their files.
+
+## Develop it
+
+Use macOS 14 or newer, Xcode command-line tools and Node 24 with npm. A fresh checkout downloads the pinned GhosttyKit archive and locked npm packages on the first build. Both apps are locally signed dogfood builds.
+
+| Goal | What to do |
+| --- | --- |
+| Try a style edit | With `npm run dev` running, save a change to [ui/workspace.css](ui/workspace.css). The window restyles in place. |
+| Change the desktop UI | Edit `ui/*.tsx` or `ui/*.ts`. React reloads while the native terminals keep running. |
+| Change agent logic or Relay | Edit `core/src/`, `protocol/` or `relay/`. DEV restarts the local controller with the new code. |
+| Change Swift or native resources | Save your work, stop the watcher, quit DEV with ⌘Q, then run `npm run dev` again. Quitting ends that app's shells. |
+| Reattach hot reload to an already open DEV window | Run `npm run watch`. This command only watches files. |
+| Run the offline checks | Run `npm run check`. |
+| Refresh the fixed copy | Quit the fixed copy when safe, then run `npm run build:stable && npm start`. |
 
 ## What works
 

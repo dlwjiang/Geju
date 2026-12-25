@@ -7,6 +7,8 @@
     "node": ">=22.18"
   },
   "scripts": {
+    "dev": "bash scripts/launch.sh dev",
+    "start": "bash scripts/launch.sh stable",
     "build": "bash scripts/build.sh dev",
     "build:stable": "bash scripts/build.sh stable",
     "ui": "node scripts/ui.mjs",

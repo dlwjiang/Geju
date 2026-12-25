@@ -73,6 +73,12 @@ function schedule() {
   timeout=setTimeout(()=>void update(),queued.size===1 && queued.has('ui') ? 18 : 85)
 }
 if (!once) {
+  let nativeNotice = false
+  fs.watch('app',{recursive:true},(_,file)=>{
+    if (nativeNotice || !file || file.startsWith('Tests/') || file.endsWith('.DS_Store')) return
+    nativeNotice = true
+    console.log('Native files changed. When safe, quit geju DEV, stop watching with Ctrl+C and rerun npm run dev to rebuild.')
+  })
   for(const dir of [...ui,...core]){
     fs.watch(dir,{recursive:true},(_,file)=>{
       if(!file || file.startsWith('.') || !/\.(?:ts|tsx|js|mjs|css|html|json|svg|webmanifest)$/.test(file))return
