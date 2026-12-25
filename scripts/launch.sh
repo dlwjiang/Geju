@@ -52,7 +52,7 @@ if [[ "$profile" == dev || -n "$reason" ]]; then
   fi
 fi
 if [[ -n "$reason" ]]; then
-  echo "$reason. Building $name…"
+  printf '%s. Building %s...\n' "$reason" "$name"
   bash scripts/build.sh "$profile"
 else
   codesign --verify --deep --strict "$app"

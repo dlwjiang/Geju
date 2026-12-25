@@ -22,6 +22,8 @@ For daily work with a fixed interface, run **`npm start`**. It opens `dist/geju.
 
 ## Develop it
 
+**When developing Geju itself, use both copies.** Run long-lived coding agents in the fixed app and use DEV to try the changes. Open this same checkout in both. A save from either app or your editor reaches DEV through the watcher. You can run `npm run dev` in a dedicated pane of the fixed app so quitting DEV leaves your development tools running.
+
 Use macOS 14 or newer, Xcode command-line tools and Node 24 with npm. A fresh checkout downloads the pinned GhosttyKit archive and locked npm packages on the first build. Both apps are locally signed dogfood builds.
 
 | Goal | What to do |

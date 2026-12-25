@@ -44,7 +44,9 @@ function checkout(t) {
   }
   function run(profile,args=[],extra={},expected=0) {
     writeFileSync(log,'')
-    const env={PATH:[join(root,'bin'),dirname(process.execPath),'/usr/bin','/bin'].join(':'),
+    // Exercise macOS Bash 3.2 under a UTF-8 login locale, including the
+    // first-build message which is skipped when reusing an existing app.
+    const env={LANG:'en_US.UTF-8',PATH:[join(root,'bin'),dirname(process.execPath),'/usr/bin','/bin'].join(':'),
       LOG:log,NODE:process.execPath,IDENTITY:profile==='dev'?'io.geju.dev':'io.geju',...extra}
     const result=spawnSync('/bin/bash',['scripts/launch.sh',profile,...args],{cwd:root,env,encoding:'utf8',timeout:8000})
     assert.equal(result.status,expected,result.error?.message||result.stderr)
