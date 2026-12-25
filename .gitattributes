@@ -1,0 +1,9 @@
+* text=auto
+*.sh text eol=lf
+app/Resources/zsh/* text eol=lf
+app/Resources/ghostty/terminfo/** binary
+*.png binary
+*.onnx binary
+*.wasm binary
+# Runtime and model assets have byte-for-byte checksums in the build.
+relay/vendor/termprism/** -text

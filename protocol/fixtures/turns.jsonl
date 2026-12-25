@@ -1,0 +1,16 @@
+{"name":"single","events":"ps","settled":1}
+{"name":"repeated","events":"pppps","settled":1}
+{"name":"yield","events":"pyps","settled":1}
+{"name":"ask","events":"paqps","settled":1}
+{"name":"two_turns","events":"ppspps","settled":2}
+{"name":"statusline_resume","events":"prps","settled":1}
+{"name":"medium","events":"ppppppppppps","settled":1}
+{"name":"long","events":"ppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppps","settled":1}
+{"name":"lost_first_submit","events":"dpps","settled":1}
+{"name":"duplicate_stop","events":"ppss","settled":1}
+{"name":"mixed_hooks","events":"plps","settled":1}
+{"name":"legacy","events":"llpps","settled":1}
+{"name":"root_ask","events":"paqps","settled":1}
+{"name":"root_repeated","events":"ppps","settled":1}
+{"name":"root_legacy","events":"llpps","settled":1}
+{"name":"root_migrated","events":"llmpps","settled":1}

@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <meta name="theme-color" content="#f5f7fb" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Relay" />
+    <title>geju Relay</title>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="stylesheet" href="/styles.css?v=v50" />
+    <script>
+      (function () {
+        var t = localStorage.getItem('geju_theme');
+        if (t === 'dark') {
+          document.documentElement.setAttribute('data-theme', 'dark');
+          document.documentElement.style.backgroundColor = '#0b0f17';
+          var m = document.querySelector('meta[name="theme-color"]');
+          if (m) m.setAttribute('content', '#0b0f17');
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="app" class="app">
+      <!-- Auth Modal -->
+      <div id="auth-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Unlock bridge">
+        <form id="auth-form" class="modal-card">
+          <div class="modal-header">
+            <div>
+              <h2>Unlock Relay</h2>
+              <p class="muted">Sign in once — your session stays active across bridge restarts.</p>
+            </div>
+          </div>
+          <input
+            type="text"
+            name="username"
+            autocomplete="username"
+            value="relay-bridge"
+            class="sr-only"
+            tabindex="-1"
+            aria-hidden="true"
+            readonly
+          />
+          <label class="field">
+            <span>Pairing link</span>
+            <input
+              id="auth-token-input"
+              name="password"
+              type="password"
+              autocomplete="off"
+              placeholder="Paste the link from geju"
+              required
+            />
+          </label>
+          <p id="auth-error" class="error-text hidden"></p>
+          <div class="modal-actions">
+            <button type="submit" id="auth-submit-btn" class="btn btn-primary full-width">Sign in</button>
+          </div>
+          <p class="auth-hint">
+            In geju on your Mac, open Settings and copy a one-time pairing link.
+          </p>
+          <p id="auth-version" class="auth-version mono">Relay v50</p>
+        </form>
+      </div>
+
+      <dialog id="geju-dialog" aria-labelledby="geju-title">
+        <header><h2 id="geju-title">Workspace</h2>
+          <button id="geju-refresh" class="btn btn-secondary" type="button">Refresh</button>
+          <button id="geju-close" class="btn btn-primary" type="button">Done</button>
+        </header>
+        <nav aria-label="Workspace sections">
+          <button type="button" data-geju="board">Board</button>
+          <button type="button" data-geju="chief">Chief</button>
+          <button type="button" data-geju="review">Review</button>
+        </nav>
+        <p role="status" class="muted" id="geju-status"></p>
+        <div id="geju-content"></div>
+      </dialog>
+
+      <!-- Connection Diagnostics Modal -->
+      <div
+        id="conn-diag-overlay"
+        class="overlay hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Connection diagnostics"
+      >
+        <div class="modal-card conn-diag-card">
+          <div class="modal-header">
+            <div class="conn-diag-title-wrap">
+              <span id="conn-diag-dot" class="dot dot-idle"></span>
+              <div>
+                <h2>Connection</h2>
+                <p id="conn-diag-sub" class="muted conn-diag-sub mono">Connecting…</p>
+              </div>
+            </div>
+            <button type="button" id="close-conn-diag" class="icon-btn" aria-label="Close">×</button>
+          </div>
+          <div id="conn-diag-grid" class="conn-diag-grid"></div>
+          <div class="conn-diag-log-head">
+            <span>Recent events</span>
+            <span id="conn-diag-count" class="mono muted">0</span>
+          </div>
+          <div id="conn-diag-log" class="conn-diag-log mono" role="log" aria-live="off"></div>
+          <div class="modal-actions conn-diag-actions">
+            <button type="button" id="conn-diag-probe-btn" class="btn btn-secondary">Test Health</button>
+            <button type="button" id="conn-diag-copy-btn" class="btn btn-secondary">Copy Log</button>
+            <button type="button" id="conn-diag-retry-btn" class="btn btn-primary">Retry Now</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Team Roster (Home View) -->
+      <section id="deck-view" class="view deck-offline deck-connecting">
+        <header class="topbar">
+          <div class="brand">
+            <img class="brand-icon" src="/apple-touch-icon.png" alt="" width="22" height="22" />
+            <span class="brand-mark">Relay</span>
+            <span id="brand-conn-dot" class="brand-conn-dot dot dot-idle is-connecting" aria-hidden="true"></span>
+          </div>
+          <div class="topbar-actions">
+            <button id="push-toggle-btn" class="push-btn hidden" type="button" aria-label="Agent alerts and badges" title="Enable agent alerts & Home Screen badges">
+              <svg class="push-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+              </svg>
+              <span class="btn-spinner" aria-hidden="true"></span>
+            </button>
+            <button id="awake-toggle-btn" class="awake-btn hidden" type="button" aria-label="Keep Mac awake" title="Keep Mac awake (caffeinate)">
+              <svg class="awake-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M17 8h1a4 4 0 1 1 0 8h-1" />
+                <path d="M3 8h14v7a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z" />
+                <line x1="6" y1="2" x2="6" y2="4" />
+                <line x1="10" y1="2" x2="10" y2="4" />
+                <line x1="14" y1="2" x2="14" y2="4" />
+              </svg>
+              <span class="awake-spinner" aria-hidden="true"></span>
+            </button>
+            <button id="theme-toggle-btn" class="icon-btn" type="button" aria-label="Toggle theme" title="Toggle light/dark">
+              <span id="theme-icon" aria-hidden="true">☾</span>
+            </button>
+            <button id="refresh-btn" class="icon-btn" type="button" aria-label="Refresh" title="Sync now">
+              <span class="refresh-glyph" aria-hidden="true">↻</span>
+            </button>
+            <button id="geju-board-btn" class="btn btn-primary btn-sm" type="button">Board</button>
+            <button id="logout-btn" class="icon-btn hidden" type="button" aria-label="Lock" title="Sign out">⎋</button>
+          </div>
+        </header>
+
+        <div class="pulse-bar">
+          <span id="team-summary" class="pulse-summary">Loading team…</span>
+          <div class="pulse-meta">
+            <span id="telem-sync" class="pulse-sync mono"></span>
+            <button
+              id="conn-pill"
+              class="conn-pill is-connecting"
+              type="button"
+              aria-live="polite"
+              aria-haspopup="dialog"
+              title="Connection diagnostics"
+            >
+              <span class="dot dot-idle"></span>
+              <span id="conn-text">Connecting</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="ptr-wrap">
+          <div id="deck-ptr" class="ptr-indicator" aria-hidden="true">
+            <span class="ptr-icon">
+              <svg class="ptr-arrow" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10 3v12" />
+                <path d="M5.5 10.5L10 15l4.5-4.5" />
+              </svg>
+              <span class="ptr-spinner"></span>
+            </span>
+            <span class="ptr-label">Pull to refresh</span>
+          </div>
+          <main id="deck-scroll" class="scroll-body">
+            <div id="forbidden-banner" class="banner banner-danger hidden"></div>
+            <div id="health-banner" class="banner hidden"></div>
+
+            <div class="search-wrap">
+              <input
+                id="team-search"
+                class="search-input"
+                type="search"
+                placeholder="Filter sessions by name, branch, or task…"
+                autocomplete="off"
+              />
+            </div>
+
+            <section id="attention-section" class="section hidden">
+              <div class="section-head">
+                <h3>Done · Needs Input <span id="attention-count" class="count-tag">0</span></h3>
+                <button id="mark-all-read-btn" class="link-btn hidden" type="button">Mark all seen</button>
+              </div>
+              <div id="attention-list" class="card-stack"></div>
+            </section>
+
+            <section id="working-section" class="section hidden">
+              <div class="section-head">
+                <h3>Working <span id="working-count" class="count-tag">0</span></h3>
+              </div>
+              <div id="working-list" class="grouped-card"></div>
+            </section>
+
+            <section id="ready-section" class="section hidden">
+              <div class="section-head">
+                <h3>Standby <span id="ready-count" class="count-tag">0</span></h3>
+              </div>
+              <div id="ready-list" class="grouped-card"></div>
+            </section>
+
+            <div id="deck-loading" class="deck-loading-card" role="status" aria-live="polite">
+              <div class="deck-loading-head">
+                <span class="inline-spinner" aria-hidden="true"></span>
+                <span id="deck-loading-text">Connecting to your Mac…</span>
+              </div>
+              <div class="deck-loading-bars" aria-hidden="true">
+                <span class="term-loading-bar" style="width: 72%"></span>
+                <span class="term-loading-bar" style="width: 54%"></span>
+              </div>
+            </div>
+
+            <div id="empty-team" class="empty-card hidden">
+              <p class="empty-title">No active sessions</p>
+              <p class="muted">Open a workspace on the Mac to get started.</p>
+            </div>
+
+            <footer class="deck-footer">
+              <button
+                id="deck-version"
+                class="deck-version mono"
+                type="button"
+                aria-live="polite"
+              >
+                Relay v50
+              </button>
+            </footer>
+          </main>
+        </div>
+      </section>
+
+      <!-- Agent Terminal View -->
+      <section id="surface-view" class="view hidden">
+        <header class="topbar topbar-detail">
+          <button id="back-btn" class="back-btn" type="button" aria-label="Back to team">
+            <svg
+              class="back-chevron"
+              viewBox="0 0 10 16"
+              width="8"
+              height="13"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M8 2L2 8l6 6" />
+            </svg>
+            <span>Team</span>
+          </button>
+          <div class="detail-title-wrap">
+            <div class="detail-title-row">
+              <span id="detail-status-dot" class="dot dot-idle"></span>
+              <span id="detail-title" class="detail-title">workspace</span>
+            </div>
+            <div id="detail-subtitle" class="detail-subtitle mono">surface</div>
+          </div>
+          <div class="detail-right">
+            <button
+              id="detail-conn-pill"
+              class="detail-conn-pill hidden"
+              type="button"
+              aria-live="polite"
+              aria-haspopup="dialog"
+              title="Connection diagnostics"
+            >
+              <span class="dot dot-idle"></span>
+              <span id="detail-conn-text">Syncing</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- Multi-surface switcher (hidden automatically when workspace has 1 surface) -->
+        <div id="surface-strip" class="surface-strip hidden" aria-label="Session surfaces"></div>
+
+        <div id="surface-warning-banner" class="surface-warning hidden"></div>
+
+        <!-- Live Terminal (Classic / TermPrism) -->
+        <div id="tab-raw" class="tab-panel">
+          <div class="raw-keys-bar">
+            <div class="raw-keys-strip" aria-label="Terminal keys">
+              <button class="key-btn" data-key="escape" type="button" disabled>Esc</button>
+              <button class="key-btn key-danger" data-key="ctrl+c" type="button" disabled>^C</button>
+              <button class="key-btn" data-key="tab" type="button" disabled>Tab</button>
+              <button class="key-btn" data-key="up" type="button" disabled>↑</button>
+              <button class="key-btn" data-key="down" type="button" disabled>↓</button>
+            </div>
+            <div id="render-mode-toggle" class="render-mode-toggle" role="group" aria-label="Terminal view mode">
+              <button type="button" class="mode-seg-btn is-active" data-mode="classic" aria-pressed="true" title="Raw terminal view">Classic</button>
+              <button type="button" class="mode-seg-btn" data-mode="prism" aria-pressed="false" title="Readable mobile blocks (local AI)">
+                <span id="prism-mode-spinner" class="mode-seg-spinner hidden" aria-hidden="true"></span>
+                <span>Prism</span>
+              </button>
+            </div>
+          </div>
+          <div id="terminal-wrap" class="ptr-wrap terminal-wrap">
+            <div id="terminal-ptr" class="ptr-indicator ptr-indicator-term" aria-hidden="true">
+              <span class="ptr-icon">
+                <svg class="ptr-arrow" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M10 3v12" />
+                  <path d="M5.5 10.5L10 15l4.5-4.5" />
+                </svg>
+                <span class="ptr-spinner"></span>
+              </span>
+              <span class="ptr-label">Pull to refresh</span>
+            </div>
+            <div id="font-hud" class="font-hud hidden" aria-hidden="true">11.5px</div>
+            <div id="terminal-scroll" class="terminal-scroll">
+              <pre id="terminal-output" class="terminal-output"></pre>
+              <div id="prism-output" class="prism-output hidden" aria-live="off"></div>
+              <button id="jump-bottom-btn" class="jump-bottom hidden" type="button">↓ Latest</button>
+            </div>
+            <div id="terminal-ptr-bottom" class="ptr-indicator ptr-indicator-term ptr-indicator-bottom" aria-hidden="true">
+              <span class="ptr-icon">
+                <svg class="ptr-arrow" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M10 17V5" />
+                  <path d="M5.5 9.5L10 5l4.5 4.5" />
+                </svg>
+                <span class="ptr-spinner"></span>
+              </span>
+              <span class="ptr-label">Pull up to refresh</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Terminal-Matched Composer Dock -->
+        <footer class="control-dock">
+          <div id="composer-status" class="composer-status hidden" role="status" aria-live="polite">
+            <span class="composer-status-indicator" aria-hidden="true"></span>
+            <span id="composer-status-text">Syncing live terminal…</span>
+          </div>
+          <form id="composer-form" class="composer is-locked">
+            <span class="composer-caret" aria-hidden="true">&gt;</span>
+            <textarea
+              id="prompt-input"
+              rows="1"
+              placeholder="Stage a draft on the Mac…"
+              enterkeyhint="send"
+              disabled
+            ></textarea>
+            <button id="send-btn" class="send-btn" type="submit" aria-label="Stage draft" disabled>
+              <svg
+                class="send-icon"
+                viewBox="0 0 16 16"
+                width="14"
+                height="14"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M8 13V3" />
+                <path d="M3.5 7.5L8 3l4.5 4.5" />
+              </svg>
+              <span class="btn-spinner" aria-hidden="true"></span>
+            </button>
+          </form>
+          <div id="terminal-statusbar-dock" class="terminal-statusbar-dock hidden" aria-label="Agent status"></div>
+        </footer>
+      </section>
+
+      <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+    </div>
+    <script type="module" src="/app.js?v=v50"></script>
+  </body>
+</html>

@@ -1,0 +1,15 @@
+.DS_Store
+.build/
+DerivedData/
+node_modules/
+dist/
+*.xcuserstate
+*.xcuserdata/
+*.log
+.env
+.env.*
+!.env.example
+*.sqlite*
+*.dSYM/
+*.sock
+.coverage/
