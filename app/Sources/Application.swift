@@ -1,7 +1,7 @@
 import AppKit
 import GhosttyKit
 
-final class Application:NSObject,NSApplicationDelegate,NSMenuDelegate {
+final class Application:NSObject,NSApplicationDelegate,NSMenuDelegate,NSMenuItemValidation {
     var desktop:Desktop?
     let picker = NSMenu(title:"Terminals")
     func applicationDidFinishLaunching(_ notification:Notification) {
@@ -66,6 +66,69 @@ final class Application:NSObject,NSApplicationDelegate,NSMenuDelegate {
     @objc func jump(_ sender:NSMenuItem) {
         if let key = sender.representedObject as? String { desktop?.reveal(key) }
     }
+    private func nativeUndoTarget(for probe:NSMenuItem) -> AnyObject? {
+        let sel = Selector(("undo:"))
+        guard let target = NSApp.target(forAction:sel) as AnyObject? else { return nil }
+        if let validator = target as? NSMenuItemValidation {
+            return validator.validateMenuItem(probe) ? target : nil
+        }
+        if let validator = target as? NSUserInterfaceValidations {
+            return validator.validateUserInterfaceItem(probe) ? target : nil
+        }
+        return target
+    }
+    private var canUndoClosedTerminalFromMenu:Bool {
+        guard let d = desktop, d.canUndoClose else { return false }
+        if NSApp.modalWindow != nil || d.missionControl.isOpen { return false }
+        let responder = NSApp.keyWindow?.firstResponder
+        if responder is NSTextView { return false }
+        if responder is GhosttyNSView { return true }
+        return d.mode == "terminal"
+    }
+    func validateMenuItem(_ menuItem:NSMenuItem) -> Bool {
+        if menuItem.action == #selector(undoAction(_:)) {
+            if NSApp.modalWindow == nil, desktop?.missionControl.isOpen != true,
+               NSApp.keyWindow?.firstResponder is GhosttyNSView {
+                if desktop?.canUndoClose == true {
+                    menuItem.title = "Undo Close Terminal"
+                    return true
+                }
+                menuItem.title = "Undo"
+                return false
+            }
+            let probe = NSMenuItem(title:"Undo",action:Selector(("undo:")),keyEquivalent:"")
+            if nativeUndoTarget(for:probe) != nil {
+                menuItem.title = probe.title.isEmpty ? "Undo" : probe.title
+                return true
+            }
+            if canUndoClosedTerminalFromMenu {
+                menuItem.title = "Undo Close Terminal"
+                return true
+            }
+            menuItem.title = "Undo"
+            return false
+        }
+        if menuItem.action == #selector(invoke(_:)),
+           (menuItem.representedObject as? String) == "restore" {
+            return desktop?.canUndoClose == true
+        }
+        return true
+    }
+    @objc func undoAction(_ sender:Any?) {
+        if NSApp.modalWindow == nil, desktop?.missionControl.isOpen != true,
+           NSApp.keyWindow?.firstResponder is GhosttyNSView {
+            if desktop?.canUndoClose == true { desktop?.perform("restore") }
+            return
+        }
+        let probe = NSMenuItem(title:"Undo",action:Selector(("undo:")),keyEquivalent:"")
+        if let target = nativeUndoTarget(for:probe) {
+            NSApp.sendAction(Selector(("undo:")),to:target,from:sender)
+            return
+        }
+        if canUndoClosedTerminalFromMenu {
+            desktop?.perform("restore")
+        }
+    }
     func menus(_ name:String) {
         let bar = NSMenu()
         func addMenu(_ title:String,_ menu:NSMenu? = nil) -> NSMenu {
@@ -102,29 +165,36 @@ final class Application:NSObject,NSApplicationDelegate,NSMenuDelegate {
         alternate.allowsKeyEquivalentWhenHidden = true
         item(file,"Open Folder…","o","open")
         item(file,"New Tab in Pane","t","tab",[.command,.option])
-        item(file,"Reopen Directory","t","restore",[.command,.shift])
+        item(file,"Reopen Closed Terminal","t","restore",[.command,.shift])
         file.addItem(.separator())
         item(file,"Split Right","d","x")
         item(file,"Split Down","d","y",[.command,.shift])
-        item(file,"Rename Terminal…","r","rename",[.command,.shift])
+        item(file,"Rename Terminal…","r","rename")
+        item(file,"Rename Workspace…","r","workspaceName",[.command,.shift])
         item(file,"Close Terminal","w","close")
         let edit = addMenu("Edit")
-        for (label,key,selector) in [("Undo","z","undo:"),("Redo","Z","redo:"),("Cut","x","cut:"),
+        let undoItem = edit.addItem(withTitle:"Undo",action:#selector(undoAction(_:)),keyEquivalent:"z")
+        undoItem.keyEquivalentModifierMask = [.command]
+        undoItem.target = self
+        for (label,key,selector) in [("Redo","Z","redo:"),("Cut","x","cut:"),
                                       ("Copy","c","copy:"),("Paste","v","paste:"),("Select All","a","selectAll:")] {
             native(edit,label,key.lowercased(),NSSelectorFromString(selector),key == "Z" ? [.command,.shift] : [.command])
         }
         edit.addItem(.separator())
         item(edit,"Find in Terminal","f","find")
-        item(edit,"Clear Screen","k","clear")
+        item(edit,"Clear Screen","k","clear",[.command,.option])
         let view = addMenu("View")
+        item(view,"Mission Control…","k","missionControl")
+        view.addItem(.separator())
         item(view,"Toggle Sidebar","b","sidebar")
-        item(view,"Ticket Board","b","board",[.command,.shift])
-        item(view,"Chief","j","chief")
+        item(view,"Chief Command Deck","0","openChief")
+        item(view,"Toggle Chief","j","chief")
+        item(view,"Workspace Manifold","b","board",[.command,.shift])
         item(view,"Zoom Pane","\r","zoom",[.command,.shift])
         view.addItem(.separator())
         item(view,"Larger Text","=","bigger")
         item(view,"Smaller Text","-","smaller")
-        item(view,"Reset Text Size","0","resetFont")
+        item(view,"Reset Text Size","0","resetFont",[.command,.option])
         item(view,"Toggle Full Screen","f","fullscreen",[.command,.control])
         let window = addMenu("Window")
         native(window,"Minimize","m",#selector(NSWindow.performMiniaturize(_:)))

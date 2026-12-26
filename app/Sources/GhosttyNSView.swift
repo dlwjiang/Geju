@@ -24,6 +24,9 @@ final class GhosttyNSView: NSView {
     var receive: (TerminalEvent)->Void = { _ in }
     var onFocus: ()->Void = {}
     var onHuman: ()->Void = {}
+    var baseDirectories: ()->[String] = { [] }
+    var hoveredLink: String = ""
+    private var contextTarget: TerminalTarget?
 
     init(runtime: GhosttyRuntime, surfaceID: String) {
         self.runtime = runtime
@@ -232,7 +235,17 @@ final class GhosttyNSView: NSView {
         addTrackingArea(area)
     }
 
-    override func resetCursorRects() { addCursorRect(bounds,cursor:.iBeam) }
+    override func resetCursorRects() {
+        if let w = window as? WorkspaceWindow {
+            if let cursor = w.dragCursor { addCursorRect(bounds,cursor:cursor); return }
+            if w.suppressTerminalCursor { return }
+        }
+        var r = bounds
+        if let stage = superview as? StageView, let overlay = stage.trenchOverlay {
+            r = overlay.trimTerminalCursorRect(r, in:self)
+        }
+        if !r.isEmpty { addCursorRect(r,cursor:.iBeam) }
+    }
 
     private func move(_ event:NSEvent) {
         guard let t = terminal else { return }
@@ -257,13 +270,95 @@ final class GhosttyNSView: NSView {
     override func otherMouseDragged(with event:NSEvent) { move(event) }
     override func rightMouseDragged(with event:NSEvent) { move(event) }
     override func mouseExited(with event:NSEvent) {
+        hoveredLink = ""
         if let t = terminal { ghostty_surface_mouse_pos(t,-1,-1,GHOSTTY_MODS_NONE) }
+    }
+    private func readViewportText(from: (Int, Int), to: (Int, Int)) -> String? {
+        guard let t = terminal else { return nil }
+        var text = ghostty_text_s()
+        let selection = ghostty_selection_s(
+            top_left: ghostty_point_s(tag: GHOSTTY_POINT_VIEWPORT, coord: GHOSTTY_POINT_COORD_EXACT,
+                                      x: UInt32(max(0, from.0)), y: UInt32(max(0, from.1))),
+            bottom_right: ghostty_point_s(tag: GHOSTTY_POINT_VIEWPORT, coord: GHOSTTY_POINT_COORD_EXACT,
+                                          x: UInt32(max(0, to.0)), y: UInt32(max(0, to.1))),
+            rectangle: false)
+        guard ghostty_surface_read_text(t, selection, &text) else { return nil }
+        defer { ghostty_surface_free_text(t, &text) }
+        guard let p = text.text else { return "" }
+        return String(decoding: Data(bytes: p, count: Int(text.text_len)), as: UTF8.self)
+    }
+    private func viewportCandidates(at point: NSPoint) -> [String] {
+        guard let t = terminal else { return [] }
+        var metrics = ghostty_surface_grid_metrics_s()
+        guard ghostty_surface_grid_metrics(t, &metrics),
+              metrics.columns > 0, metrics.rows > 0,
+              metrics.cell_width > 0, metrics.cell_height > 0 else { return [] }
+        let cols = Int(metrics.columns)
+        let rows = Int(metrics.rows)
+        let topY = bounds.height - point.y
+        let col = Int(floor((point.x - metrics.padding_left) / metrics.cell_width))
+        let row = Int(floor((topY - metrics.padding_top) / metrics.cell_height))
+        guard (0..<cols).contains(col), (0..<rows).contains(row) else { return [] }
+        guard let cell = readViewportText(from: (col, row), to: (col, row)),
+              !cell.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
+        let startRow = max(0, row - 2)
+        let endRow = min(rows - 1, row + 2)
+        guard let windowText = readViewportText(from: (0, startRow), to: (cols - 1, endRow)),
+              !windowText.isEmpty,
+              let prefix = readViewportText(from: (0, startRow), to: (col, row)),
+              !prefix.isEmpty else { return [] }
+        let cursorIndex = max(0, min(prefix.count - 1, windowText.count - 1))
+        return TerminalPathResolver.extractCandidates(from: windowText, at: cursorIndex)
+    }
+    @objc private func revealContextFile(_ sender: Any?) {
+        guard case let .file(url)? = contextTarget else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+    @objc private func openContextTarget(_ sender: Any?) {
+        switch contextTarget {
+        case let .file(url)?: NSWorkspace.shared.open(url)
+        case let .web(url)?: NSWorkspace.shared.open(url)
+        case nil: break
+        }
+    }
+    @objc private func copyContextTarget(_ sender: Any?) {
+        let value: String? = switch contextTarget {
+        case let .file(url)?: url.path
+        case let .web(url)?: url.absoluteString
+        case nil: nil
+        }
+        guard let value else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(value, forType: .string)
     }
     override func rightMouseDown(with event:NSEvent) {
         guard let t = terminal else { return }
         if ghostty_surface_mouse_captured(t) { button(event,GHOSTTY_MOUSE_RIGHT,true); return }
         window?.makeFirstResponder(self)
+        let point = convert(event.locationInWindow, from: nil)
+        contextTarget = TerminalPathResolver.resolve(
+            hoveredLink: hoveredLink,
+            selectedText: readSelectionSnapshot()?.string,
+            cursorCandidates: viewportCandidates(at: point),
+            baseDirectories: baseDirectories()
+        )
         let menu = NSMenu()
+        switch contextTarget {
+        case .file?:
+            for (title,action) in [("Reveal in Finder", #selector(revealContextFile(_:))),
+                                   ("Open", #selector(openContextTarget(_:))),
+                                   ("Copy Path", #selector(copyContextTarget(_:)))] {
+                menu.addItem(withTitle:title,action:action,keyEquivalent:"").target = self
+            }
+            menu.addItem(.separator())
+        case .web?:
+            for (title,action) in [("Open Link", #selector(openContextTarget(_:))),
+                                   ("Copy Link", #selector(copyContextTarget(_:)))] {
+                menu.addItem(withTitle:title,action:action,keyEquivalent:"").target = self
+            }
+            menu.addItem(.separator())
+        case nil: break
+        }
         for (title,action) in [("Copy",#selector(copy(_:))),("Paste",#selector(paste(_:))),
                                 ("Select All",#selector(selectAll(_:)))] {
             menu.addItem(withTitle:title,action:action,keyEquivalent:"").target = self

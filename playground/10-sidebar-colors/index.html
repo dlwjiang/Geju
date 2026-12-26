@@ -1,0 +1,1171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Geju · Sidebar Colors Playground</title>
+<style>
+  :root {
+    color-scheme: dark;
+    font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    --page-bg: #11100e;
+    --surface: #191816;
+    --surface-2: #201f1d;
+    --hair: #ffffff11;
+    --line: #ffffff1c;
+    --hover: #ffffff0b;
+    --press: #ffffff15;
+    --bright: #f3f1eb;
+    --text: #d3d1cc;
+    --muted: #a39f98;
+    --subtle: #8b8781;
+    --focus: #e2b98a;
+    --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+
+  * { box-sizing: border-box; min-width: 0; }
+  html, body { margin: 0; min-height: 100%; background: var(--page-bg); color: var(--text); }
+  button, input, select { font: inherit; color: inherit; background: none; border: 0; margin: 0; padding: 0; }
+  button { cursor: pointer; }
+  svg { display: block; flex-shrink: 0; }
+
+  /* ── Top Bar ──────────────────────────────────────────────────────────── */
+  .topbar {
+    position: sticky; top: 0; z-index: 30;
+    display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px;
+    padding: 12px 20px;
+    background: rgba(17, 16, 14, 0.92);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--hair);
+  }
+  .brand { display: flex; align-items: baseline; gap: 10px; margin-right: 6px; }
+  .brand h1 { margin: 0; font-size: 14px; font-weight: 620; color: var(--bright); letter-spacing: -0.01em; }
+  .brand span { font: 11px var(--mono); color: var(--subtle); }
+
+  .seg {
+    display: inline-flex; padding: 2px; border-radius: 7px;
+    background: #ffffff08; border: 1px solid var(--hair);
+  }
+  .seg button {
+    padding: 4px 10px; border-radius: 5px; font-size: 11.5px; font-weight: 520;
+    color: var(--muted); transition: background 120ms, color 120ms;
+  }
+  .seg button:hover { color: var(--bright); }
+  .seg button.active { background: #ffffff18; color: var(--bright); }
+
+  .ctl {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 11.5px; color: var(--muted);
+  }
+  .ctl-label { font-size: 10.5px; color: var(--subtle); text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+
+  .topbar-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 11px; border-radius: 6px; font-size: 11.5px; font-weight: 540;
+    border: 1px solid var(--line); background: #ffffff0a; color: var(--bright);
+  }
+  .btn:hover { background: #ffffff16; }
+  .btn.primary { background: var(--bright); color: #151412; border-color: transparent; font-weight: 600; }
+  .btn.primary:hover { background: #ffffff; }
+  .toast {
+    position: fixed; bottom: 18px; right: 20px; z-index: 60;
+    padding: 8px 14px; border-radius: 8px; font: 12px var(--mono);
+    background: #282623; color: var(--bright); border: 1px solid var(--line);
+    box-shadow: 0 12px 30px #0008;
+    opacity: 0; transform: translateY(6px); pointer-events: none;
+    transition: opacity 150ms, transform 150ms;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+
+  /* ── Main Layout ──────────────────────────────────────────────────────── */
+  .wrap { padding: 20px; max-width: 1720px; margin: 0 auto; }
+  .hidden { display: none !important; }
+
+  /* ── Compare Grid View ────────────────────────────────────────────────── */
+  .compare-intro {
+    display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+    margin-bottom: 16px;
+  }
+  .compare-intro p { margin: 0; font-size: 12.5px; color: var(--muted); }
+  .compare-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(305px, 1fr));
+    gap: 18px;
+    align-items: start;
+  }
+  .preset-col {
+    border-radius: 12px;
+    border: 1px solid var(--hair);
+    background: var(--rail-ground, #191816);
+    overflow: hidden;
+    display: flex; flex-direction: column;
+    transition: border-color 140ms;
+  }
+  .preset-col:hover { border-color: #ffffff28; }
+  .preset-col.is-loaded { border-color: #ffffff44; }
+  .preset-head {
+    padding: 12px 14px 10px;
+    border-bottom: 1px solid var(--hair);
+    background: rgba(255,255,255,0.02);
+  }
+  .preset-title-row { display: flex; align-items: center; gap: 8px; }
+  .preset-title-row b { font-size: 12.5px; font-weight: 620; color: var(--bright); }
+  .preset-tag {
+    font: 10px var(--mono); color: var(--subtle);
+    padding: 1px 6px; border-radius: 4px; background: #ffffff0c;
+  }
+  .preset-head p { margin: 4px 0 9px; font-size: 11.5px; color: var(--muted); line-height: 1.38; }
+  .swatch-strip { display: flex; align-items: center; gap: 4px; }
+  .swatch-dot {
+    width: 14px; height: 6px; border-radius: 3px;
+    box-shadow: inset 0 0 0 1px #ffffff18;
+  }
+  .preset-actions {
+    margin-left: auto; display: flex; align-items: center; gap: 6px;
+  }
+  .mini-btn {
+    padding: 2.5px 8px; border-radius: 5px; font-size: 10.5px; font-weight: 540;
+    color: var(--muted); border: 1px solid var(--hair); background: #ffffff06;
+  }
+  .mini-btn:hover { color: var(--bright); background: #ffffff14; border-color: var(--line); }
+
+  /* ── Workbench View ───────────────────────────────────────────────────── */
+  .workbench {
+    display: grid;
+    grid-template-columns: auto minmax(340px, 1fr);
+    gap: 22px;
+    align-items: start;
+  }
+  @media (max-width: 960px) {
+    .workbench { grid-template-columns: 1fr; }
+  }
+  .stage-frame {
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    overflow: hidden;
+    background: var(--rail-ground, #191816);
+    box-shadow: 0 18px 44px #0006;
+  }
+  .stage-bar {
+    display: flex; align-items: center; gap: 7px;
+    height: 32px; padding: 0 12px;
+    border-bottom: 1px solid #0b0908;
+    background: rgba(255,255,255,0.015);
+  }
+  .traffic { display: flex; gap: 6px; }
+  .traffic i { width: 10px; height: 10px; border-radius: 50%; background: #ffffff18; display: block; }
+  .stage-meta { margin-left: auto; font: 10px var(--mono); color: var(--subtle); }
+
+  .editor-stack { display: flex; flex-direction: column; gap: 18px; }
+  .panel {
+    border-radius: 12px; border: 1px solid var(--hair);
+    background: #181715; padding: 15px 16px;
+  }
+  .panel-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    margin-bottom: 12px;
+  }
+  .panel-head h2 { margin: 0; font-size: 12.5px; font-weight: 620; color: var(--bright); }
+  .panel-head span { font: 11px var(--mono); color: var(--subtle); }
+
+  .preset-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+  .preset-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 10px; border-radius: 7px; font-size: 11.5px; font-weight: 520;
+    color: var(--muted); border: 1px solid var(--hair); background: #ffffff05;
+  }
+  .preset-pill:hover { color: var(--bright); background: #ffffff0e; }
+  .preset-pill.active { color: var(--bright); border-color: #ffffff44; background: #ffffff14; }
+  .preset-pill .dots { display: inline-flex; gap: 2.5px; }
+  .preset-pill .dots i { width: 6px; height: 6px; border-radius: 50%; display: block; }
+
+  .token-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: 8px;
+  }
+  .token-row {
+    display: flex; align-items: center; gap: 9px;
+    padding: 7px 9px; border-radius: 8px;
+    background: #ffffff05; border: 1px solid var(--hair);
+  }
+  .token-row:hover { border-color: var(--line); }
+  .color-pick {
+    position: relative; width: 22px; height: 22px; border-radius: 6px; flex: none;
+    border: 1px solid #ffffff2a; overflow: hidden;
+  }
+  .color-pick input[type=color] {
+    position: absolute; inset: -6px; width: 34px; height: 34px; opacity: 0; cursor: pointer;
+  }
+  .token-info { flex: 1; min-width: 0; }
+  .token-name { font-size: 11.5px; font-weight: 560; color: var(--bright); display: flex; align-items: center; gap: 5px; }
+  .token-desc { font-size: 10px; color: var(--subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .token-hex {
+    width: 72px; text-align: right; font: 11px var(--mono); color: var(--text);
+    padding: 2px 5px; border-radius: 4px; background: #00000030; border: 1px solid transparent;
+  }
+  .token-hex:focus { outline: none; border-color: var(--line); background: #00000055; }
+
+  .style-controls {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px;
+    margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--hair);
+  }
+  .ctrl-box { display: flex; flex-direction: column; gap: 6px; }
+  .ctrl-box label { font-size: 11px; color: var(--muted); display: flex; justify-content: space-between; }
+  .ctrl-box label b { font: 10.5px var(--mono); color: var(--bright); font-weight: 500; }
+  .ctrl-box input[type=range] { width: 100%; accent-color: var(--focus); }
+
+  /* ── Isolated State Matrix ────────────────────────────────────────────── */
+  .matrix-table {
+    width: 100%; border-collapse: collapse; font-size: 11.5px;
+  }
+  .matrix-table th {
+    text-align: left; font: 10px var(--mono); text-transform: uppercase; letter-spacing: .06em;
+    color: var(--subtle); padding: 0 8px 8px; border-bottom: 1px solid var(--hair);
+  }
+  .matrix-table td {
+    padding: 6px 8px; border-bottom: 1px solid #ffffff08; vertical-align: middle;
+  }
+  .matrix-table tr:last-child td { border-bottom: 0; }
+  .matrix-cell-rail {
+    background: var(--rail-ground, #191816);
+    border-radius: 7px; padding: 3px 6px;
+    border: 1px solid #ffffff10;
+  }
+  .contrast-chip {
+    font: 10px var(--mono); color: var(--subtle);
+    padding: 1.5px 5px; border-radius: 4px; background: #ffffff08;
+  }
+  .contrast-chip.ok { color: #7fd4a8; }
+  .contrast-chip.low { color: #e8b068; }
+
+  /* ── CSS Export Box ───────────────────────────────────────────────────── */
+  .css-out {
+    margin: 0; padding: 11px 12px; border-radius: 8px;
+    background: #100f0e; border: 1px solid var(--hair);
+    font: 11px/1.55 var(--mono); color: #cbc7c0;
+    overflow-x: auto; white-space: pre;
+  }
+
+  /* ════════════════════════════════════════════════════════════════════════
+     FAITHFUL GEJU DARK TRENCH FLIGHT STRIPS (from ui/workspace.css)
+     ════════════════════════════════════════════════════════════════════════ */
+  .rail-sim {
+    --base: #151412; --rail: #191816; --card: #22211f;
+    --primary: #ffffffdf; --secondary: #ffffff99; --tertiary: #ffffff66; --quiet: #ffffff40;
+    --muted: #a39f98; --subtle: #8b8781; --focus: #e2b98a;
+    --blue: #5e9eff; --green: #34d399; --port: #a78bfa;
+    --input: #ffb362; --failure: #ff706c; --working: #9cbcdc;
+    --swarm: #facc15; --notice: #f3f1eb; --manual: #5e9eff;
+    --ready-col: #34d399; --serving-col: #a78bfa;
+    --unknown-col: #ffffff66; --shell-col: #ffffff40;
+    --activity-col: #a39f98;
+    --attn-fill-pct: 8%;
+    --attn-outline-pct: 26%;
+
+    background: var(--rail);
+    padding: 10px 12px 13px;
+    font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .rail-sim[data-theme=stone] { --base: #131518; --rail: #1a1c20; --card: #25282e; --focus: #accbfa; }
+  .rail-sim[data-theme=sage]  { --base: #121613; --rail: #191d1a; --card: #242a25; --focus: #c0dcb2; }
+
+  .rail-sim .workspace {
+    --fill: #ffffff0c; --over: #ffffff14; --outline: #ffffff1c;
+    border-radius: 10px; background: var(--fill);
+    box-shadow: inset 0 0 0 1px var(--outline);
+    padding: 9px 8px 7px 10px; position: relative;
+  }
+  .rail-sim .workspace + .workspace { margin-top: 8px; }
+  .rail-sim .workspace:hover { background: var(--over); }
+  .rail-sim .workspace.selected { --fill: #ffffff1c; --over: var(--fill); --outline: #ffffff44; }
+  .rail-sim .workspace.attention {
+    --fill: color-mix(in srgb, var(--indicator, var(--notice)) var(--attn-fill-pct), transparent);
+    --over: color-mix(in srgb, var(--indicator, var(--notice)) calc(var(--attn-fill-pct) + 5%), transparent);
+    --outline: color-mix(in srgb, var(--indicator, var(--notice)) var(--attn-outline-pct), transparent);
+  }
+
+  .rail-sim .project {
+    position: relative; padding-bottom: 5px; margin-bottom: 2px;
+    border-bottom: 1px solid #ffffff0a;
+  }
+  .rail-sim .project-index {
+    position: absolute; left: -3px; top: -1px; width: 20px; height: 20px;
+    display: flex; align-items: center; padding-left: 3px;
+    color: var(--quiet); font: 10px var(--mono);
+  }
+  .rail-sim .selected .project-index { color: var(--secondary); }
+  .rail-sim .project-name {
+    display: flex; align-items: center; gap: 6px; height: 18px; padding: 0 4px 0 20px;
+    font-size: 13.5px; color: var(--primary);
+  }
+  .rail-sim .project-name b { font-weight: 700; letter-spacing: -.01em; line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rail-sim .cold .project-name b { color: var(--secondary); }
+  .rail-sim .project-path {
+    display: flex; padding-left: 20px; margin: 2px 4px 0 0;
+    font: 9.5px/12px var(--mono); color: var(--quiet);
+  }
+  .rail-sim .badge {
+    border-radius: 8px; display: inline-flex; justify-content: center; align-items: center;
+    padding: 1px 5.5px; min-width: 17px;
+    font: 700 10px/12px var(--mono); flex: none;
+  }
+  .rail-sim .badge.signal { background: var(--indicator, var(--notice)); color: #171513; }
+  .rail-sim .workspace-status { color: var(--indicator); font: 10px var(--mono); }
+
+  .rail-sim .strip-group { display: flex; flex-direction: column; gap: 1.5px; }
+  .rail-sim .strip-group + .strip-group { position: relative; margin-top: 2.5px; padding-top: 2px; }
+  .rail-sim .strip-group + .strip-group::before {
+    content: ""; position: absolute; left: 0; right: 0; top: 0; height: .5px; background: #ffffff0c;
+  }
+
+  .rail-sim .strip { position: relative; }
+  .rail-sim .strip.approve { --tint: var(--input); }
+  .rail-sim .strip.failure { --tint: var(--failure); }
+  .rail-sim .strip.swarm   { --tint: var(--swarm); }
+  .rail-sim .strip.running { --tint: var(--working); }
+  .rail-sim .strip.done    { --tint: var(--notice); }
+  .rail-sim .strip.manual  { --tint: var(--manual); }
+  .rail-sim .strip.ready   { --tint: var(--ready-col); }
+  .rail-sim .strip.serving { --tint: var(--serving-col); }
+  .rail-sim .strip.unknown { --tint: var(--unknown-col); }
+  .rail-sim .strip.shell   { --tint: var(--shell-col); }
+
+  .rail-sim [data-signal=input]   { --indicator: var(--input); }
+  .rail-sim [data-signal=failure] { --indicator: var(--failure); }
+  .rail-sim [data-signal=manual]  { --indicator: var(--manual); }
+  .rail-sim [data-signal=result]  { --indicator: var(--notice); }
+
+  .rail-sim .strip-body {
+    display: flex; align-items: center; width: 100%; height: 21px; gap: 6px;
+    padding-left: 4px; border-radius: 5px;
+  }
+  .rail-sim .strip-name {
+    color: var(--secondary); font: 475 11px/15px -apple-system, BlinkMacSystemFont, sans-serif;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto;
+  }
+  .rail-sim .strip-name.mono { font: 10px/14px var(--mono); }
+  .rail-sim .strip.shell .strip-name { color: var(--quiet); }
+  .rail-sim .strip.approve .strip-name,
+  .rail-sim .strip.swarm .strip-name,
+  .rail-sim .strip.failure .strip-name { color: var(--primary); font-weight: 500; }
+  .rail-sim .strip .grow { flex: 1 0 4px; }
+
+  .rail-sim .pill {
+    flex: none; display: inline-flex; align-items: center; gap: 4.5px;
+    font: 500 10px/13px var(--mono); color: var(--tint);
+    border-radius: 5px; padding: 1.5px 6px;
+    font-variant-numeric: tabular-nums;
+  }
+  .rail-sim .strip-body:hover .pill,
+  .rail-sim .strip.is-hovered .pill { background: color-mix(in srgb, var(--tint) 17%, transparent); }
+  .rail-sim .strip-body:hover .strip-name,
+  .rail-sim .strip.is-hovered .strip-name { color: var(--primary); }
+  .rail-sim .strip.shell .strip-body:hover .pill,
+  .rail-sim .strip.shell.is-hovered .pill { background: #ffffff1c; color: var(--secondary); }
+
+  /* Pill style variants selectable in topbar */
+  .rail-sim[data-pill=chip] .strip:not(.shell):not(.unknown) .pill {
+    background: color-mix(in srgb, var(--tint) 12%, transparent);
+  }
+  .rail-sim[data-pill=dot] .pill::before {
+    content: ""; width: 5px; height: 5px; border-radius: 50%;
+    background: var(--tint); flex: none;
+  }
+  .rail-sim[data-pill=dot] .strip:is(.shell,.unknown) .pill::before { opacity: .45; }
+  .rail-sim[data-pill=soft] .strip:is(.approve,.failure,.swarm,.done) .pill {
+    background: color-mix(in srgb, var(--tint) 14%, transparent);
+  }
+
+  .rail-sim .focus-mark { flex: none; width: 2px; height: 14px; border-radius: 1px; }
+  .rail-sim .current .focus-mark { background: var(--tint); }
+  .rail-sim .current:is(.shell,.unknown) .focus-mark { background: var(--manual); }
+
+  .rail-sim .activity-dot {
+    position: absolute; left: 1px; top: 3px;
+    width: 5px; height: 5px; border-radius: 50%;
+    background: var(--activity-col); opacity: .85;
+    box-shadow: 0 0 0 1px var(--card);
+  }
+  .rail-sim .unread-dot {
+    width: 5px; height: 5px; border-radius: 50%; flex: none;
+    background: var(--indicator, var(--notice));
+  }
+
+  .rail-sim.compact .strip-body { gap: 4px; padding-left: 0; }
+  .rail-sim.compact .pill { padding-inline: 4px; }
+
+  .sprite-svg { width: 14px; height: 14px; image-rendering: pixelated; flex: none; }
+  @keyframes sprite-bob {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-1px); }
+  }
+  .rail-sim.anim-on .strip:is(.running,.swarm) .sprite-svg {
+    animation: sprite-bob 1.2s ease-in-out infinite;
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <h1>Sidebar Colors Playground</h1>
+    <span>ui/workspace.css · Dark Trench</span>
+  </div>
+
+  <div class="seg" id="viewSeg" role="tablist">
+    <button type="button" class="active" data-view="compare">Compare All (6)</button>
+    <button type="button" data-view="workbench">Live Workbench &amp; Matrix</button>
+  </div>
+
+  <div class="ctl">
+    <span class="ctl-label">Theme</span>
+    <div class="seg" id="themeSeg">
+      <button type="button" class="active" data-theme="trench">Trench</button>
+      <button type="button" data-theme="stone">Stone</button>
+      <button type="button" data-theme="sage">Sage</button>
+    </div>
+  </div>
+
+  <div class="ctl">
+    <span class="ctl-label">Pill Style</span>
+    <div class="seg" id="pillSeg">
+      <button type="button" class="active" data-pill="plain">Text</button>
+      <button type="button" data-pill="soft">Urgent Chip</button>
+      <button type="button" data-pill="chip">All Chips</button>
+      <button type="button" data-pill="dot">Dot + Text</button>
+    </div>
+  </div>
+
+  <div class="ctl">
+    <span class="ctl-label">Width</span>
+    <div class="seg" id="widthSeg">
+      <button type="button" data-width="232">232</button>
+      <button type="button" class="active" data-width="284">284</button>
+      <button type="button" data-width="336">336</button>
+    </div>
+  </div>
+
+  <div class="topbar-right">
+    <button type="button" class="btn" id="animBtn">Motion: On</button>
+    <button type="button" class="btn primary" id="copyBtn">Copy CSS Tokens</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <!-- VIEW 1: COMPARE ALL -->
+  <section id="compareView">
+    <div class="compare-intro">
+      <p>Six palette directions rendered on identical workspaces (Active Mixed · Unread Result · Unread Input · Cold Idle). Click <b>Edit in Workbench</b> on any config to customize tokens live.</p>
+    </div>
+    <div class="compare-grid" id="compareGrid"></div>
+  </section>
+
+  <!-- VIEW 2: LIVE WORKBENCH -->
+  <section id="workbenchView" class="hidden">
+    <div class="workbench">
+      <div class="stage-frame" id="stageFrame">
+        <div class="stage-bar">
+          <div class="traffic"><i></i><i></i><i></i></div>
+          <span class="stage-meta" id="stageMeta">284px · Current</span>
+        </div>
+        <div id="liveRailMount"></div>
+      </div>
+
+      <div class="editor-stack">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Palette Tokens</h2>
+            <span id="activePresetLabel">Current (Geju)</span>
+          </div>
+          <div class="preset-pills" id="presetPills"></div>
+          <div class="token-grid" id="tokenGrid"></div>
+
+          <div class="style-controls">
+            <div class="ctrl-box">
+              <label>Attention card fill <b id="attnFillVal">8%</b></label>
+              <input type="range" id="attnFillRange" min="0" max="18" step="1" value="8">
+            </div>
+            <div class="ctrl-box">
+              <label>Attention card border <b id="attnOutlineVal">26%</b></label>
+              <input type="range" id="attnOutlineRange" min="0" max="45" step="1" value="26">
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2>All 11 States · Rest vs. Focused vs. Hover</h2>
+            <span>Contrast vs. #191816 rail</span>
+          </div>
+          <table class="matrix-table">
+            <thead>
+              <tr>
+                <th>State</th>
+                <th>Rest</th>
+                <th>Focused</th>
+                <th>Hovered</th>
+                <th>Contrast</th>
+              </tr>
+            </thead>
+            <tbody id="matrixBody"></tbody>
+          </table>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Drop-in CSS Variables (ui/workspace.css)</h2>
+            <button type="button" class="mini-btn" id="copyBtn2">Copy</button>
+          </div>
+          <pre class="css-out" id="cssOut"></pre>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast">Copied CSS tokens</div>
+
+<script>
+(function() {
+  // ── Token Definitions ───────────────────────────────────────────────────
+  var TOKENS = [
+    { key: 'input',       css: '--input',        label: 'Needs input',   desc: 'approve / permission / question' },
+    { key: 'failure',     css: '--failure',      label: 'Failed',        desc: 'error / interrupted turn' },
+    { key: 'swarm',       css: '--swarm',        label: 'Swarm',         desc: 'active sub-agents (swarm×N)' },
+    { key: 'working',     css: '--working',      label: 'Running',       desc: 'active agent turn' },
+    { key: 'notice',      css: '--notice',       label: 'Unread result', desc: 'done / completion signal' },
+    { key: 'manual',      css: '--manual',       label: 'Manual unread', desc: 'user-marked unread + shell focus' },
+    { key: 'ready',       css: '--ready-col',    label: 'Ready',         desc: 'idle agent waiting for prompt' },
+    { key: 'serving',     css: '--serving-col',  label: 'Serving port',  desc: 'shell listening on :port' },
+    { key: 'unknown',     css: '--unknown-col',  label: 'Connected',     desc: 'agent with unknown state' },
+    { key: 'shell',       css: '--shell-col',    label: 'Shell',         desc: 'plain terminal pane' },
+    { key: 'activity',    css: '--activity-col', label: 'Quiet dot',     desc: 'background terminal activity' }
+  ];
+
+  // ── 6 Curated Palette Configs (Baseline + 5 Orange Running / Coral Input) ─
+  var PRESETS = [
+    {
+      id: 'current',
+      name: 'Current (Geju)',
+      tag: 'baseline',
+      desc: 'Exact live colors in ui/workspace.css today: steel-blue Running, amber Input, coral Failed, emerald Ready.',
+      attnFill: 8, attnOutline: 26,
+      colors: {
+        input: '#ffb362', failure: '#ff706c', swarm: '#facc15', working: '#9cbcdc',
+        notice: '#f3f1eb', manual: '#5e9eff', ready: '#34d399', serving: '#a78bfa',
+        unknown: '#7d7a74', shell: '#575550', activity: '#a39f98'
+      }
+    },
+    {
+      id: 'ember-clean',
+      name: 'Orange + Coral (Clean)',
+      tag: 'recommended',
+      desc: 'Warm amber-orange Running, vivid coral Input, quiet neutral Ready so active work and blockers own the rail.',
+      attnFill: 7, attnOutline: 24,
+      colors: {
+        input: '#ff706c', failure: '#e04856', swarm: '#facc15', working: '#f59e42',
+        notice: '#f3f1eb', manual: '#6ca0ec', ready: '#7d7972', serving: '#a78bfa',
+        unknown: '#66635d', shell: '#504d48', activity: '#969189'
+      }
+    },
+    {
+      id: 'ember-cool-swarm',
+      name: 'Orange + Coral (Cool Swarm)',
+      tag: 'max-separation',
+      desc: 'Keeps orange Running and coral Input warm, shifts Swarm to crisp sky-blue so multi-agent work pops apart from single orange runs.',
+      attnFill: 7, attnOutline: 24,
+      colors: {
+        input: '#ff6b6b', failure: '#d9414e', swarm: '#7cb7ff', working: '#f59638',
+        notice: '#f3f1eb', manual: '#82b1ff', ready: '#7a766e', serving: '#b08ef2',
+        unknown: '#64605a', shell: '#4f4c47', activity: '#969189'
+      }
+    },
+    {
+      id: 'ember-sage-ready',
+      name: 'Orange + Coral (Sage Ready)',
+      tag: 'sage-idle',
+      desc: 'Orange Running + coral Input with a calm desaturated sage Ready so idle agents stay subtly distinct from plain shells.',
+      attnFill: 7, attnOutline: 24,
+      colors: {
+        input: '#ff6f6a', failure: '#d94854', swarm: '#f2cf5c', working: '#f09a43',
+        notice: '#f3f1eb', manual: '#6ea2ec', ready: '#6ba88a', serving: '#9f8ce0',
+        unknown: '#726d66', shell: '#54504b', activity: '#9a958d'
+      }
+    },
+    {
+      id: 'ember-muted',
+      name: 'Orange + Coral (Trench Soft)',
+      tag: 'trench-native',
+      desc: 'Lower-saturation warm terracotta orange and rose-coral tuned directly to Dark Trench #191816 for long sessions.',
+      attnFill: 6, attnOutline: 22,
+      colors: {
+        input: '#eb6f6c', failure: '#c84b53', swarm: '#dfc16b', working: '#e59753',
+        notice: '#eae7df', manual: '#7d9fd4', ready: '#757068', serving: '#9d8dc9',
+        unknown: '#66625b', shell: '#4f4c47', activity: '#948f87'
+      }
+    },
+    {
+      id: 'ember-unified',
+      name: 'Orange + Coral (Selected)',
+      tag: 'applied',
+      desc: 'Folds error/failure into the same coral "needs you" signal as Input; vivid tangerine Running, yellow Swarm, emerald Ready, teal Serving.',
+      attnFill: 8, attnOutline: 26,
+      colors: {
+        input: '#ff6b68', failure: '#ff6b68', swarm: '#facc15', working: '#ff9838',
+        notice: '#f3f1eb', manual: '#6ea8ff', ready: '#34d399', serving: '#5fd1c5',
+        unknown: '#7d7972', shell: '#56534e', activity: '#9e9991'
+      }
+    }
+  ];
+
+  // ── Pixel-Art Provider Mini-Sprites (matching ui/agent-sprite.tsx) ──────
+  var SPRITES = {
+    gemini: {
+      palette: { a: '#4c84f6', b: '#7eb2ff', c: '#c8e0ff', d: '#13192b', s: '#f4d38c' },
+      grid: [
+        '.....c......',
+        '....cbc.....',
+        '...abbba....',
+        '..abbbbba...',
+        '.abdbbbdba..',
+        '.abbbbbbbba.',
+        '..abbbbba...',
+        '...abbba....',
+        '....aba.....',
+        '....a.a.....',
+        '............',
+        '............'
+      ]
+    },
+    openai: {
+      palette: { a: '#1fa376', b: '#4adeaa', c: '#b4f7de', d: '#0e1f1a', s: '#facc15' },
+      grid: [
+        '....cccc....',
+        '..aabbbbaa..',
+        '.abbbbbbbba.',
+        '.abddbbddba.',
+        '.abbbbbbbba.',
+        '..abbbbbba..',
+        '...aabbaa...',
+        '..abbbbbba..',
+        '..a.abba.a..',
+        '....a..a....',
+        '............',
+        '............'
+      ]
+    },
+    claude: {
+      palette: { a: '#c9623b', b: '#ec875e', c: '#ffd0b8', d: '#24140e', s: '#f5b85c' },
+      grid: [
+        '............',
+        '...cccccc...',
+        '..abbbbbba..',
+        '.abbbbbbbba.',
+        '.abdbbbbdba.',
+        '.abbbbbbbba.',
+        '..abbbbbba..',
+        '..aa.aa.aa..',
+        '..a..aa..a..',
+        '............',
+        '............',
+        '............'
+      ]
+    },
+    shell: {
+      palette: { a: '#6d5ea8', b: '#a78bfa', c: '#ddd6fe', d: '#17151f', s: '#34d399' },
+      grid: [
+        '............',
+        '.aaaaaaaaaa.',
+        '.adddddddda.',
+        '.adcdddddda.',
+        '.addcddddda.',
+        '.adcdddssda.',
+        '.adddddddda.',
+        '.aaaaaaaaaa.',
+        '............',
+        '............',
+        '............',
+        '............'
+      ]
+    }
+  };
+
+  function spriteSVG(provider, dim) {
+    var sp = SPRITES[provider] || SPRITES.gemini;
+    var rects = '';
+    for (var y = 0; y < 12; y++) {
+      var row = sp.grid[y];
+      for (var x = 0; x < 12; x++) {
+        var ch = row[x];
+        if (ch !== '.' && sp.palette[ch]) {
+          rects += '<rect x="' + x + '" y="' + y + '" width="1" height="1" fill="' + sp.palette[ch] + '"/>';
+        }
+      }
+    }
+    var style = dim ? ' style="opacity:.52"' : '';
+    return '<svg class="sprite-svg" viewBox="0 0 12 12" shape-rendering="crispEdges"' + style + '>' + rects + '</svg>';
+  }
+
+  // ── Realistic Sample Workspaces ─────────────────────────────────────────
+  var WORKSPACES = [
+    {
+      index: 1, name: 'geju', path: '~/GitHub/geju · main', selected: true,
+      agents: [
+        { provider: 'gemini', name: 'Fix terminal split animation', cls: 'approve', pill: 'input · 14s', current: true },
+        { provider: 'claude', name: 'Audit lifecycle invariants',   cls: 'failure', pill: 'failed · 2m' },
+        { provider: 'gemini', name: 'Refactor swarm coordinator',   cls: 'swarm',   pill: 'swarm×3 · 4m' },
+        { provider: 'openai', name: 'Port flight strip metrics',    cls: 'running', pill: 'running · 38s' },
+        { provider: 'claude', name: 'Add white completion ring',    cls: 'done',    pill: 'result · 1m' },
+        { provider: 'openai', name: 'Review cockpit tooltips',      cls: 'ready',   pill: 'ready · 5m' }
+      ],
+      shells: [
+        { provider: 'shell', name: 'npm run dev', cls: 'serving', pill: ':5173' },
+        { provider: 'shell', name: 'zsh',         cls: 'shell',   pill: 'shell' }
+      ]
+    },
+    {
+      index: 2, name: 'relay-service', path: '~/GitHub/relay · feat/sse',
+      attention: 'result', badge: '2',
+      agents: [
+        { provider: 'gemini', name: 'Harden reconnect backoff', cls: 'done',    pill: 'result · 3m' },
+        { provider: 'claude', name: 'Stream frame decoder',     cls: 'ready',   pill: 'ready', activity: true },
+        { provider: 'openai', name: 'Inspect TLS handshake',    cls: 'unknown', pill: 'connected' }
+      ],
+      shells: []
+    },
+    {
+      index: 3, name: 'billing-worker', path: '~/GitHub/billing · main',
+      attention: 'input', badge: '1',
+      agents: [
+        { provider: 'claude', name: 'Migrate webhook retries', cls: 'approve', pill: 'input · 42s' },
+        { provider: 'openai', name: 'Backfill ledger events',  cls: 'running', pill: 'running · 2m' },
+        { provider: 'gemini', name: 'Invoice reconciliation',  cls: 'manual',  pill: 'unread', unreadDot: 'manual' }
+      ],
+      shells: []
+    },
+    {
+      index: 4, name: 'docs-site', path: '~/GitHub/docs · main', cold: true,
+      agents: [
+        { provider: 'gemini', name: 'Update CLI reference', cls: 'ready', pill: 'ready · 18m' },
+        { provider: 'claude', name: 'Draft changelog',      cls: 'ready', pill: 'ready · 1h' }
+      ],
+      shells: [
+        { provider: 'shell', name: 'zsh', cls: 'shell', pill: 'shell' }
+      ]
+    }
+  ];
+
+  var MATRIX_ROWS = [
+    { key: 'input',    label: 'Needs input',   provider: 'gemini', name: 'Allow rm -rf build?',      cls: 'approve', pill: 'input · 14s' },
+    { key: 'failure',  label: 'Failed',        provider: 'claude', name: 'Typecheck failed (3)',     cls: 'failure', pill: 'failed · 2m' },
+    { key: 'swarm',    label: 'Swarm',         provider: 'gemini', name: 'Parallel audit team',      cls: 'swarm',   pill: 'swarm×3 · 4m' },
+    { key: 'working',  label: 'Running',       provider: 'openai', name: 'Compiling Swift host',     cls: 'running', pill: 'running · 38s' },
+    { key: 'notice',   label: 'Unread result', provider: 'claude', name: 'Split animation ready',    cls: 'done',    pill: 'result · 1m' },
+    { key: 'manual',   label: 'Manual unread', provider: 'gemini', name: 'Bookmark for review',      cls: 'manual',  pill: 'unread', unreadDot: 'manual' },
+    { key: 'ready',    label: 'Ready',         provider: 'openai', name: 'Waiting at prompt',        cls: 'ready',   pill: 'ready · 5m' },
+    { key: 'serving',  label: 'Serving port',  provider: 'shell',  name: 'vite dev server',          cls: 'serving', pill: ':5173' },
+    { key: 'unknown',  label: 'Connected',     provider: 'claude', name: 'Attached CLI session',     cls: 'unknown', pill: 'connected' },
+    { key: 'shell',    label: 'Shell',         provider: 'shell',  name: 'zsh',                      cls: 'shell',   pill: 'shell' },
+    { key: 'activity', label: 'Quiet dot',     provider: 'gemini', name: 'Background log output',    cls: 'ready',   pill: 'ready', activity: true }
+  ];
+
+  // ── App State ───────────────────────────────────────────────────────────
+  var state = {
+    view: 'compare',
+    theme: 'trench',
+    pill: 'plain',
+    width: 284,
+    anim: true,
+    presetId: 'ember-clean',
+    attnFill: 7,
+    attnOutline: 24,
+    colors: clone(PRESETS[1].colors)
+  };
+
+  function clone(obj) {
+    var out = {};
+    for (var k in obj) if (Object.prototype.hasOwnProperty.call(obj, k)) out[k] = obj[k];
+    return out;
+  }
+
+  function cssVarsString(colors, attnFill, attnOutline) {
+    var parts = [];
+    for (var i = 0; i < TOKENS.length; i++) {
+      var t = TOKENS[i];
+      parts.push(t.css + ':' + colors[t.key]);
+    }
+    parts.push('--attn-fill-pct:' + attnFill + '%');
+    parts.push('--attn-outline-pct:' + attnOutline + '%');
+    return parts.join(';');
+  }
+
+  function renderStrip(item, extraCls) {
+    var isShell = item.provider === 'shell';
+    var dimSprite = item.cls === 'shell' || item.cls === 'unknown';
+    var cls = 'strip ' + item.cls + (item.current ? ' current' : '') + (extraCls ? ' ' + extraCls : '');
+    var dot = item.activity ? '<i class="activity-dot"></i>' : '';
+    var udot = item.unreadDot ? '<i class="unread-dot" data-signal="' + item.unreadDot + '"></i>' : '';
+    return (
+      '<div class="' + cls + '">' +
+        '<div class="strip-body">' +
+          spriteSVG(item.provider, dimSprite) +
+          dot +
+          udot +
+          '<span class="strip-name' + (isShell ? ' mono' : '') + '">' + item.name + '</span>' +
+          '<span class="grow"></span>' +
+          '<span class="pill">' + item.pill + '</span>' +
+          '<i class="focus-mark"></i>' +
+        '</div>' +
+      '</div>'
+    );
+  }
+
+  function renderRail(colors, attnFill, attnOutline, opts) {
+    opts = opts || {};
+    var classes = 'rail-sim' +
+      (state.anim ? ' anim-on' : '') +
+      (state.width <= 240 ? ' compact' : '');
+    var widthStyle = opts.fixedWidth ? 'width:' + state.width + 'px;' : '';
+    var style = widthStyle + cssVarsString(colors, attnFill, attnOutline);
+
+    var html = '<div class="' + classes + '" data-theme="' + state.theme + '" data-pill="' + state.pill + '" style="' + style + '">';
+    for (var i = 0; i < WORKSPACES.length; i++) {
+      var w = WORKSPACES[i];
+      var wCls = 'workspace' + (w.selected ? ' selected' : '') + (w.attention ? ' attention' : '') + (w.cold ? ' cold' : '');
+      var sigAttr = w.attention ? ' data-signal="' + w.attention + '"' : '';
+      html += '<section class="' + wCls + '"' + sigAttr + '>';
+      html += '<div class="project">';
+      html += '<span class="project-index">' + w.index + '</span>';
+      html += '<div class="project-name"><b>' + w.name + '</b>' +
+        (w.badge ? '<span class="badge signal">' + w.badge + '</span>' : '') +
+        '</div>';
+      html += '<div class="project-path">' + w.path + '</div>';
+      html += '</div>';
+      if (w.agents.length) {
+        html += '<div class="strip-group">';
+        for (var a = 0; a < w.agents.length; a++) html += renderStrip(w.agents[a]);
+        html += '</div>';
+      }
+      if (w.shells.length) {
+        html += '<div class="strip-group">';
+        for (var s = 0; s < w.shells.length; s++) html += renderStrip(w.shells[s]);
+        html += '</div>';
+      }
+      html += '</section>';
+    }
+    html += '</div>';
+    return html;
+  }
+
+  // ── Contrast Helper (WCAG relative luminance vs #191816) ────────────────
+  function hexToRgb(hex) {
+    var m = /^#([0-9a-f]{6})$/i.exec((hex || '').trim());
+    if (!m) return [128, 128, 128];
+    var n = parseInt(m[1], 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  function relLum(rgb) {
+    var c = rgb.map(function(v) {
+      var s = v / 255;
+      return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  }
+  function contrastRatio(hexA, hexB) {
+    var l1 = relLum(hexToRgb(hexA));
+    var l2 = relLum(hexToRgb(hexB));
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  }
+
+  function groundHex() {
+    if (state.theme === 'stone') return '#1a1c20';
+    if (state.theme === 'sage') return '#191d1a';
+    return '#191816';
+  }
+
+  // ── Render Compare Grid ─────────────────────────────────────────────────
+  function renderCompare() {
+    var grid = document.getElementById('compareGrid');
+    var bg = groundHex();
+    var html = '';
+    for (var i = 0; i < PRESETS.length; i++) {
+      var p = PRESETS[i];
+      var loaded = state.presetId === p.id;
+      var dots = ['input', 'failure', 'swarm', 'working', 'notice', 'ready', 'serving'].map(function(k) {
+        return '<i class="swatch-dot" title="' + k + ': ' + p.colors[k] + '" style="background:' + p.colors[k] + '"></i>';
+      }).join('');
+      html += (
+        '<article class="preset-col' + (loaded ? ' is-loaded' : '') + '" style="--rail-ground:' + bg + '">' +
+          '<div class="preset-head">' +
+            '<div class="preset-title-row">' +
+              '<b>' + p.name + '</b>' +
+              '<span class="preset-tag">' + p.tag + '</span>' +
+              '<div class="preset-actions">' +
+                '<button type="button" class="mini-btn" data-load="' + p.id + '">Edit in Workbench</button>' +
+              '</div>' +
+            '</div>' +
+            '<p>' + p.desc + '</p>' +
+            '<div class="swatch-strip">' + dots + '</div>' +
+          '</div>' +
+          renderRail(p.colors, p.attnFill, p.attnOutline, { fixedWidth: false }) +
+        '</article>'
+      );
+    }
+    grid.innerHTML = html;
+  }
+
+  // ── Render Workbench ────────────────────────────────────────────────────
+  function renderPresetPills() {
+    var wrap = document.getElementById('presetPills');
+    wrap.innerHTML = PRESETS.map(function(p) {
+      var active = state.presetId === p.id ? ' active' : '';
+      var dots = ['input', 'swarm', 'working', 'ready'].map(function(k) {
+        return '<i style="background:' + p.colors[k] + '"></i>';
+      }).join('');
+      return '<button type="button" class="preset-pill' + active + '" data-pick="' + p.id + '">' +
+        '<span class="dots">' + dots + '</span>' + p.name + '</button>';
+    }).join('');
+  }
+
+  function renderTokenGrid() {
+    var grid = document.getElementById('tokenGrid');
+    grid.innerHTML = TOKENS.map(function(t) {
+      var val = state.colors[t.key];
+      return (
+        '<div class="token-row">' +
+          '<span class="color-pick" style="background:' + val + '">' +
+            '<input type="color" data-color="' + t.key + '" value="' + val + '" aria-label="' + t.label + '">' +
+          '</span>' +
+          '<div class="token-info">' +
+            '<div class="token-name">' + t.label + '</div>' +
+            '<div class="token-desc">' + t.desc + '</div>' +
+          '</div>' +
+          '<input class="token-hex" type="text" maxlength="7" spellcheck="false" data-hex="' + t.key + '" value="' + val + '">' +
+        '</div>'
+      );
+    }).join('');
+  }
+
+  function renderMatrix() {
+    var body = document.getElementById('matrixBody');
+    var bg = groundHex();
+    var vars = cssVarsString(state.colors, state.attnFill, state.attnOutline);
+    var railCls = 'rail-sim' + (state.anim ? ' anim-on' : '');
+    body.innerHTML = MATRIX_ROWS.map(function(row) {
+      var ratio = contrastRatio(state.colors[row.key], bg);
+      var ratioCls = ratio >= 4.5 ? 'ok' : (ratio < 2.6 ? 'low' : '');
+      var wrapStyle = 'padding:2px 6px;border-radius:6px;' + vars;
+      var rest = '<div class="matrix-cell-rail"><div class="' + railCls + '" data-theme="' + state.theme + '" data-pill="' + state.pill + '" style="' + wrapStyle + '">' +
+        renderStrip(row) + '</div></div>';
+      var focused = '<div class="matrix-cell-rail"><div class="' + railCls + '" data-theme="' + state.theme + '" data-pill="' + state.pill + '" style="' + wrapStyle + '">' +
+        renderStrip(Object.assign({}, row, { current: true })) + '</div></div>';
+      var hovered = '<div class="matrix-cell-rail"><div class="' + railCls + '" data-theme="' + state.theme + '" data-pill="' + state.pill + '" style="' + wrapStyle + '">' +
+        renderStrip(row, 'is-hovered') + '</div></div>';
+      return '<tr>' +
+        '<td><b style="color:var(--bright);font-weight:560">' + row.label + '</b></td>' +
+        '<td>' + rest + '</td>' +
+        '<td>' + focused + '</td>' +
+        '<td>' + hovered + '</td>' +
+        '<td><span class="contrast-chip ' + ratioCls + '">' + ratio.toFixed(1) + ':1</span></td>' +
+      '</tr>';
+    }).join('');
+  }
+
+  function buildExportCSS() {
+    var c = state.colors;
+    return [
+      '/* Sidebar status tokens — ui/workspace.css */',
+      '.app {',
+      '  --input: ' + c.input + ';',
+      '  --failure: ' + c.failure + ';',
+      '  --working: ' + c.working + ';',
+      '  --green: ' + c.ready + ';        /* .ready */',
+      '  --blue: ' + c.manual + ';         /* manual unread + shell focus */',
+      '  --port: ' + c.serving + ';        /* .serving */',
+      '  --notice: var(--completion, ' + c.notice + ');',
+      '}',
+      '.swarm { --tint: ' + c.swarm + '; }',
+      '.strip.unknown { --tint: ' + c.unknown + '; }',
+      '.strip.shell { --tint: ' + c.shell + '; }',
+      '.activity-dot { background: ' + c.activity + '; }',
+      '.workspace.attention {',
+      '  --fill: color-mix(in srgb, var(--indicator, var(--notice)) ' + state.attnFill + '%, transparent);',
+      '  --outline: color-mix(in srgb, var(--indicator, var(--notice)) ' + state.attnOutline + '%, transparent);',
+      '}'
+    ].join('\n');
+  }
+
+  function renderWorkbenchLive() {
+    var bg = groundHex();
+    document.getElementById('stageFrame').style.setProperty('--rail-ground', bg);
+    var p = PRESETS.find(function(x) { return x.id === state.presetId; });
+    var name = p ? p.name : 'Custom';
+    document.getElementById('stageMeta').textContent = state.width + 'px · ' + name;
+    document.getElementById('activePresetLabel').textContent = name;
+    document.getElementById('attnFillVal').textContent = state.attnFill + '%';
+    document.getElementById('attnOutlineVal').textContent = state.attnOutline + '%';
+    document.getElementById('attnFillRange').value = state.attnFill;
+    document.getElementById('attnOutlineRange').value = state.attnOutline;
+    document.getElementById('liveRailMount').innerHTML = renderRail(state.colors, state.attnFill, state.attnOutline, { fixedWidth: true });
+    document.getElementById('cssOut').textContent = buildExportCSS();
+    renderMatrix();
+  }
+
+  function renderAll() {
+    document.getElementById('compareView').classList.toggle('hidden', state.view !== 'compare');
+    document.getElementById('workbenchView').classList.toggle('hidden', state.view !== 'workbench');
+    if (state.view === 'compare') {
+      renderCompare();
+    } else {
+      renderPresetPills();
+      renderTokenGrid();
+      renderWorkbenchLive();
+    }
+  }
+
+  function loadPreset(id, switchToWorkbench) {
+    var p = PRESETS.find(function(x) { return x.id === id; });
+    if (!p) return;
+    state.presetId = p.id;
+    state.colors = clone(p.colors);
+    state.attnFill = p.attnFill;
+    state.attnOutline = p.attnOutline;
+    if (switchToWorkbench) {
+      state.view = 'workbench';
+      syncSeg('viewSeg', 'view', 'workbench');
+    }
+    renderAll();
+  }
+
+  function syncSeg(id, attr, val) {
+    var el = document.getElementById(id);
+    var btns = el.querySelectorAll('button');
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].classList.toggle('active', btns[i].getAttribute('data-' + attr) === String(val));
+    }
+  }
+
+  function showToast(msg) {
+    var t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(showToast._tid);
+    showToast._tid = setTimeout(function() { t.classList.remove('show'); }, 1800);
+  }
+
+  function copyCSS() {
+    var txt = buildExportCSS();
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(function() { showToast('Copied CSS tokens'); });
+    } else {
+      var ta = document.createElement('textarea');
+      ta.value = txt; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); showToast('Copied CSS tokens'); } catch (e) {}
+      document.body.removeChild(ta);
+    }
+  }
+
+  // ── Event Wiring ────────────────────────────────────────────────────────
+  document.getElementById('viewSeg').addEventListener('click', function(e) {
+    var b = e.target.closest('button[data-view]');
+    if (!b) return;
+    state.view = b.getAttribute('data-view');
+    syncSeg('viewSeg', 'view', state.view);
+    renderAll();
+  });
+
+  document.getElementById('themeSeg').addEventListener('click', function(e) {
+    var b = e.target.closest('button[data-theme]');
+    if (!b) return;
+    state.theme = b.getAttribute('data-theme');
+    syncSeg('themeSeg', 'theme', state.theme);
+    renderAll();
+  });
+
+  document.getElementById('pillSeg').addEventListener('click', function(e) {
+    var b = e.target.closest('button[data-pill]');
+    if (!b) return;
+    state.pill = b.getAttribute('data-pill');
+    syncSeg('pillSeg', 'pill', state.pill);
+    renderAll();
+  });
+
+  document.getElementById('widthSeg').addEventListener('click', function(e) {
+    var b = e.target.closest('button[data-width]');
+    if (!b) return;
+    state.width = parseInt(b.getAttribute('data-width'), 10);
+    syncSeg('widthSeg', 'width', state.width);
+    if (state.view === 'workbench') renderWorkbenchLive();
+    else renderCompare();
+  });
+
+  document.getElementById('animBtn').addEventListener('click', function() {
+    state.anim = !state.anim;
+    this.textContent = 'Motion: ' + (state.anim ? 'On' : 'Off');
+    renderAll();
+  });
+
+  document.getElementById('copyBtn').addEventListener('click', copyCSS);
+  document.getElementById('copyBtn2').addEventListener('click', copyCSS);
+
+  document.getElementById('compareGrid').addEventListener('click', function(e) {
+    var b = e.target.closest('button[data-load]');
+    if (!b) return;
+    loadPreset(b.getAttribute('data-load'), true);
+  });
+
+  document.getElementById('presetPills').addEventListener('click', function(e) {
+    var b = e.target.closest('button[data-pick]');
+    if (!b) return;
+    loadPreset(b.getAttribute('data-pick'), false);
+  });
+
+  document.getElementById('tokenGrid').addEventListener('input', function(e) {
+    var t = e.target;
+    var key = t.getAttribute('data-color') || t.getAttribute('data-hex');
+    if (!key) return;
+    if (t.hasAttribute('data-color')) {
+      state.colors[key] = t.value;
+      state.presetId = 'custom';
+      var row = t.closest('.token-row');
+      row.querySelector('.color-pick').style.background = t.value;
+      row.querySelector('.token-hex').value = t.value;
+      renderPresetPills();
+      renderWorkbenchLive();
+    } else if (/^#[0-9a-f]{6}$/i.test(t.value.trim())) {
+      var v = t.value.trim().toLowerCase();
+      state.colors[key] = v;
+      state.presetId = 'custom';
+      var row2 = t.closest('.token-row');
+      row2.querySelector('.color-pick').style.background = v;
+      row2.querySelector('input[type=color]').value = v;
+      renderPresetPills();
+      renderWorkbenchLive();
+    }
+  });
+
+  document.getElementById('attnFillRange').addEventListener('input', function() {
+    state.attnFill = parseInt(this.value, 10);
+    state.presetId = 'custom';
+    renderPresetPills();
+    renderWorkbenchLive();
+  });
+
+  document.getElementById('attnOutlineRange').addEventListener('input', function() {
+    state.attnOutline = parseInt(this.value, 10);
+    state.presetId = 'custom';
+    renderPresetPills();
+    renderWorkbenchLive();
+  });
+
+  renderAll();
+})();
+</script>
+</body>
+</html>

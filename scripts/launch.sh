@@ -27,17 +27,16 @@ elif [[ "$(plutil -extract CFBundleIdentifier raw "$plist" 2>/dev/null || true)"
   echo "Unexpected app identity at $app. Check the bundle before launching." >&2
   exit 1
 elif [[ "$profile" == dev ]]; then
-  # Check directories as well as files to detect deleted and renamed native sources.
+  revision=$(node scripts/revision.mjs)
   if [[ "$(plutil -extract GejuDevelopmentPath raw "$plist" 2>/dev/null || true)" != "$PWD" ||
         "$(plutil -extract GejuNode raw "$plist" 2>/dev/null || true)" != "$(node -p process.execPath)" ]]; then
     reason='Development path or Node changed'
-  elif [[ -n "$(find app/Sources app/Shared app/CLI app/Resources app/Upstream app/ProcessInfo.h \
-      scripts/Icon.swift scripts/build.sh scripts/native.sh scripts/ghostty.sha256 -newer "$binary" -print -quit)" ]]; then
+  elif [[ "$(plutil -extract GejuNativeRevision raw "$plist" 2>/dev/null || true)" != "$revision" ]]; then
     reason='Native sources changed'
   fi
 fi
 
-if [[ -n "$reason" && -x "$binary" ]] && lsof -t "$binary" >/dev/null 2>&1; then
+if [[ -n "$reason" && -x "$binary" ]] && lsof -a -d txt -t "$binary" >/dev/null 2>&1; then
   echo "Quit $name when it is safe to end its shells, then rerun this command. The running app was left untouched." >&2
   exit 1
 fi
@@ -58,16 +57,16 @@ else
   codesign --verify --deep --strict "$app"
 fi
 if (( prepare )); then
-  if [[ "$profile" == dev && -z "$reason" ]]; then
+  if [[ "$profile" == dev ]]; then
     node --disable-warning=ExperimentalWarning scripts/watch.mjs --once
   fi
   echo "Ready to open $app"
   exit 0
 fi
+if [[ "$profile" == dev ]]; then
+  # Verify and publish both bundles before opening, including when the native
+  # binary is reused after a branch switch.
+  exec node --disable-warning=ExperimentalWarning scripts/watch.mjs --open
+fi
 echo "Opening $app"
 open "$app"
-if [[ "$profile" == dev ]]; then
-  echo 'In geju DEV, press ⌘O to open a project and ⌘D to split the terminal.'
-  echo 'Leave this terminal running for hot reload. Ctrl+C stops watching and leaves the app open.'
-  exec node --disable-warning=ExperimentalWarning scripts/watch.mjs
-fi

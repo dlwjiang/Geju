@@ -1,0 +1,430 @@
+import * as React from 'react'
+import type { Pane, Vendor } from '../protocol/types.ts'
+import { AgentSprite } from './agent-sprite'
+import { hasFailure, needsInput, paneLabel } from './strips'
+import { WorkerTick } from './attention'
+import { act, agents, leaf, post, tilde } from './bridge'
+
+interface ProviderIdentity {
+  provider: string
+  glyph: string
+  color: string
+  tone: string
+}
+
+function resolveIdentity(model: string | undefined, agent: Vendor): ProviderIdentity {
+  const m = (model ?? '').toLowerCase()
+  if (m.includes('carbon')) return { provider: 'Google Gemini', glyph: '✦', color: '#b89cf8', tone: 'Deep Iris' }
+  if (m.includes('argon')) return { provider: 'Google Gemini', glyph: '✦', color: '#9f90f6', tone: 'Iris' }
+  if (m.includes('neon')) return { provider: 'Google Gemini', glyph: '✦', color: '#7f9df8', tone: 'Sapphire' }
+  if (m.includes('hydrogen')) return { provider: 'Google Gemini', glyph: '✦', color: '#6ea8f0', tone: 'Azure' }
+  if (m.includes('helium') || m.includes('flash') || m.includes('lite')) {
+    return { provider: 'Google Gemini', glyph: '✦', color: '#76b9e8', tone: 'Glacier' }
+  }
+  if (m.includes('astra') || m.includes('6.3')) {
+    return { provider: 'OpenAI', glyph: '◎', color: '#4cd6b7', tone: 'Mint-Jade' }
+  }
+  if (m.includes('sol') || m.includes('gpt') || m.includes('codex') || m.includes('o3') || m.includes('o4')) {
+    return { provider: 'OpenAI', glyph: '◎', color: '#74bf9a', tone: 'Sage-Emerald' }
+  }
+  if (m.includes('opus')) return { provider: 'Anthropic Claude', glyph: '✳', color: '#ec7c58', tone: 'Burnished Copper' }
+  if (m.includes('haiku')) return { provider: 'Anthropic Claude', glyph: '✳', color: '#c89e84', tone: 'Sandstone' }
+  if (m.includes('sonnet') || m.includes('claude')) {
+    return { provider: 'Anthropic Claude', glyph: '✳', color: '#df8f6b', tone: 'Terracotta' }
+  }
+  if (m.includes('gemini') || agent === 'agy' || agent === 'gemini') {
+    return { provider: 'Google Gemini', glyph: '✦', color: '#7f9df8', tone: 'Sapphire' }
+  }
+  if (agent === 'codex') return { provider: 'OpenAI', glyph: '◎', color: '#74bf9a', tone: 'Sage-Emerald' }
+  if (agent === 'claude') return { provider: 'Anthropic Claude', glyph: '✳', color: '#df8f6b', tone: 'Terracotta' }
+  return { provider: agents[agent], glyph: '◆', color: '#9c9790', tone: 'Neutral' }
+}
+
+function normalizeEffort(effort: string | undefined): { label: string; overdrive: boolean; quiet: boolean } {
+  const e = (effort ?? '').trim().toLowerCase()
+  if (!e) return { label: '', overdrive: false, quiet: true }
+  if (e === 'medium') return { label: 'med', overdrive: false, quiet: true }
+  if (e === 'low' || e === 'med') return { label: e, overdrive: false, quiet: true }
+  if (e === 'xhigh' || e === 'max' || e === 'ultra') return { label: e.toUpperCase(), overdrive: true, quiet: false }
+  return { label: e, overdrive: false, quiet: false }
+}
+
+function formatDurationSec(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds))
+  if (s >= 86400) {
+    const d = Math.floor(s / 86400)
+    const h = Math.floor((s % 86400) / 3600)
+    return h > 0 ? `${d}d${h}h` : `${d}d`
+  }
+  if (s >= 3600) {
+    const h = Math.floor(s / 3600)
+    const m = Math.floor((s % 3600) / 60)
+    return m > 0 ? `${h}h${m}m` : `${h}h`
+  }
+  const m = Math.floor(s / 60)
+  return m > 0 ? `${m}m` : '<1m'
+}
+
+function formatElapsedMs(sinceMs: number | undefined, now: number): string | null {
+  if (!sinceMs || sinceMs <= 0) return null
+  const deltaSec = Math.max(0, Math.floor((now - sinceMs) / 1000))
+  if (deltaSec < 60) return '<1m'
+  return formatDurationSec(deltaSec)
+}
+
+function formatMode(mode: string | undefined): string {
+  if (!mode) return ''
+  if (mode === 'acceptEdits' || mode === 'accept-edits') return 'edits'
+  return mode
+}
+
+function formatCost(usd: number, estimated?: boolean): string {
+  const prefix = estimated ? '~' : ''
+  return `${prefix}$${usd < 10 ? usd.toFixed(2) : usd.toFixed(1)}`
+}
+
+function contextColor(pct: number): string {
+  if (pct >= 80) return '#e5656a'
+  if (pct >= 65) return '#f5a524'
+  return '#a39f98'
+}
+
+function quotaColor(pct: number): string {
+  if (pct <= 10) return '#e5656a'
+  if (pct <= 35) return '#f5a524'
+  return '#a39f98'
+}
+
+function quotaGlyph(pct: number): string {
+  if (pct <= 20) return '◔'
+  if (pct <= 60) return '◑'
+  return '◕'
+}
+
+type TooltipRow = { label: string; value: string; color?: string }
+interface TooltipPayload {
+  glyph?: string
+  title: string
+  badge?: string
+  accent?: string
+  prism?: boolean
+  barPct?: number
+  barColor?: string
+  rows: TooltipRow[]
+  foot?: string
+}
+
+type SectionKey = 'model' | 'posture' | 'context' | 'quota' | 'cost' | 'branch'
+
+let activeTooltipOwner: string | null = null
+
+export function hideCockpitTooltip(owner?: string) {
+  if (owner && activeTooltipOwner !== owner) return
+  activeTooltipOwner = null
+  post('tooltip', { hide: true })
+}
+
+function buildTooltip(section: SectionKey, pane: Pane, id: ProviderIdentity, now: number): TooltipPayload {
+  const eff = normalizeEffort(pane.effort)
+  const modelName = pane.model || agents[pane.agent]
+
+  if (section === 'model') {
+    const rows: TooltipRow[] = [
+      { label: 'Provider', value: id.provider, color: id.color },
+      { label: 'CLI', value: agents[pane.agent] },
+      { label: 'Reasoning', value: eff.label ? eff.label.toLowerCase() : 'default', color: eff.overdrive ? '#e0c078' : id.color },
+      { label: 'State', value: paneLabel(pane) },
+    ]
+    const elapsed = eff.overdrive ? formatElapsedMs(pane.overdriveSince, now) : null
+    if (elapsed) {
+      rows.splice(3, 0, { label: 'Overdrive armed', value: elapsed, color: '#e0c078' })
+    }
+    return {
+      glyph: id.glyph,
+      title: modelName,
+      badge: eff.overdrive ? `${eff.label} OVERDRIVE` : (eff.label || paneLabel(pane)),
+      accent: id.color,
+      prism: eff.overdrive,
+      rows,
+      foot: eff.overdrive
+        ? 'Chromatic top hairline stays lit while rare overdrive effort is armed. Drop back to high after deep passes.'
+        : 'Direct CLI telemetry. High stays calm in provider hue; overdrive animates the top hairline.',
+    }
+  }
+
+  if (section === 'posture') {
+    const modeLabel = formatMode(pane.mode) || 'default'
+    const rows: TooltipRow[] = [
+      { label: 'Approval', value: modeLabel, color: needsInput(pane) ? '#ff6b68' : undefined },
+      {
+        label: 'Sandbox',
+        value: pane.sandbox === true ? 'Enabled' : pane.sandbox === false ? 'Disabled (host)' : 'Not reported',
+        color: pane.sandbox === false ? '#f5a524' : pane.sandbox === true ? '#6dc99a' : undefined,
+      },
+      { label: 'Execution', value: pane.stale ? 'Suspended' : pane.execution },
+    ]
+    if (pane.workers > 0) {
+      rows.push({ label: 'Sub-agents', value: `${pane.workers} active`, color: '#facc15' })
+    }
+    if ((pane.tasks ?? 0) > 0) {
+      const n = pane.tasks ?? 0
+      rows.push({ label: 'Background', value: `${n} ${n === 1 ? 'task' : 'tasks'}`, color: '#70c6c8' })
+    }
+    if (pane.questions[0]) {
+      rows.push({ label: 'Prompt', value: pane.questions[0], color: '#f3f1eb' })
+    }
+    return {
+      glyph: needsInput(pane) ? '◉' : '◈',
+      title: 'Autonomy & Posture',
+      badge: needsInput(pane) ? 'NEEDS INPUT' : modeLabel,
+      accent: needsInput(pane) ? '#ff6b68' : pane.sandbox === false ? '#f5a524' : '#6dc99a',
+      rows,
+      foot: pane.sandbox === false
+        ? 'Commands run directly on the host without sandbox isolation.'
+        : needsInput(pane)
+          ? 'The agent needs your input in this pane.'
+          : 'Live permission and execution posture from session hooks.',
+    }
+  }
+
+  if (section === 'context') {
+    const pct = pane.contextPct ?? 0
+    const color = contextColor(pct)
+    const rows: TooltipRow[] = [
+      { label: 'Used', value: `${pct}%`, color },
+      { label: 'Headroom', value: `${Math.max(0, 100 - pct)}%` },
+    ]
+    if (pane.exceeds200k !== undefined) {
+      rows.push({
+        label: '200k threshold',
+        value: pane.exceeds200k ? 'Exceeded (200k+)' : 'Under 200k',
+        color: pane.exceeds200k ? '#f5a524' : undefined,
+      })
+    }
+    return {
+      glyph: '▤',
+      title: 'Context Window',
+      badge: `${pct}%`,
+      accent: color,
+      barPct: pct,
+      barColor: color,
+      rows,
+      foot: pct >= 80
+        ? 'Context is running high — compact or branch a fresh session to keep latency and quality sharp.'
+        : 'Reported directly from the active CLI context window.',
+    }
+  }
+
+  if (section === 'quota') {
+    const pct = pane.quotaPct ?? 0
+    const color = quotaColor(pct)
+    const rows: TooltipRow[] = [
+      { label: 'Remaining', value: `${pct}%`, color },
+      { label: 'Model', value: modelName },
+    ]
+    if (pane.quotaResetSec !== undefined) {
+      rows.splice(1, 0, { label: 'Resets in', value: formatDurationSec(pane.quotaResetSec) })
+    }
+    return {
+      glyph: quotaGlyph(pct),
+      title: 'Provider Quota',
+      badge: `${pct}% left`,
+      accent: color,
+      barPct: pct,
+      barColor: color,
+      rows,
+      foot: pct === 0
+        ? 'Quota bucket exhausted until the next reset window.'
+        : 'Direct remaining fraction from the CLI quota feed.',
+    }
+  }
+
+  if (section === 'cost') {
+    const formatted = formatCost(pane.costUsd ?? 0, pane.costEstimated)
+    return {
+      glyph: '$',
+      title: 'Session Spend',
+      badge: formatted,
+      accent: '#d8b98c',
+      rows: [
+        { label: 'Total', value: formatted, color: '#f3f1eb' },
+        { label: 'Source', value: pane.costEstimated ? 'CLI estimate' : 'Metered API total' },
+        { label: 'Model', value: modelName },
+      ],
+      foot: 'Displayed only when the CLI reports real session cost. No synthetic multipliers.',
+    }
+  }
+
+  const rows: TooltipRow[] = [{ label: 'Directory', value: tilde(pane.cwd) }]
+  if (pane.branch) rows.push({ label: 'Git branch', value: pane.branch, color: '#d3d1cc' })
+  if (pane.ports.length > 0) rows.push({ label: 'Listening', value: pane.ports.map(p => `:${p}`).join(' '), color: '#5fd1c5' })
+  return {
+    glyph: '⎇',
+    title: pane.branch ? 'Workspace & Git' : 'Working Directory',
+    badge: pane.branch || leaf(pane.cwd),
+    accent: '#a39f98',
+    rows,
+    foot: pane.resumable
+      ? `Click to open in Finder. Resumable ${pane.resumable} bookmark saved for this pane.`
+      : 'Click to open this folder in Finder.',
+  }
+}
+
+export function PaneCockpit({ pane, active }: { pane: Pane; active: boolean }) {
+  const id = resolveIdentity(pane.model, pane.agent)
+  const eff = normalizeEffort(pane.effort)
+  const modeLabel = formatMode(pane.mode)
+  const showPosture = needsInput(pane) || hasFailure(pane) || !!modeLabel || pane.sandbox !== undefined || pane.workers > 0 || (pane.tasks ?? 0) > 0
+  const showCost = pane.costUsd !== undefined && pane.costUsd > 0
+  const ownerId = `cockpit:${pane.id}`
+
+  const hoverRef = React.useRef<{ section: SectionKey; el: HTMLElement } | null>(null)
+
+  const pushTooltip = React.useCallback((section: SectionKey, el: HTMLElement) => {
+    const r = el.getBoundingClientRect()
+    if (r.width <= 0 || r.height <= 0) return
+    activeTooltipOwner = ownerId
+    const payload = buildTooltip(section, pane, id, Date.now())
+    post('tooltip', {
+      x: r.left,
+      y: r.top,
+      w: r.width,
+      h: r.height,
+      ...payload,
+    })
+  }, [ownerId, pane, id])
+
+  // Refresh live tooltip content if telemetry updates while truly hovered
+  React.useEffect(() => {
+    const cur = hoverRef.current
+    if (!cur || activeTooltipOwner !== ownerId) return
+    if (!cur.el.isConnected || !cur.el.matches(':hover')) {
+      hoverRef.current = null
+      hideCockpitTooltip(ownerId)
+      return
+    }
+    pushTooltip(cur.section, cur.el)
+  }, [pane, ownerId, pushTooltip])
+
+  // Clear hover state if window loses focus or pointer leaves document
+  React.useEffect(() => {
+    const clear = () => {
+      if (!hoverRef.current) return
+      hoverRef.current = null
+      hideCockpitTooltip(ownerId)
+    }
+    window.addEventListener('blur', clear)
+    document.addEventListener('mouseleave', clear)
+    return () => {
+      window.removeEventListener('blur', clear)
+      document.removeEventListener('mouseleave', clear)
+      hoverRef.current = null
+      hideCockpitTooltip(ownerId)
+    }
+  }, [ownerId])
+
+  const enter = (section: SectionKey) => (e: React.MouseEvent<HTMLElement>) => {
+    hoverRef.current = { section, el: e.currentTarget }
+    pushTooltip(section, e.currentTarget)
+  }
+
+  const leave = () => {
+    hoverRef.current = null
+    hideCockpitTooltip(ownerId)
+  }
+
+  const modelName = pane.model || agents[pane.agent]
+  const ctxColor = pane.contextPct !== undefined ? contextColor(pane.contextPct) : '#a39f98'
+  const qColor = pane.quotaPct !== undefined ? quotaColor(pane.quotaPct) : '#a39f98'
+
+  return (
+    <div
+      className={'pane-cockpit' + (eff.overdrive ? ' overdrive' : '') + (active ? ' is-active' : '')}
+      style={{ '--provider': id.color } as React.CSSProperties}
+      onMouseLeave={leave}
+    >
+      {/* Zone 1: Model & Reasoning Identity */}
+      <div className="cockpit-left">
+        <div className="cockpit-hit cockpit-model" onMouseEnter={enter('model')} onMouseLeave={leave}>
+          <AgentSprite
+            agent={pane.agent}
+            model={pane.model}
+            status={pane.status}
+            reason={pane.attentionReason}
+            stale={pane.stale}
+            size={16}
+            calmIdle={!active}
+            className="cockpit-sprite"
+          />
+          <span className="cockpit-name truncate">{modelName}</span>
+          {eff.label && (
+            <span className={eff.overdrive ? 'cockpit-prism' : 'cockpit-effort' + (eff.quiet ? ' quiet' : '')}>
+              {eff.label}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Zone 2: Autonomy, Sandbox & Workers */}
+      <div className="cockpit-mid">
+        {showPosture && (
+          <div className="cockpit-hit cockpit-posture" onMouseEnter={enter('posture')} onMouseLeave={leave}>
+            {needsInput(pane) && <span className="cockpit-flag is-input">input</span>}
+            {hasFailure(pane) && <span className="cockpit-flag is-failure">failed</span>}
+            {modeLabel && (
+              <span className={'cockpit-flag' + (modeLabel === 'auto' ? ' is-auto' : '')}>
+                {modeLabel}
+              </span>
+            )}
+            {pane.sandbox === false && <span className="cockpit-flag is-amber">no-sbx</span>}
+            {pane.sandbox === true && <span className="cockpit-flag is-sbx">sbx</span>}
+            {pane.workers > 0 && <span className="cockpit-flag is-gold"><WorkerTick count={pane.workers}>{pane.workers}w</WorkerTick></span>}
+            {(pane.tasks ?? 0) > 0 && <span className="cockpit-flag is-teal">{pane.tasks}bg</span>}
+          </div>
+        )}
+      </div>
+
+      {/* Zone 3: Context, Quota, Spend, Branch */}
+      <div className="cockpit-right">
+        {pane.contextPct !== undefined && (
+          <div className="cockpit-hit cockpit-ctx" onMouseEnter={enter('context')} onMouseLeave={leave}>
+            <span className="cockpit-meter" aria-hidden="true">
+              <i style={{ width: `${Math.min(100, Math.max(0, pane.contextPct))}%`, background: ctxColor }} />
+            </span>
+            <span style={{ color: pane.contextPct >= 65 ? ctxColor : undefined }}>{pane.contextPct}%</span>
+            {pane.exceeds200k && <span className="cockpit-200k">200k+</span>}
+          </div>
+        )}
+        {pane.quotaPct !== undefined && (
+          <div className="cockpit-hit cockpit-quota" onMouseEnter={enter('quota')} onMouseLeave={leave} style={{ color: qColor }}>
+            <span>{quotaGlyph(pane.quotaPct)}</span>
+            <span>{pane.quotaPct}%</span>
+            {pane.quotaPct <= 35 && pane.quotaResetSec !== undefined && (
+              <span className="cockpit-quota-reset">· {formatDurationSec(pane.quotaResetSec)}</span>
+            )}
+          </div>
+        )}
+        {showCost && (
+          <div className="cockpit-hit cockpit-cost" onMouseEnter={enter('cost')} onMouseLeave={leave}>
+            {formatCost(pane.costUsd!, pane.costEstimated)}
+          </div>
+        )}
+        {(pane.branch || pane.cwd) && (
+          <button
+            type="button"
+            className="cockpit-hit cockpit-branch"
+            aria-label={`Open ${tilde(pane.cwd)} in Finder`}
+            onMouseEnter={enter('branch')}
+            onMouseLeave={leave}
+            onClick={() => {
+              leave()
+              act('revealInFinder', pane)
+            }}
+          >
+            <span className="truncate">{pane.branch || leaf(pane.cwd)}</span>
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}

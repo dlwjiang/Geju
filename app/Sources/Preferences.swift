@@ -1,8 +1,10 @@
 import Foundation
 import AppKit
+import WebKit
 
 extension Desktop {
     func stopRelay() {
+        relayScreens.reset()
         relayWorkspace = ""
         relayToken = ""
         relayRunning = false
@@ -35,6 +37,7 @@ extension Desktop {
             base = (url.scheme ?? "https")+"://"+host+(url.port.map { ":\($0)" } ?? "")
         }
         guard space == current.key else { return }
+        relayScreens.reset()
         relayWorkspace = space
         relayToken = id()+id()
         relayBase = base
@@ -47,18 +50,23 @@ extension Desktop {
     }
 
     func preference(_ action:String,_ data:JSON) {
+        let space = current.key
+        if action != "apiKey" && action != "compressMemory" {
+            guard data["workspace"] as? String == space else { return }
+        }
         switch action {
         case "relay":
             if !relayWorkspace.isEmpty { stopRelay() }
             else { startRelay(false) }
         case "relayControl":
-            guard relayWorkspace == current.key else { return }
+            guard relayWorkspace == space else { return }
             startRelay(!relayControl,push:supervisor.relay["push"] as? Bool == true)
         case "relayPush":
-            guard relayWorkspace == current.key else {return}
+            guard relayWorkspace == space else {return}
             let on = supervisor.relay["push"] as? Bool == true
             if !on && !confirm("Enable Web Push for this workspace?",
                 "A paired device can register for notifications. When registered, the gateway sends notification data through the device’s push service. Pairing will reset.","Allow Web Push") {return}
+            guard current.key == space, relayWorkspace == space else { return }
             supervisor.relay["push"]=(!on)
             relayToken = id()+id()
             supervisor.relay["secret"]=relayToken
@@ -67,7 +75,7 @@ extension Desktop {
             supervisor.restart()
             changed("policy")
         case "copyLink":
-            guard relayRunning, !relayWorkspace.isEmpty else { inform("Start Relay and wait for it to connect."); return }
+            guard relayRunning, relayWorkspace == space else { inform("Start Relay and wait for it to connect."); return }
             let base = relayBase, token = relayToken
             supervisor.call(["type":"pair"]) { [weak self] response in
                 guard let self, self.relayToken == token, let code = response["code"] as? String, code.utf8.count == 32,
@@ -84,10 +92,10 @@ extension Desktop {
                 self.inform("One-use link copied. Pair within two minutes.")
             }
         case "disclose":
-            let space = current.key
             provider.revoke()
             if disclosures.contains(space) { disclosures.remove(space) }
-            else if confirm("Allow reviewed requests in this workspace?","Chief can send a question and selected ticket titles to OpenAI only after you review them. The workspace returns to Local Only on quit.","Allow Reviews") {
+            else if confirm("Allow reviewed requests in this workspace?","Chief can send a question and selected ticket titles to OpenAI only after you review them. The workspace returns to Local Only on quit.","Allow Reviews"),
+                    current.key == space {
                 disclosures.insert(space)
             }
             changed("policy")
@@ -98,13 +106,30 @@ extension Desktop {
             guard value.utf8.count < 1024 && value.utf8.allSatisfy({33...126 ~= $0}) else { inform("Check the key for spaces or invalid characters."); return }
             provider.revoke()
             inform(KeyVault.update(value,profile) ? (value.isEmpty ? "Key removed." : "API key saved in Keychain.") : "Keychain could not save the change.")
-        case "askProvider","enrich": sendProvider(data,enrich:action == "enrich")
+        case "askProvider","enrich","compressMemory": sendProvider(data,mode:action)
         default: break
         }
     }
 
     func submit(_ fields:JSON) {
         supervisor.call(fields) { [weak self] result in
+            if let self, !self.stopping,
+               let action = fields["action"] as? String, action == "memoryNote" || action == "memoryEdit",
+               let nonce = fields["nonce"] as? String, let workspace = fields["workspace"] as? String {
+                // A save can finish between JS documents. Match only the
+                // original nonce in both copies and never echo saved text.
+                let ok = result["ok"] as? Bool == true && result["error"] == nil
+                self.memoryDrafts.receive(workspace,action:action,nonce:nonce,
+                                          error:ok ? nil : (result["error"] as? String ?? "outcome_unknown"))
+                guard self.webReady, self.publication > 0 else { return }
+                let generation = self.document
+                let receipt:JSON = ["workspace":workspace, "action":action, "nonce":nonce,
+                                    "ok":ok,
+                                    "error":result["error"] as? String ?? ""]
+                self.web.callAsyncJavaScript(
+                    "if (window.gejuDocument === generation) window.dispatchEvent(new CustomEvent('geju-memory-receipt',{detail:receipt}))",
+                    arguments:["generation":generation,"receipt":receipt], in:nil, in:.page) { _ in }
+            }
             if let error = result["error"] as? String {
                 switch error {
                 case "outcome_unknown": self?.inform("No receipt. Check the latest state before trying again.")
@@ -116,13 +141,76 @@ extension Desktop {
         }
     }
     func commandCore(_ action:String,_ data:JSON) {
-        var request:JSON = ["type":"desktop","workspace":current.key,"action":action,"cut":String(journal.seq)]
-        for field in ["ticket","revision","text","target","incarnation","task","approval","choice","digest","nonce","status"] {
+        let crossWorkspaceActions:Set<String> = [
+            "memoryNote","memoryEdit","memoryRedact","memoryForget","memoryAblate","memoryClean","memoryInspect",
+            "resolve","cancelTask"
+        ]
+        let requestedSpace = data["workspace"] as? String ?? ""
+        let space:String
+        if crossWorkspaceActions.contains(action),
+           let matched = layout.spaces.first(where:{ $0.key == requestedSpace }) {
+            space = matched.key
+        } else {
+            guard requestedSpace == current.key else { return }
+            space = current.key
+        }
+        guard let target = layout.spaces.first(where:{ $0.key == space }) else { return }
+        let targetName = clean(target.name.isEmpty ? target.home : target.name,limit:100)
+        var request:JSON = ["type":"desktop","workspace":space,"action":action,"cut":String(journal.seq)]
+        for field in ["ticket","revision","text","target","incarnation","task","approval","choice","digest","nonce","status","seq","level","lo","mode","keep","query","toggle","collapse"] {
             if let value = data[field] as? String, value.utf8.count <= 4096 { request[field] = value }
         }
         if action == "ticketName" || action == "createTicket" {
             guard let edited = ask(action == "ticketName" ? "Rename ticket" : "Create a ticket",data["text"] as? String ?? "") else { return }
             request["text"] = clean(edited,limit:140)
+        }
+        if action == "memoryRedact" {
+            let seq = request["seq"] as? String ?? "?"
+            guard confirm("Ablate memory leaf #\(seq) in “\(targetName)”?",
+                          "This permanently removes the leaf’s text and anchors and rebuilds ancestor dyadic summaries without it.",
+                          "Ablate Leaf") else { return }
+        }
+        if action == "memoryAblate" {
+            let level = Int(request["level"] as? String ?? "") ?? 1
+            let lo = Int(request["lo"] as? String ?? "") ?? 0
+            guard (0...20).contains(level), (0...1_048_576).contains(lo) else { return }
+            let hi = lo + (1 << level) - 1
+            guard confirm("Ablate memory block [\(lo)..\(hi)] in “\(targetName)”?",
+                          "This permanently excises every leaf and cached summary inside [\(lo)..\(hi)] and rebuilds all ancestor dyadic summaries without it.",
+                          "Ablate Block") else { return }
+        }
+        if action == "memoryClean" {
+            // Derive the loss estimate from the projected revision, never
+            // from a count supplied by the web view. Core rechecks on commit.
+            guard let memory = board["memory"] as? JSON, memory["workspace"] as? String == space,
+                  let revision = memory["revision"] as? String, revision == request["revision"] as? String,
+                  let live = memory["liveCount"] as? Int, let tombstones = memory["redactedCount"] as? Int else {
+                inform("Memory changed. Check this workspace again.")
+                return
+            }
+            let mode = request["mode"] as? String
+            if mode == "clear" {
+                guard confirm("Reset memory in “\(targetName)”?",
+                              "Permanently delete \(live) live entries, \(tombstones) tombstones and all summaries. Tickets and chat stay intact.",
+                              "Reset Memory") else { return }
+            } else if mode == "compact" {
+                let keep:Int
+                if let value = request["keep"] as? String {
+                    guard let n = Int(value), n > 0 else { return }
+                    keep = min(n,live)
+                } else { keep = live }
+                let loss = live - keep
+                let prompt = loss > 0 ? "Delete \(loss) older entries in “\(targetName)”?" : "Compact memory in “\(targetName)”?"
+                let detail = loss > 0 ? "Only the latest \(keep) of \(live) live entries will remain. " : "All \(live) live entries will remain. "
+                let recovery = loss > 0 ? "Restore in Maintenance until this memory changes, you prune elsewhere or the controller restarts." : "This cannot be undone."
+                guard confirm(prompt, detail + "This removes \(tombstones) tombstones, renumbers entries and can discard pinned summaries. " + recovery,
+                              loss > 0 ? "Delete Older Entries" : "Compact Memory") else { return }
+            } else if mode == "undo" {
+                guard let count = memory["undoPrune"] as? Int, count > 0,
+                      confirm("Restore \(count) older entries in “\(targetName)”?",
+                              "Restore the previous ordering and summaries. Redacted text stays removed.",
+                              "Restore Entries") else { return }
+            } else { return }
         }
         if action == "resolve" && request["choice"] as? String == "allow" {
             let items = board["approvals"] as? [JSON] ?? []
@@ -131,6 +219,12 @@ extension Desktop {
                   let target = item["target"] as? String, let pane = panes[target],
                   confirm("Deliver a task to “\(clean(pane.name,limit:52))”?",prompt,"Send to Inbox") else { return }
         }
+        if !crossWorkspaceActions.contains(action) {
+            guard current.key == space else { return }
+        } else {
+            guard layout.spaces.contains(where:{ $0.key == space }) else { return }
+        }
+        request["cut"] = String(journal.seq)
         submit(request)
     }
 }

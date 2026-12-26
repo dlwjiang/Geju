@@ -1,0 +1,21 @@
+.quote{font:clamp(22px,2.3vw,32px)/1.27 var(--serif);letter-spacing:-.027em;padding:8px 0}
+.budgetstrip{display:grid;grid-template-columns:repeat(6,1fr);gap:5px}
+.budgetstrip i{height:36px;display:grid;place-items:center;font:600 13px var(--mono);color:white;background:var(--base);border-radius:5px}
+.nightlog>div{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:14px;border-top:1px solid var(--line);padding:12px 0}
+.nightlog code{white-space:pre}
+.nightlog .observed code{color:var(--good)}
+.study-40 .plot{max-width:340px;margin:auto}
+.sealed{border-radius:8px;display:flex;align-items:center;justify-content:center;gap:9px;min-height:138px;color:var(--muted);background:repeating-linear-gradient(-45deg,transparent 0 8px,var(--base) 8px 9px)}
+.dayintro{display:grid;gap:13px;margin:8px 0}
+.dayintro h2{font:clamp(27px,3.35vw,45px)/1.08 var(--serif);letter-spacing:-.042em}
+.dayintro p{font-size:16px}
+.dayoption{padding:14px 16px;justify-content:space-between;font-size:14px;text-align:left}
+.dayoption code{color:var(--accent);flex:none}
+.dayoption:enabled:hover{background:var(--base)}
+.dayticks{display:flex;gap:4px}
+.dayticks span{flex:1;border-top:3px solid var(--line);font:11px var(--mono);color:var(--muted);padding-top:5px}
+.dayticks span.past{border-color:var(--good)}
+.dayticks span.today{border-color:var(--warn);color:var(--warn)}
+.dayreceipt{display:grid;gap:6px;border-top:1px solid var(--line);padding-top:10px;font-size:13px}
+.dayreceipt code{color:var(--accent)}
+@media(max-width:520px){.nightlog>div{gap:9px;font-size:12px}.nightlog .chip{font-size:10px;padding-inline:4px}.nightlog .caption{font-size:12px}.study-41 .tiles{grid-template-columns:1fr}.dayoption{font-size:13px}}

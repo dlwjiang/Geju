@@ -56,7 +56,7 @@ Keep existing SwiftUI and AppKit code where it provides macOS behavior. AppKit h
 - **Deterministic Ticket Reducer + Optional BYOK Chief:**
   - **Pure Ticket Reducer (Zero-LLM Baseline):** Maintains the live Kanban board (`Backlog`, `In Progress`, `Needs You`, `In Review`, `Done`) offline from deterministic FSM, Git worktree/branch/PR, and human events (`HumanOverride > DeterministicFact > ModelEnrichment`).
   - **Async BYOK Observer (Optional, Version-Checked CAS):** Keyed-debounced, content-hash deduplicated enrichment updating summaries/titles via `WHERE enrichment_source_rev < :sourceRev` without ever overwriting deterministic facts or re-triggering itself.
-  - **BYOK Chief Strategist:** Conversational meta-manager on desktop and iPhone for summarizing blockers, drafting L1 replies, and executing policy-checked L2 delegations across visible Flight Strips.
+  - **BYOK Chief Strategist & Dyadic Memory (`ChiefMem`):** Conversational meta-manager on desktop and iPhone backed by a per-workspace OptMem-style append-only milestone log + dyadic binary summary tree ($O(\log_2 N)$ `wake` frontier, `zoom` drill-down, linear-time `recall`, inline edit/redact with ancestor summary invalidation, compaction, and scoped `geju memory` CLI/MCP tools).
 - **Relay v2 Mobile Gateway (Tailscale PWA):**
   - Reconnect-safe read-only Flight Strips + Ticket Board + TermPrism v6-tiny / ANSI drill-down first, upgraded with single-consumption bound L1 approvals and Chief Chat.
 

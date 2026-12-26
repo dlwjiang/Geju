@@ -11,6 +11,7 @@ struct Profile {
     var port:Int { dev ? 4382 : 4381 }
     var service:String { dev ? "io.geju.dev.chief" : "io.geju.chief" }
     var socket:URL { root.appendingPathComponent("geju.sock") }
+    var controllerSocket:URL { root.appendingPathComponent("core.sock") }
     var file:URL { root.appendingPathComponent("windows.json") }
     var cli:URL { resources.appendingPathComponent("bin/geju") }
 
@@ -33,8 +34,10 @@ struct Profile {
         let support = try FileManager.default.url(for:.applicationSupportDirectory,in:.userDomainMask,appropriateFor:nil,create:true)
         root = support.appendingPathComponent(flag ? "io.geju.dev" : "io.geju")
         try ensurePrivateDirectory(root)
-        if flag, let p = bundle.object(forInfoDictionaryKey:"GejuDevelopmentPath") as? String, p.hasPrefix("/") {
-            live = URL(fileURLWithPath:p).appendingPathComponent(".build/live")
+        if flag, let p = bundle.object(forInfoDictionaryKey:"GejuDevelopmentPath") as? String, p.hasPrefix("/"),
+           let key = bundle.object(forInfoDictionaryKey:"GejuNativeRevision") as? String,
+           Self.revisionKey(key,length:64) {
+            live = URL(fileURLWithPath:p).appendingPathComponent(".build/live").appendingPathComponent(key)
         } else { live = nil }
         let installed = bundle.object(forInfoDictionaryKey:"GejuNode") as? String ?? ""
         node = [installed,"/opt/homebrew/bin/node","/usr/local/bin/node"].first {
@@ -42,10 +45,19 @@ struct Profile {
         }.map { URL(fileURLWithPath:$0) }
     }
 
-    func revision(_ name:String) -> String {
-        guard let root = live, let raw = try? String(contentsOf:root.appendingPathComponent(name+".txt"),encoding:.utf8) else { return "" }
-        let version = raw.trimmingCharacters(in:.whitespacesAndNewlines)
-        return Launch.validSession(version) ? version : ""
+    static func revisionKey(_ value:String,length:Int) -> Bool {
+        value.utf8.count == length && value.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
+    }
+    // Both immutable asset directories must be complete before adopting either.
+    func versions() -> (ui:String,core:String) {
+        guard let root = live, let data = try? Data(contentsOf:root.appendingPathComponent("versions.json")),
+              data.count < 4096, let fields = try? JSONSerialization.jsonObject(with:data) as? JSON,
+              let ui = fields["ui"] as? String, let core = fields["core"] as? String,
+              Self.revisionKey(ui,length:20), Self.revisionKey(core,length:20),
+              FileManager.default.fileExists(atPath:root.appendingPathComponent("ui/"+ui+"/index.html").path),
+              FileManager.default.fileExists(atPath:root.appendingPathComponent("core/"+core+"/core/src/main.ts").path)
+        else { return ("","") }
+        return (ui,core)
     }
     func assets(_ name:String,revision:String) -> URL {
         if let live, !revision.isEmpty, Launch.validSession(revision) {
@@ -70,12 +82,13 @@ struct Profile {
         }
     }
 
-    func environment(_ key:String,cap:String) -> [String:String] {
+    func environment(_ key:String,cap:String,chief:Bool = false) -> [String:String] {
         let env = ProcessInfo.processInfo.environment
         let shell = env["SHELL"] ?? "/bin/zsh"
         var values = ["GEJU_BIN":cli.path,"GEJU_SURFACE":key,"GEJU_CAP":cap,"GEJU_SOCK":socket.path,
                       "GEJU_GEMINI_DEFAULTS":resources.appendingPathComponent("gemini-defaults.json").path,
                       "TERM_PROGRAM":"geju","TERM_PROGRAM_VERSION":"1.0.0","COLORTERM":"truecolor"]
+        if chief { values["GEJU_CHIEF"] = "1" }
         if (shell as NSString).lastPathComponent == "zsh" {
             values["GEJU_ORIGINAL_ZDOTDIR"] = env["ZDOTDIR"] ?? NSHomeDirectory()
             values["ZDOTDIR"] = shellFiles.path

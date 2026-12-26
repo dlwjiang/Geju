@@ -11,15 +11,22 @@ export class Ledger {
     this.epoch = epoch
     this.gen = gen
     this.db = new DatabaseSync(file)
-    this.db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=1500; PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF')
+    this.db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=1500; PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF; PRAGMA temp_store=MEMORY')
     try {
       this.transaction(()=>{
-        requireFact(Number(this.one('PRAGMA user_version')?.user_version) <= 1,'unsupported_database')
+        requireFact(Number(this.one('PRAGMA user_version')?.user_version) <= 3,'unsupported_database')
+        const hasCompletions = this.one("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='task_completions'")
         this.db.exec(schema)
         const prior = this.one('SELECT * FROM lease WHERE singleton=1')
         requireFact(!prior || prior.epoch!==epoch || u64(prior.gen)<u64(gen),'fenced')
         this.run('INSERT OR REPLACE INTO lease VALUES(1,?,?)',epoch,gen)
         this.run("UPDATE outbox SET state='OutcomeUnknown' WHERE state='Dispatching'")
+        // Earlier ledgers recorded finish time on the corresponding outbox
+        // row only. Backfill once, in the same transaction as the new index.
+        if(!hasCompletions) this.run(
+          'INSERT INTO task_completions(task,workspace,epoch,sender,source) '+
+          'SELECT t.id,t.workspace,t.epoch,t.sender,t.source FROM tasks t LEFT JOIN outbox o ON o.id=t.id '+
+          "WHERE t.state NOT IN ('Pending','Claimed') ORDER BY coalesce(o.updated,t.created),t.rowid")
       },true)
     } catch (e) { this.close();throw e }
   }

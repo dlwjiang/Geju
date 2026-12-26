@@ -2,11 +2,11 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import { setImmediate as tick } from 'node:timers/promises'
 import { Mirror,ReplyDecoder,frameLimit,bootstrapped } from '../src/link.ts'
-import { GejuClient } from '../src/relay-client.ts'
+import { GejuClient, projectRelay } from '../src/relay-client.ts'
 import { Controller } from '../src/controller.ts'
 import { boot,FakeHost } from '../../verification/fake.ts'
 import { Scheduler } from '../src/scheduler.ts'
-import { checkSnapshot, u64 } from '../src/domain.ts'
+import { checkSnapshot, paneTelemetry, summary, u64 } from '../src/domain.ts'
 import type { Board } from '../../protocol/types.ts'
 
 test('bounded binary response parser handles all splits, including newlines inside PTY output',()=>{
@@ -116,4 +116,74 @@ test('owner controls never force, auto-submit, reuse a permit or target another 
   await client.sendText(draft)
   await assert.rejects(client.sendText(draft),/stale/)
   assert.equal(fake.messages.filter(m=>m.op==='text').length,1)
+})
+test('Relay distinguishes an unread result from workers, quiet activity, failure and input',()=>{
+  const ws=new FakeHost().state.workspaces[0]
+  const p=ws.panes[0]
+  p.workers=3
+  p.status='swarm'
+  p.attentionReason='activity'
+  p.activityUnread=true
+  const quiet=projectRelay(ws)
+  assert.equal(quiet.workspaces[0].status,'working')
+  assert.equal(quiet.workspaces[0].unreadCount,0)
+  assert.equal(quiet.workspaces[0].justFinished,false)
+  assert.deepEqual(quiet.notifications,[])
+
+  p.unread=true
+  p.attentionReason='result'
+  const result=projectRelay(ws)
+  assert.equal(result.workspaces[0].status,'working')
+  assert.equal(result.workspaces[0].justFinished,true)
+  assert.equal(result.workspaces[0].unreadCount,1)
+  assert.equal(result.notifications[0].body,'Reply ready')
+
+  p.workers=0
+  p.status='done'
+  p.attentionReason='failure'
+  const failure=projectRelay(ws)
+  assert.equal(failure.workspaces[0].justFinished,false)
+  assert.equal(failure.workspaces[0].unreadCount,1)
+  assert.match(failure.notifications[0].body??'',/error/)
+
+  p.status='approve'
+  p.attentionReason='input'
+  p.questions=['Continue?']
+  const input=projectRelay(ws)
+  assert.equal(input.workspaces[0].justFinished,false)
+  assert.equal(input.workspaces[0].status,'needs_input')
+  assert.equal(input.workspaces[0].unreadCount,1)
+  assert.equal(input.notifications[0].body,'Continue?')
+})
+test('telemetry validation, Relay projection and Chief context warnings preserve bounds and revisions',()=>{
+  const {state}=new FakeHost()
+  const p=state.workspaces[0].panes[0]
+  p.model='🧭'.repeat(48)
+  p.effort='xhigh'
+  p.mode='auto'
+  p.contextPct=84
+  p.quotaPct=12
+  assert.ok(checkSnapshot(state,'sample'))
+
+  assert.throws(()=>checkSnapshot({...state,workspaces:[{...state.workspaces[0],
+    panes:[{...p,contextPct:101},...state.workspaces[0].panes.slice(1)]}]},'sample'),/bad_pane/)
+  assert.throws(()=>checkSnapshot({...state,workspaces:[{...state.workspaces[0],
+    panes:[{...p,contextPct:42.5},...state.workspaces[0].panes.slice(1)]}]},'sample'),/bad_pane/)
+  assert.throws(()=>checkSnapshot({...state,workspaces:[{...state.workspaces[0],
+    panes:[{...p,quotaPct:-1},...state.workspaces[0].panes.slice(1)]}]},'sample'),/bad_pane/)
+  assert.throws(()=>checkSnapshot({...state,workspaces:[{...state.workspaces[0],
+    panes:[{...p,model:'x'.repeat(129)},...state.workspaces[0].panes.slice(1)]}]},'sample'),/bad_pane/)
+
+  p.model='Gemini Neon'
+  assert.equal(paneTelemetry(p),'Gemini Neon (xhigh) · auto · 84% · 12% quota')
+  const r1=projectRelay(state.workspaces[0])
+  assert.equal(r1.workspaces[0].surfaces[0].telemetry,'Gemini Neon (xhigh) · auto · 84% · 12% quota')
+  assert.deepEqual(r1.workspaces[0].sidebar.statuses,[{key:'telemetry',value:'Gemini Neon (xhigh) · auto · 84% · 12% quota'}])
+  p.contextPct=88
+  const r2=projectRelay(state.workspaces[0])
+  assert.notEqual(r1.revision,r2.revision)
+
+  const chiefReply=summary(state.workspaces[0],'how is context and quota usage?',0,0)
+  assert.match(chiefReply,/Gemini Neon \(xhigh\) · auto · 88% · 12% quota/)
+  assert.match(chiefReply,/\/compact/)
 })

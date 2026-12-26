@@ -1,220 +1,235 @@
 import * as React from 'react'
-import type { Approval, DesktopSnapshot, Space, Ticket, TicketStatus, Task } from '../protocol/types.ts'
-import { act, agents, post, title } from './bridge'
-import { Icon, Tool } from './icons'
+import type { DesktopSnapshot, Space } from '../protocol/types.ts'
+import { post, title } from './bridge'
+import { Tool } from './icons'
+import { CompletionSettings } from './completion'
+import { BriefSettings } from './codex-brief'
+import { AgentSetup } from './agent-setup'
 
-type Props = {s:DesktopSnapshot; w:Space}
-const statuses:TicketStatus[] = ['Todo','Live','Needs You','Review','Done','Interrupted']
-const columns = [
-  {label:'Needs you',list:['Needs You']},
-  {label:'Live',list:['Live','Todo']},
-  {label:'Review',list:['Review','Interrupted']},
-  {label:'Done',list:['Done']},
-]
-const nonce = ()=>Array.from(crypto.getRandomValues(new Uint32Array(4)),n=>n.toString(16).padStart(8,'0')).join('')
-function Offline({s}:Pick<Props,'s'>) {
-  if(s.controller.status==='ready')return null
-  return <div className="warning"><Icon name="alert"/><span>{s.controller.hint||'Connecting to the controller. Your terminals are available.'}</span>
-    <button onClick={()=>post('restart')}>Retry</button></div>
-}
-function Reviews({s,w}:Props) {
-  return <>{s.reviews.map(item=><div className="approval-card" key={item.review}>
-    <div className="eyebrow">Tool request</div>
-    <p>{item.title} · {w.panes.find(p=>p.id===item.target)?.title}</p>
-    <button className="plain" onClick={()=>post('reviewTool',{...item})}>Review arguments…</button>
-  </div>)}</>
-}
-function ApprovalCard({item,w}:{item:Approval;w:Space}) {
-  const p = w.panes.find(x=>x.id===item.target && x.incarnation===item.incarnation)
-  const decide = (choice:string)=>post('resolve',{choice,approval:item.id,digest:item.digest,revision:item.revision})
-  return <div className="approval-card">
-    <div className="eyebrow">Review delivery</div><b>{p?.title || 'Agent unavailable'}</b>
-    <p>{item.text}</p>
-    <div className="row"><button className="plain" onClick={()=>decide('deny')}>Decline</button>
-      <button className="primary" disabled={!p} onClick={()=>decide('allow')}>Send to inbox</button>
-    </div>
-  </div>
-}
-
-function TicketCard({ticket:t,w}:{ticket:Ticket;w:Space}) {
-  const pane = w.panes.find(x=>x.id===t.surface && x.incarnation===t.incarnation)
-  const id = {ticket:t.id,revision:t.revision}
-  return <article className="ticket-card">
-    <div className="row">
-      <span className="ticket-id">{t.id.slice(0,6).toUpperCase()}</span>
-      <span className="grow"/>
-      {t.pinned && <Tool name="pin" on size={13} label="Resume automatic updates" hit={()=>post('resetTicket',id)}/>}
-      <Tool name="pencil" size={13} label="Rename ticket" hit={()=>post('ticketName',{...id,text:t.title})}/>
-    </div>
-    <button className="ticket-title" disabled={!pane} onClick={()=>pane && act('select',pane)}>{t.title}</button>
-    {t.message && <p>{t.message}</p>}{t.summary && <p className="summary">{t.summary}</p>}
-    <div className="row ticket-labels">
-      <span>{t.agent==='shell'?'Manual':agents[t.agent]}</span>
-      {pane && <Tool name="pop" label="Open terminal" size={13} hit={()=>act('select',pane)}/>}
-      {w.disclose && <Tool name="bolt" label="Review a summary request" size={13} hit={()=>post('enrich',id)}/>}
-    </div>
-    <select aria-label={'Status of '+t.title} value={t.status} onChange={e=>post('moveTicket',{...id,status:e.target.value})}>
-      {statuses.map(status=><option key={status}>{status}</option>)}
-    </select>
-  </article>
-}
-export function BoardView({s,w}:Props) {
-  const tickets = (s.board.tickets || []).filter(t=>t.workspace===w.id)
-  const approvals = (s.board.approvals || []).filter(x=>x.workspace===w.id)
-  const [history,setHistory] = React.useState(false)
-  return <div className="board panel">
-    <div className="panel-heading"><div><div className="eyebrow">{title(w)}</div><h1>Ticket board</h1></div>
-      <div className="grow"/><button className="plain" aria-pressed={history} onClick={()=>setHistory(!history)}>
-        {history?'Hide history':'Show history'}</button>
-      <button className="primary" onClick={()=>post('createTicket',{nonce:nonce()})} disabled={s.controller.status!=='ready'}><Icon name="plus" size={14}/>New ticket</button>
-    </div>
-    <Offline s={s}/>
-    <Reviews s={s} w={w}/>
-    {approvals.map(item=><ApprovalCard key={item.id} item={item} w={w}/>)}
-    {!tickets.length && <div className="empty">
-      <Icon name="board" size={22}/><b>No tickets in this workspace</b>
-      <p>Start an agent or create a ticket. Completed turns move to Review until you mark them Done.</p>
-    </div>}
-    <div className="columns">{columns.map(({label,list})=>{
-      const matches = tickets.filter(t=>list.includes(t.status) && (history||t.status!=='Interrupted'))
-      return <section key={label} className="lane">
-        <h3><i className="dot"/>{label}<span>{matches.length}</span></h3>
-        {matches.map(t=><TicketCard key={t.id} w={w} ticket={t}/>)}
-        {!matches.length && <div className="lane-empty">No tickets</div>}
-      </section>
-    })}</div>
-  </div>
-}
-function TaskRow({task,w}:{task:Task;w:Space}) {
-  const pane = w.panes.find(p=>p.id===task.target)
-  const live = ['Pending','Claimed'].includes(task.state)
-  return <div className="task"><div className="row"><b className="truncate">{pane?.title||'Former session'}</b>
-    <span className="grow"/><span>{task.state}</span>
-    {live && <Tool name="close" size={12} label="Cancel task" hit={()=>post('cancelTask',{task:task.id})}/>}</div>
-    <p>{task.text}</p>{task.result && <p>{task.result}</p>}
-  </div>
-}
-
-export function Chief({w,s}:Props) {
-  const [text,changeText] = React.useState(s.composition || '')
-  const setText = (value:string)=>{
-    changeText(value)
-    post('compose',{workspace:w.id,text:value})
-  }
-  const [mode,setMode] = React.useState('askChief')
-  const chat = (s.board.chat||[]).filter(x=>x.workspace===w.id)
-  const approvals = (s.board.approvals||[]).filter(x=>x.workspace===w.id)
-  const tasks = (s.board.tasks||[]).filter(x=>x.workspace===w.id)
-  const [target,setTarget] = React.useState(s.active)
-  const choices = w.panes.filter(p=>p.agent!=='shell')
-  const selected = choices.find(p=>p.id===target) || choices[0]
-  const busy = s.controller.status!=='ready' || s.asking
-  const [tab,setTab] = React.useState('chat')
-  const end = React.useRef<HTMLDivElement>(null)
-  React.useEffect(()=>{end.current?.scrollIntoView({block:'nearest'})},[chat.at(-1)?.id,tab])
-  const submit = ()=>{
-    const body = text.trim()
-    if (!body || busy) return
-    if (mode==='delegate') {
-      if (!w.cooperate || !selected) return
-      act('delegate',selected,{text:body,nonce:nonce()})
-    } else post(mode,{text:body,nonce:nonce()})
-    if (mode==='askChief') setText('')
-    setTab('chat')
-  }
-  return <aside className="chief panel">
-    <div className="row chief-top"><Icon name="chief" size={17}/><b>Chief</b><span className="grow"/>
-      <Tool name="close" label="Close Chief" hit={()=>post('chief')}/></div>
-    <div className="switch">
-      <button aria-pressed={tab==='chat'} onClick={()=>setTab('chat')}>Conversation</button>
-      <button aria-pressed={tab==='inbox'} onClick={()=>setTab('inbox')}>Tasks · {tasks.length}</button></div>
-    <Offline s={s}/>
-    <div className="chat-scroll">
-      <Reviews s={s} w={w}/>
-    {approvals.map(item=><ApprovalCard key={item.id} item={item} w={w}/>)}
-      {tab==='inbox' ? <>
-        {!tasks.length && <p>No delegated tasks yet.</p>}
-        {tasks.map(t=><TaskRow key={t.id} task={t} w={w}/>)}
-      </> : <>
-        {!chat.length && <div className="intro">
-          <h2>What needs attention?</h2>
-          <p>Local Chief reads the workspace status and tickets. Try a quick summary or draft a task for an agent.</p>
-          {['Summarize this workspace','What needs me?','Show pending tasks'].map(q=>
-            <button key={q} disabled={busy} onClick={()=>post('askChief',{text:q,nonce:nonce()})}>{q}<Icon name="arrow" size={14}/></button>)}
-        </div>}
-        {chat.map(line=><div key={line.id} className={'chat '+line.role}>
-          <div className="row"><b>{line.role==='you'?'You':line.role==='provider'?'Chief · OpenAI':'Chief · Local'}</b>
-            <span className="grow"/><Tool name="copy" size={13} label="Copy" hit={()=>post('copyText',{text:line.text})}/></div>
-          <p>{line.text}</p>
-        </div>)}
-        {s.asking && <p aria-live="polite">Waiting for OpenAI…</p>}
-        {chat.length>0 && <button className="subtle" onClick={()=>post('clearChat')}>Clear conversation</button>}
-        <div ref={end}/>
-      </>}
-    </div>
-    <div className="compose">
-      <div className="row">
-        <select value={mode} aria-label="Chief action" onChange={e=>setMode(e.target.value)}>
-          <option value="askChief">Ask locally</option>
-          <option value="delegate" disabled={!w.cooperate}>Send a task</option>
-          <option value="askProvider" disabled={!w.disclose}>Review with OpenAI</option>
-        </select>
-        <span className="grow"/><Tool name="gear" label="Workspace settings" hit={()=>post('settings')}/>
-      </div>
-      {(mode==='delegate'||choices.length>0) && <select aria-label="Target agent" value={selected?.id??''} onChange={e=>setTarget(e.target.value)}>
-        {choices.length ? choices.map(p=><option key={p.id} value={p.id}>{agents[p.agent]} · {p.title}</option>) : <option>No agents connected</option>}
-      </select>}
-      <textarea aria-label="Message" placeholder={mode==='delegate'?'Describe a task for this agent…':mode==='askProvider'?'Question for review…':'Ask about blockers, work or tasks…'}
-        value={text} maxLength={1200} onChange={e=>setText(e.target.value)} onKeyDown={e=>{
-          if (e.key==='Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {e.preventDefault();submit()}
-        }}/>
-      <div className="row">
-        <Tool name="copy" label="Copy draft" disabled={!text} hit={()=>post('copyText',{text})}/>
-        {selected && <button className="subtle" disabled={!text} onClick={()=>act('draft',selected,{text})}>Review paste</button>}
-        <span className="grow"/>
-        <button className="primary" disabled={busy||!text.trim()||mode==='delegate'&&!selected} onClick={submit}>
-          {mode==='askChief'?'Ask':'Review'}<Icon name="send" size={13}/></button>
-      </div>
-    </div>
-  </aside>
-}
+type Props = { s:DesktopSnapshot; w:Space }
 
 export function Preferences({s,w}:Props) {
+  if (s.setup?.open) return <AgentSetup setup={s.setup}/>
   const relayHere = s.relay.workspace===w.id
+  const ws = {workspace:w.id}
+  const inbox = s.board.inbox?.workspace===w.id && s.board.inbox.policy===w.cooperationId ? s.board.inbox : null
+  const unsupported = w.panes.filter(p=>p.agent!=='shell' && p.unsupportedCallbacks)
+  const toolReviewOn = w.id===s.current && s.toolReview
   return <div className="panel settings">
-    <div className="panel-heading"><h1>Settings</h1><div className="grow"/><Tool name="close" label="Back to terminal" hit={()=>post('terminal')}/></div>
-    <h3>Workspace · {title(w)}</h3>
-    <div className="setting"><div><b>Review tool requests</b>
-      <p>New Claude and Codex sessions can wait 45 seconds for a decision here or on a paired phone with controls. Unsupported requests stay in the terminal.</p></div>
-      <button className="plain" onClick={()=>post('toolReview')}>{w.id===s.current && s.toolReview?'Disable':'Enable'}</button></div>
-    <div className="setting"><div><b>Agent inbox</b>
-      <p>Allow cooperative messages and tasks within this workspace for this session. Relaunch agents to pick up MCP tools.</p></div>
-      <button className="plain" onClick={()=>post('cooperate')}>{w.cooperate?'Disable':'Enable'}</button></div>
-    <div className="setting"><div><b>{w.disclose?'Reviewed requests':'Local only'}</b>
-      <p>Chief uses local status and tickets. Optional OpenAI requests require review every time. Terminal contents stay out of provider prompts.</p></div>
-      <button className="plain" onClick={()=>post('disclose')}>{w.disclose?'Use local only':'Allow review'}</button></div>
-    <div className="setting"><div><b>OpenAI key</b><p>Manage the key in this app’s macOS Keychain entry.</p></div>
-      <button className="plain" onClick={()=>post('apiKey')}>Manage…</button></div>
-    <h3>Phone relay</h3>
-    <div className="setting"><div><b>{s.relay.running?'Sharing '+(relayHere?'this workspace':'another workspace'):s.relay.enabled?'Connecting…':'Sharing off'}</b>
-      <p>Use a private Tailscale Serve address or local port {s.relay.port}. Pairing links expire in two minutes.</p></div>
-      <button className="plain" onClick={()=>post('relay')}>{s.relay.enabled?'Stop relay':'Start relay'}</button></div>
-    {s.relay.enabled && relayHere && <div className="setting"><div><b>{s.relay.control?'Limited controls':'Read only'}</b>
-      <p>Changing control permissions requires a new pairing link.</p></div>
-      <button className="plain" onClick={()=>post('relayControl')}>{s.relay.control?'Read only':'Controls…'}</button>
-      <button className="primary" disabled={!s.relay.running} onClick={()=>post('copyLink')}>Copy link</button></div>}
-    {s.relay.enabled && relayHere && <div className="setting"><div><b>Web Push</b>
-      <p>Allow paired devices to subscribe through their push service. Changing this option resets pairing.</p></div>
-      <button className="plain" onClick={()=>post('relayPush')}>{s.relay.push?'Disable':'Allow…'}</button></div>}
+    <div className="panel-heading">
+      <h1>Settings</h1><div className="grow"/>
+      {s.setup && <button className="plain setup-open" onClick={()=>post('agentSetupOpen')}>Agent setup…</button>}
+      <Tool name="close" label="Back to terminal" hit={()=>post('terminal')}/>
+    </div>
+
     <h3>Appearance</h3>
-    <div className="setting"><div><b>Workspace palette</b><p>Changes the workspace chrome. Terminal colors follow Ghostty.</p></div>
-      <select aria-label="Palette" value={s.theme} onChange={e=>post('theme',{text:e.target.value})}>
-        <option value="luminance">Dark Trench</option><option value="stone">Stone</option><option value="sage">Sage</option>
-      </select></div>
-    <h3>{s.profile}</h3>
-    <div className="setting"><div><b>Controller · {s.controller.status}</b>
-      <p>{s.controller.hint||'Generation '+s.controller.gen+' · '+s.controller.startup+' ms to connect'}</p></div>
-      <button className="plain" onClick={()=>post('restart')}>Restart</button>
-      <button className="plain" onClick={()=>post('reload')}>Reload UI</button></div>
+    <div className="setting">
+      <div className="setting-copy">
+        <div className="setting-head"><b>Workspace palette</b></div>
+        <p>Changes the chrome around your terminals. Terminal colors stay controlled by Ghostty.</p>
+      </div>
+      <div className="setting-actions">
+        <select aria-label="Palette" value={s.theme} onChange={e=>post('theme',{text:e.target.value})}>
+          <option value="luminance">Dark Trench</option><option value="stone">Stone</option><option value="sage">Sage</option>
+        </select>
+      </div>
+    </div>
+    {s.completionColor && s.completionPalette ?
+      <CompletionSettings selected={s.completionColor} palette={s.completionPalette}/> :
+      <div className="setting"><div className="setting-copy"><div className="setting-head"><b>Completion signal</b></div><p>Rebuild and reopen Geju to enable completion colors.</p></div></div>}
+
+    <h3>Agent integrations</h3>
+    {s.agyIntegration && <div className="setting">
+      <div className="setting-copy">
+        <div className="setting-head">
+          <b>Antigravity CLI (<code>agy</code>)</b>
+          <span className={'setting-tag'+(s.agyIntegration.health==='ready'?' on':'')}>{s.agyIntegration.summary}</span>
+        </div>
+        <p>{s.agyIntegration.detail}</p>
+      </div>
+      <div className="setting-actions">
+        {s.agyIntegration.health==='ready' ?
+          <button className="plain" onClick={()=>post('agySetup',{text:'uninstall'})}>Uninstall</button> :
+          <button className="primary" disabled={s.agyIntegration.health==='invalid_config'} onClick={()=>post('agySetup',{text:'install'})}>
+            {s.agyIntegration.health==='conflict' ? 'Clean up & install' :
+             s.agyIntegration.health==='disabled' ? 'Enable' :
+             s.agyIntegration.health==='needs_update' ? 'Update' : 'Install'}
+          </button>}
+      </div>
+    </div>}
+    <div className="setting">
+      <div className="setting-copy">
+        <div className="setting-head">
+          <b>Claude Code · Codex · Gemini CLI</b>
+          <span className="setting-tag on">Automatic</span>
+        </div>
+        <p>Lifecycle hooks and statusline telemetry inject per launch inside Geju — no global config files needed.</p>
+      </div>
+    </div>
+
+    <h3>Workspace · {title(w)}</h3>
+    <p className="settings-scope-note">
+      Per-workspace policies for <b>{title(w)}</b>.
+      {s.workspaces.length > 1 ? ' Select another workspace in the sidebar to configure its settings.' : ' Policies reset cleanly when you quit Geju.'}
+    </p>
+    <BriefSettings s={s}/>
+
+    <div className="setting">
+      <div className="setting-copy">
+        <div className="setting-head">
+          <b>Approve tool prompts in UI &amp; phone</b>
+          <span className="setting-tag">Claude · Codex</span>
+          {toolReviewOn && <span className="setting-tag on">On</span>}
+        </div>
+        <p>Intercepts agent permission prompts (like shell commands or file edits) so you can approve or deny them in Geju or on a paired phone instead of hunting for the terminal.</p>
+        <details className="setting-more">
+          <summary>How it works</summary>
+          <ul>
+            <li>Holds supported prompts for up to <b>45 seconds</b> before falling back cleanly to the terminal.</li>
+            <li>Applies only to Claude and Codex sessions launched <i>after</i> enabling; unsupported prompts stay in the terminal.</li>
+          </ul>
+        </details>
+      </div>
+      <div className="setting-actions">
+        <button className="plain" onClick={()=>post('toolReview',ws)}>{toolReviewOn?'Disable':'Enable'}</button>
+      </div>
+    </div>
+
+    <div className="setting">
+      <div className="setting-copy">
+        <div className="setting-head">
+          <b>Shared agent inbox</b>
+          <span className="setting-tag">Claude · Codex MCP</span>
+          <span className="setting-tag">CLI</span>
+          {w.cooperate && <span className="setting-tag on">On</span>}
+        </div>
+        <p>Gives agents in this workspace a shared task queue so Chief or one agent can hand off work to another without typing into each other’s terminals.</p>
+        {w.cooperate && <p className="setting-status" role="status">{s.controller.status!=='ready' ? 'Controller offline' :
+          inbox ? inbox.pending+' waiting · '+inbox.claimed+' claimed' : 'Checking inbox…'}
+          {' · '}Agents check for work with <code>geju inbox</code>.</p>}
+        <details className="setting-more">
+          <summary>How it works</summary>
+          <ul>
+            <li>Scoped to <b>{title(w)}</b> for this session only (resets on quit).</li>
+            <li>Newly launched Claude and Codex sessions automatically receive MCP inbox tools; <code>agy</code> and shell sessions can use <code>geju inbox</code> directly.</li>
+            <li>Messages are queued and claimed cooperatively — never keystroke-injected into a live terminal.</li>
+          </ul>
+        </details>
+      </div>
+      <div className="setting-actions">
+        <button className="plain" onClick={()=>post('cooperate',ws)}>{w.cooperate?'Disable':'Enable'}</button>
+      </div>
+    </div>
+
+    {unsupported.length>0 && <div className="setting">
+      <div className="setting-copy">
+        <div className="setting-head">
+          <b>Agent tracking</b>
+          <span className="setting-tag">Warning</span>
+        </div>
+        <p>Some callbacks had an unfamiliar format. Check these agents in their terminals before relying on status:</p>
+        {unsupported.map(p=><p key={p.id}>{p.alias||p.title||p.agent} · {p.unsupportedCallbacks} unrecognized</p>)}
+      </div>
+    </div>}
+
+    <div className="setting">
+      <div className="setting-copy">
+        <div className="setting-head">
+          <b>OptMem memory compression</b>
+          <span className={'setting-tag'+(w.disclose?' on':'')}>{w.disclose?'OpenAI · reviewed':'Local only'}</span>
+        </div>
+        <p>Compacts long memory trees in Chief and Manifold. Defaults to deterministic local folding so nothing leaves your Mac.</p>
+        <details className="setting-more">
+          <summary>How it works</summary>
+          <ul>
+            <li><b>Local only:</b> Compresses memory locally with zero external API calls.</li>
+            <li><b>Allow review:</b> Lets you send selected memory entries to OpenAI for semantic summarization — you inspect and approve every request first. Independent of Codex briefings.</li>
+          </ul>
+        </details>
+      </div>
+      <div className="setting-actions">
+        <button className="plain" onClick={()=>post('disclose',ws)}>{w.disclose?'Use local only':'Allow review'}</button>
+      </div>
+    </div>
+
+    <div className="setting">
+      <div className="setting-copy">
+        <div className="setting-head">
+          <b>OpenAI API key</b>
+          <span className="setting-tag">macOS Keychain</span>
+        </div>
+        <p>Optional API key stored in your Keychain, used only when OpenAI memory compression is enabled above.</p>
+      </div>
+      <div className="setting-actions">
+        <button className="plain" onClick={()=>post('apiKey')}>Manage…</button>
+      </div>
+    </div>
+
+    <h3>Phone relay</h3>
+    <p className="settings-scope-note">
+      Monitor one workspace and optionally approve prompts or stage replies from your phone while away from your desk.
+    </p>
+    <div className="setting">
+      <div className="setting-copy">
+        <div className="setting-head">
+          <b>Mobile companion</b>
+          <span className={'setting-tag'+(s.relay.running?' on':'')}>
+            {s.relay.running?'Sharing '+(relayHere?'this workspace':'another workspace'):s.relay.enabled?'Connecting…':'Off'}
+          </span>
+        </div>
+        <p>Mirrors this workspace to a private mobile web app over Tailscale Serve or local port <code>{s.relay.port}</code>.</p>
+        <details className="setting-more">
+          <summary>How it works</summary>
+          <ul>
+            <li>Generates a one-time pairing link that expires after 2 minutes.</li>
+            <li>Starts <b>read-only</b>; once running you can turn on limited controls (draft replies &amp; tool approvals) and Web Push notifications.</li>
+          </ul>
+        </details>
+      </div>
+      <div className="setting-actions">
+        <button className="plain" onClick={()=>post('relay',ws)}>{s.relay.enabled?'Stop relay':'Start relay'}</button>
+      </div>
+    </div>
+    {s.relay.enabled && relayHere && <div className="setting">
+      <div className="setting-copy">
+        <div className="setting-head">
+          <b>Phone permissions</b>
+          <span className={'setting-tag'+(s.relay.control?' on':'')}>{s.relay.control?'Limited controls':'Read only'}</span>
+        </div>
+        <p>Allow your paired phone to stage replies and approve tool prompts. Changing permissions issues a fresh pairing link.</p>
+      </div>
+      <div className="setting-actions">
+        <button className="plain" onClick={()=>post('relayControl',ws)}>{s.relay.control?'Read only':'Controls…'}</button>
+        <button className="primary" disabled={!s.relay.running} onClick={()=>post('copyLink',ws)}>Copy link</button>
+      </div>
+    </div>}
+    {s.relay.enabled && relayHere && <div className="setting">
+      <div className="setting-copy">
+        <div className="setting-head">
+          <b>Web Push notifications</b>
+          <span className={'setting-tag'+(s.relay.push?' on':'')}>{s.relay.push?'Allowed':'Off'}</span>
+        </div>
+        <p>Send mobile push alerts when an agent finishes or needs input. Changing this resets pairing.</p>
+      </div>
+      <div className="setting-actions">
+        <button className="plain" onClick={()=>post('relayPush',ws)}>{s.relay.push?'Disable':'Allow…'}</button>
+      </div>
+    </div>}
+
+    <h3>System · {s.profile}</h3>
+    <div className="setting">
+      <div className="setting-copy">
+        <div className="setting-head">
+          <b>Background controller</b>
+          <span className={'setting-tag'+(s.controller.status==='ready'?' on':'')}>{s.controller.status}</span>
+        </div>
+        <p>Local sidecar process powering OptMem memory, the agent inbox, standup briefings, and Phone Relay. Restarting it or reloading the UI never closes your terminals.</p>
+        <p className="setting-meta">{s.controller.hint||'Generation '+s.controller.gen+' · '+s.controller.startup+' ms to connect'}</p>
+      </div>
+      <div className="setting-actions">
+        <button className="plain" onClick={()=>post('restart')}>Restart</button>
+        <button className="plain" onClick={()=>post('reload')}>Reload UI</button>
+      </div>
+    </div>
   </div>
 }

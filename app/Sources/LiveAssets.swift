@@ -2,8 +2,8 @@ import Foundation
 import Darwin
 
 extension Desktop {
-    /// Watch the containing directory. The bundler renames each complete
-    /// marker over the previous file, which would orphan a watch on the file.
+    /// Watch the containing directory. The bundler atomically replaces a
+    /// single manifest, which would orphan a watch on the file itself.
     func monitorAssets() {
         guard !stopping, let path = profile.live else { return }
         if liveSource == nil {
@@ -30,16 +30,16 @@ extension Desktop {
     private func readMarkers() {
         let config = profile
         liveReader.async { [weak self] in
-            let ui = config.revision("ui"), core = config.revision("core")
+            let (ui,core) = config.versions()
             DispatchQueue.main.async { [weak self] in
                 guard let self, !self.stopping else { return }
                 // A save followed by an immediate revert may otherwise apply
                 // an intermediate stylesheet after the revert has landed.
-                if ui == self.uiRevision { self.loadingAssets = nil }
-                else if !ui.isEmpty, ui != self.brokenUI, self.loadingAssets != ui { self.updateUI(ui) }
-                if !core.isEmpty, core != self.supervisor.revision, self.supervisor.phase != .stopped {
-                    self.supervisor.restart(core)
-                }
+                // A WebKit call for the in-flight revision may have executed
+                // before its callback. Reapply the reverted CSS in that case.
+                if !ui.isEmpty, ui != self.brokenUI, self.loadingAssets != ui,
+                   ui != self.uiRevision || self.loadingAssets != nil { self.updateUI(ui) }
+                self.supervisor.follow(core)
             }
         }
     }

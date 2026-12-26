@@ -279,6 +279,13 @@ Granting Chief `L0 (Observe & Organize)` does not automatically authorize upload
 
 BYOK API keys live exclusively in **macOS Keychain** (namespaced separately for `geju` vs. `geju-dev`) and are never exported into child PTY environments.
 
+### Logarithmic Dyadic Workspace Memory (`ChiefMem`)
+Inspired by Victor Taelin's `OptMem` (`memo`), each workspace maintains a bounded append-only milestone/note log (`memory_leaves`, 0-indexed `seq`) paired with a bottom-up **dyadic binary summary tree** (`memory_tree`, where level $L \ge 1$ covers aligned spans $[lo, lo + 2^L - 1]$ with $lo \bmod 2^L = 0$):
+1. **$O(\log_2 N)$ `wake` Context Frontier:** For $N$ total leaves and a verbatim tail of $K$ recent leaves ($M = \max(0, N - K)$), the prefix $[0, M)$ decomposes uniquely by the set bits of $M$ (MSB to LSB) into at most $\lfloor \log_2 M \rfloor + 1$ disjoint complete dyadic summary blocks plus up to $K$ verbatim tail leaves—giving Chief complete historical coverage in $O(\log_2 N)$ bounded tokens without vector DBs or background daemon churn.
+2. **Offline-First Rollups & Optional Reviewed Compression:** Completed power-of-two blocks immediately compute deterministic anchor-preserving rollups (`<= 280` chars, unioning `tickets`, `surfaces`, and `agents`) so `LocalOnly` workspaces need zero LLM calls. When `workspace.disclose` is enabled, a human-reviewed `gpt-5-mini` compression updates `summary` only under strict `subtree_rev` CAS (`G15`) without triggering follow-up turns (`G16`).
+3. **Contagious Taint & Ancestor Purge on Edit/Redact:** Taint propagates upward via an OR-semilattice ($\text{tainted}(P) = \text{tainted}(L) \lor \text{tainted}(R)$, `G12`). Editing or redacting any leaf `seq` keeps `seq` immutable (preserving interval coordinates) while atomically invalidating cached model/pinned summaries and recomputing every ancestor node $(L, \lfloor seq / 2^L \rfloor \cdot 2^L)$ bottom-up so redacted secrets or corrected facts never linger in parent summaries. Explicit compaction repacks live leaves into $[0, M - 1]$, rebuilds the dyadic tree atomically, and advances a never-resetting monotonic workspace revision epoch.
+4. **Linear-Time `recall`:** Searches over `memory_leaves` execute via tokenized case-insensitive substring matching in guaranteed $O(N)$ time (never unvalidated backtracking regular expressions), skipping redacted tombstones.
+
 ---
 
 ## 8. Multi-Agent Coordination Graph: Budgets, Cycle Detection & Taint Isolation

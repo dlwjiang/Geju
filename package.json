@@ -15,6 +15,8 @@
     "watch": "node scripts/watch.mjs",
     "typecheck": "tsc --noEmit",
     "test": "bash scripts/test.sh",
+    "test:bus": "node --disable-warning=ExperimentalWarning --test --test-reporter=spec core/tests/mailbox.test.ts core/tests/resilience.test.ts core/tests/store.test.ts verification/mailbox-cli.test.mjs",
+    "test:lifecycle": "bash verification/attention/run.sh",
     "test:desktop": "bash scripts/native-smoke.sh test",
     "check": "npm run typecheck && npm test"
   },

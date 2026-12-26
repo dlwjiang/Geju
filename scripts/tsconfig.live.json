@@ -1,0 +1,4 @@
+{
+  "extends": "../tsconfig.json",
+  "include": ["../ui/**/*","../core/src/**/*.ts","../protocol/**/*.ts","../relay/src/**/*.ts"]
+}

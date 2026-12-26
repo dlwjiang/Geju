@@ -214,3 +214,81 @@ test('a late conversation ID keeps a resumed ticket and its manual decisions wit
   assert.equal(resumed[0].title,'Keep this title')
   s.close()
 })
+
+test('pane_activity records transitions, deduplicates within 15s, and prunes old entries',()=>{
+  const {s,w,fold,tick}=fixture()
+  const initialCount=s.project().activity?.length ?? 0
+  assert.ok(initialCount>=1)
+  const p=w.panes[0]
+  p.execution='running';p.status='running';p.notice='Running tests';fold()
+  const afterRun=s.project().activity ?? []
+  const runMarks=afterRun.filter(m=>m.surface==='a' && m.status==='Live')
+  assert.equal(runMarks.length,1)
+  // Duplicate status/note within 15s does not emit another activity row
+  p.revision=String(Number(p.revision)+1);fold()
+  const afterDup=(s.project().activity ?? []).filter(m=>m.surface==='a' && m.status==='Live')
+  assert.equal(afterDup.length,1)
+  // Transition back to Review emits a new row
+  p.execution='idle';p.status='ready';p.notice='Ready';fold()
+  const afterDone=(s.project().activity ?? []).filter(m=>m.surface==='a')
+  assert.ok(afterDone.length>=runMarks.length+1)
+  // Advance past 14-day retention and fold to trigger prune
+  tick(15*24*3600*1000)
+  p.execution='running';p.status='running';p.notice='Fresh run';fold()
+  const pruned=(s.project().activity ?? []).filter(m=>m.surface==='a')
+  assert.equal(pruned.length,1)
+  assert.equal(pruned[0].note,'Fresh run')
+  s.close()
+})
+
+test('memoryWorkspace snapshot override projects target workspace icicle nodes without changing current workspace',()=>{
+  const {s,state,fold}=fixture()
+  const priv=state.workspaces.find(x=>x.id==='private')!
+  s.handle({workspace:priv.id,type:'desktop',action:'memoryNote',nonce:'p1',text:'Private architectural note 1'})
+  s.handle({workspace:priv.id,type:'desktop',action:'memoryNote',nonce:'p2',text:'Private architectural note 2'})
+  state.memoryWorkspace=priv.id
+  fold()
+  const board=s.project(undefined,false,'desktop')
+  assert.ok(board.tickets.some(t=>t.workspace===state.current))
+  assert.equal(board.memory?.workspace,priv.id)
+  assert.ok((board.memory?.liveCount ?? 0)>=2)
+  assert.ok((board.memory?.nodes?.length ?? 0)>=1)
+  assert.ok(typeof board.memory?.firstAt==='number' && typeof board.memory?.lastAt==='number')
+  assert.ok(typeof board.memory?.roots?.[0]?.firstAt==='number' && typeof board.memory?.roots?.[0]?.lastAt==='number')
+  // Relay audience never receives another workspace via memoryWorkspace
+  const relayBoard=s.project(state.current,true,'relay')
+  assert.equal(relayBoard.memory?.workspace,state.current)
+  assert.deepEqual(relayBoard.memory?.nodes,[])
+  s.close()
+})
+
+test('privileged chief requests read/curate across workspaces even when cooperate is false and reject invalid methods',()=>{
+  const {s,state,fold}=fixture()
+  const priv=state.workspaces.find(x=>x.id==='private')!
+  priv.cooperate=false
+  fold()
+  // Normal CLI memory call fails when cooperate is false
+  assert.throws(()=>s.handle({workspace:priv.id,type:'cli',actor:priv.panes[0].id,incarnation:priv.panes[0].incarnation,method:'memory_wake',args:{}}),/cooperation_disabled/)
+  // Observe guardrail blocks cross-workspace memory_note mutations
+  assert.throws(()=>s.handle({type:'chief',actor:'chief-pane',guardrail:'observe',method:'memory_note',args:{workspace:priv.id,text:'Blocked in observe mode'}}),/guardrail_observe_only/)
+  // Privileged Chief note/wake/zoom/recall/fleet_memory succeed across workspaces in Manage (direct) mode
+  const noted=s.handle({type:'chief',actor:'chief-pane',guardrail:'direct',method:'memory_note',args:{workspace:priv.id,text:'Cross-workspace chief directive'}})
+  assert.equal(noted.ok,true)
+  assert.equal(noted.workspace,priv.id)
+  assert.equal(noted.tainted,true)
+  const fleet=s.handle({type:'chief',actor:'chief-pane',method:'fleet_memory',args:{}})
+  const spaces=fleet.workspaces as Array<{workspace:string;liveCount:number}>
+  assert.equal(spaces.length,state.workspaces.length)
+  assert.ok((spaces.find(x=>x.workspace===priv.id)?.liveCount ?? 0)>=1)
+  const wake=s.handle({type:'chief',actor:'chief-pane',method:'memory_wake',args:{workspace:priv.id}})
+  assert.equal(wake.workspace,priv.id)
+  assert.ok(Array.isArray(wake.items) && wake.items.length>=1)
+  const recalled=s.handle({type:'chief',actor:'chief-pane',method:'memory_recall',args:{workspace:priv.id,query:'Cross-workspace'}})
+  assert.equal(recalled.workspace,priv.id)
+  assert.ok(Array.isArray(recalled.items) && recalled.items.length>=1)
+  const zoomed=s.handle({type:'chief',actor:'chief-pane',method:'memory_zoom',args:{workspace:priv.id,level:0,lo:0}})
+  assert.equal(zoomed.workspace,priv.id)
+  assert.throws(()=>s.handle({type:'chief',actor:'chief-pane',method:'delete_everything',args:{}}),/unsupported_method/)
+  assert.throws(()=>s.handle({type:'chief',actor:'chief-pane',method:'memory_wake',args:{workspace:'nonexistent'}}),/unknown_workspace/)
+  s.close()
+})

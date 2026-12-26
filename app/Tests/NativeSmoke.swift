@@ -35,13 +35,14 @@ import GhosttyKit
         d.prepareWindow(saveFrame:false)
         d.window.setContentSize(NSSize(width:1272,height:810))
         d.window.orderFront(nil)
-        let start=mono()
         d.loadUI("")
         try await wait("first React layout",timeout:8000) { d.webApplied && d.webReady }
+        let firstFrameTime = try await firstSetup(d)
+        try await wait("first terminal after setup"){d.mode == "terminal" && d.frameGuard.lastBatch>0 && d.focused?.view.terminal != nil}
         guard let first=d.focused, first.view.terminal != nil, !first.closed, first.view.frame.minX > 240 else {
             throw HostError("Missing terminal or invalid initial frame")
         }
-        print("First native frame in \(Int((mono()-start)/1_000_000)) ms. Content \(Int(first.view.frame.width)) × \(Int(first.view.frame.height)).")
+        print("First native frame after setup in \(Int(firstFrameTime/1_000_000)) ms. Content \(Int(first.view.frame.width)) × \(Int(first.view.frame.height)).")
         try await wait("cat foreground") {
             guard let t=first.view.tty else {return false}
             return geju_job_member(geju_tty("/dev/"+t),first.view.foreground)>0
@@ -65,7 +66,11 @@ import GhosttyKit
         }
         let stableIDs=d.layout.all
         guard stableIDs.count==4, d.panes.values.allSatisfy({$0.view.frame.width>=50}) else {throw HostError("Failed split layout")}
-        try await wait("four ptys"){d.panes.values.allSatisfy{$0.view.foreground>1}}
+        // A split can start the new PTY before the parent reaches its final frame.
+        try await wait("four ptys and settled split frames"){
+            d.pendingSplit == nil && d.splitAnimation == nil && d.panes.values.allSatisfy{$0.view.foreground>1}
+        }
+        try await completionSignals(d,first)
         try await dividerGestures(d,first)
         let foregrounds=d.panes.mapValues{$0.view.foreground}
         let old=d.document
@@ -110,11 +115,12 @@ import GhosttyKit
         try await snap(d,"narrow")
         d.window.setContentSize(NSSize(width:1472,height:810))
         if d.chief {d.perform("chief")}
-        try await wait("splits reappear"){ d.panes.values.allSatisfy{!$0.view.isHidden} }
+        try await wait("splits reappear"){ d.layout.all.allSatisfy{d.panes[$0]?.view.isHidden==false} }
         try await loadCheck(d)
         guard d.supervisor.phase == .stopped,d.listener == nil else { throw HostError("Unexpected service") }
         print("Passed WebKit callback recovery, native input, marked text, board, settings, drawer and resize checks.")
         try await service(d)
+        try await briefingSmoke(d)
         try await phone(d)
         try await launchSmoke(d)
     }
@@ -134,7 +140,18 @@ import GhosttyKit
                 exit(0)
             } catch {
                 print("Failed: \(error.localizedDescription)")
-                if let d=desktop {print("Ready \(d.webReady), applied \(d.webApplied), failures \(d.webFailures.count), size \(d.web.frame.size)");d.shutdown()}
+                if (error as NSError).domain == WKError.errorDomain {print((error as NSError).userInfo)}
+                if let d=desktop {
+                    print("Ready \(d.webReady), applied \(d.webApplied), failures \(d.webFailures.count), size \(d.web.frame.size)")
+                    print("Visible native frames",d.panes.values.filter{!$0.view.isHidden}.map{$0.view.frame})
+                    if d.webReady,let details=try? await d.web.evaluateJavaScript("""
+                      JSON.stringify({preview:document.querySelector('.app')?.style.getPropertyValue('--preview'),
+                       compact:document.querySelector('.center')?.dataset.compact,
+                       widths:Array.from(document.querySelectorAll('.rail,.center,[data-pane]'),n=>n.offsetWidth),
+                       active:document.activeElement?.className})
+                      """) {print("Layout",details)}
+                    d.shutdown()
+                }
                 exit(1)
             }
         }
@@ -165,6 +182,9 @@ extension NativeSmoke {
             let start=p.state.attention
             for (step,fields) in fixture.messages(key,conversation:id()) {
                 _=try await send(d,p,pid,"hook",fields)
+                guard (p.completionRing != nil) == p.state.unread else {
+                    throw HostError("Completion ring disagrees with agent state in "+fixture.name)
+                }
                 if step=="a" && p.state.strip != .approve { throw HostError("Missing question") }
                 if step=="y" && p.state.execution != .waiting { throw HostError("Lost child wait") }
             }
@@ -209,11 +229,34 @@ extension NativeSmoke {
         guard p.review==nil else { throw HostError("Human input failed to revoke review") }
         d.toolGrants[scope]=nil
         d.reclaim(p)
+        let run=id()
+        _=try await send(d,p,pid,"launch",["token":run,"agent":"claude"])
+        func emit(_ mode:String,_ event:JSON = [:]) async throws {
+            _=try await send(d,p,pid,"hook",["launch":run,"mode":mode,"event":event,"stamp":String(mono())])
+        }
+        try await emit("UserPromptSubmit")
+        d.terminal(p.key,.bell)
+        guard p.state.activityUnread,!p.state.unread,p.completionRing == nil else {throw HostError("Agent bell requested attention")}
+        try await emit("statusline",["agent_state":"idle"])
+        guard p.session.pendingCompletionID != nil else {throw HostError("No provisional stop")}
+        try await Task.sleep(nanoseconds:100_000_000)
+        try await emit("statusline",["agent_state":"thinking"])
+        try await Task.sleep(nanoseconds:800_000_000)
+        guard !p.state.unread,p.completionRing==nil,p.state.execution == .running else {throw HostError("Interrupted stop became a result")}
+        try await emit("Stop")
+        try await wait("settled answer"){p.state.attentionReason == .result && p.completionRing?.color == d.layout.completion}
+        d.acknowledge(p,p.state.attention,activity:p.state.activity)
+        try await emit("UserPromptSubmit")
+        try await emit("Stop",["error":true])
+        guard p.state.attentionReason == .failure,p.completionRing?.color == CompletionColor("coral"),
+              p.completionRing?.layer?.sublayers?.count == 1 else {throw HostError("Failure played a completion")}
+        d.reclaim(p)
+        print("Passed muted agent bell, cancellable idle, settled answer and static failure ring.")
         print("Passed 16 host queue traces, old launch rejection, review through reload, one-use decision and human preemption.")
     }
 
     @MainActor static func loadCheck(_ d:Desktop) async throws {
-        while d.panes.count < 20 {
+        while d.layout.all.count < 20 {
             let count=d.panes.count
             d.perform("workspace")
             guard d.panes.count==count+1 else {throw HostError("Could not add terminal")}
@@ -223,7 +266,7 @@ extension NativeSmoke {
               d.focused?.view.isHidden==false && d.frameGuard.lastBatch>0
         }
         let kept=d.panes.mapValues { $0.view.foreground }
-        guard Set(d.panes.values.compactMap{$0.view.tty}).count==20 else {throw HostError("PTY reuse")}
+        guard Set(d.panes.values.compactMap{$0.view.tty}).count==d.panes.count else {throw HostError("PTY reuse")}
         for (i,p) in d.panes.values.enumerated() { p.view.typeText("surface-\(i)-ok") }
         try await wait("all terminal echoes") {d.panes.values.allSatisfy{ $0.view.readText()?.contains("surface-")==true }}
         var redraw=[Double](),echo=[Double]()
@@ -259,7 +302,7 @@ extension NativeSmoke {
         let directory=d.profile.root
         guard directory.lastPathComponent.hasPrefix("native-smoke-"),d.listener==nil else { throw HostError("Unsafe profile") }
         d.layout.spaces[d.layout.current].name="Launch checks"
-        for p in d.panes.values {
+        for p in d.panes.values where p.key != d.chiefKey {
             guard let tty=p.view.tty else {throw HostError("No tty")}
             let pid=geju_job_member(geju_tty("/dev/"+tty),p.view.foreground)
             let token=id()
@@ -294,9 +337,17 @@ extension NativeSmoke {
         }
         guard result["ok"] as? Bool == true else {throw HostError("Chief failed")}
         try await wait("Chief receipt"){(d.board["chat"] as? [JSON])?.count==2}
-        if !d.chief {d.perform("chief")}
+        try await waitForElement(d,".strip.current")
+        let visibleStrip=try await d.web.evaluateJavaScript("""
+          (()=>{
+            const row=document.querySelector('.strip.current').getBoundingClientRect()
+            const panel=document.querySelector('.spaces').getBoundingClientRect()
+            return row.top >= panel.top-1 && row.bottom <= panel.bottom+1
+          })()
+          """)
+        guard visibleStrip as? Bool==true else {throw HostError("Current strip scrolled away")}
         d.perform("board")
-        try await wait("active board layout"){d.frameGuard.lastBatch>0}
+        try await wait("active board layout"){d.frameGuard.lastBatch>0 && d.board["chiefScope"] as? String == d.current.key}
         try await snap(d,"active-board")
         try await hotEdits(d)
         d.perform("terminal")
@@ -332,41 +383,63 @@ extension NativeSmoke {
     @MainActor static func hotEdits(_ d:Desktop) async throws {
         let parent=d.profile.live!, folder=parent.appendingPathComponent("ui")
         try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
-        let marker=parent.appendingPathComponent("ui.txt")
+        let marker=parent.appendingPathComponent("versions.json")
+        let cssKey=String(repeating:"a",count:20), altKey=String(repeating:"b",count:20)
+        let jsKey=String(repeating:"c",count:20), code=String(repeating:"d",count:20), bad=String(repeating:"e",count:20)
+        func publish(_ ui:String,_ core:String) throws {
+            let bytes=try JSONSerialization.data(withJSONObject:["ui":ui,"core":core])
+            try bytes.write(to:marker,options:.atomic)
+        }
+        let fm=FileManager.default
+        let root=parent.appendingPathComponent("core/"+code)
+        try fm.createDirectory(at:root,withIntermediateDirectories:true)
+        for name in ["core","protocol","relay","package.json"] {
+            try fm.copyItem(at:d.profile.resources.appendingPathComponent(name),to:root.appendingPathComponent(name))
+        }
+        let broken=parent.appendingPathComponent("core/"+bad+"/core/src")
+        try fm.createDirectory(at:broken,withIntermediateDirectories:true)
+        try "throw new Error('fixture')".write(to:broken.appendingPathComponent("main.ts"),atomically:true,encoding:.utf8)
+        func openMemory() async throws {
+            try await waitForElement(d,".manifold-tabs .m-tab-btn")
+            _=try await d.web.evaluateJavaScript("Array.from(document.querySelectorAll('.m-tab-btn')).find(b=>b.textContent.trim()==='Memory').click();true")
+            try await waitForElement(d,".m-note-input input")
+        }
+        try await openMemory()
         let original=d.profile.resources.appendingPathComponent("ui")
         let gen=d.document
         let ws=d.current.key
         let draft="Keep this draft 格局"
         let entered=try await d.web.evaluateJavaScript("""
         (()=>{
-          const el=document.querySelector('.chief textarea')
+          const el=document.querySelector('.m-note-input input')
           if(!el)return false
           el.focus()
-          Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(el,'Keep this draft 格局')
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'Keep this draft 格局')
           el.dispatchEvent(new Event('input',{bubbles:true}))
-          const row=document.querySelector('.strip.current').getBoundingClientRect()
-          const panel=document.querySelector('.spaces').getBoundingClientRect()
-          return row.top >= panel.top-1 && row.bottom <= panel.bottom+1
+          return document.activeElement===el
         })()
         """)
-        guard entered as? Bool==true else {throw HostError("Current strip scrolled away")}
-        try await wait("draft retained by native window"){d.compositions[ws]==draft}
-        let style=folder.appendingPathComponent("fixtureCSS")
+        guard entered as? Bool==true else {throw HostError("Memory input did not accept focus")}
+        try await wait("draft retained by native window"){(d.memoryDrafts.values[ws]?["note"] as? JSON)?["text"] as? String == draft}
+        let style=folder.appendingPathComponent(cssKey)
         try FileManager.default.copyItem(at:original,to:style)
         let css=style.appendingPathComponent("workspace.css")
         let text=try String(contentsOf:css,encoding:.utf8)+"\n:root {--tested:1;}\n"
         try text.write(to:css,atomically:true,encoding:.utf8)
-        let alt=folder.appendingPathComponent("fixtureAlt")
+        let alt=folder.appendingPathComponent(altKey)
         try FileManager.default.copyItem(at:original,to:alt)
         try (text+":root {--tested:2;}").write(to:alt.appendingPathComponent("workspace.css"),atomically:true,encoding:.utf8)
+        let supervisor=d.supervisor
+        try publish(cssKey,code)
         d.monitorAssets()
+        try await wait("first asset pair"){supervisor.phase == .ready && supervisor.revision == code && d.uiRevision == cssKey}
         guard d.liveSource != nil else {throw HostError("No local file watch")}
         var times=[Double]()
         for index in 0..<20 {
-            let name = index.isMultiple(of:2) ? "fixtureAlt" : "fixtureCSS"
+            let name = index.isMultiple(of:2) ? altKey : cssKey
             let expected = index.isMultiple(of:2) ? "2:" : "1:"
             let start=mono()
-            try name.write(to:marker,atomically:true,encoding:.utf8)
+            try publish(name,code)
             while d.uiRevision != name {
                 if mono()-start>2_000_000_000 {throw HostError("Missed CSS rename")}
                 try await Task.sleep(nanoseconds:700_000)
@@ -377,13 +450,45 @@ extension NativeSmoke {
         }
         times.sort()
         print(String(format:"20 marker renames to computed WebKit style, median %.2f ms, p95 %.2f ms.",times[9],times[18]))
-        let js=folder.appendingPathComponent("fixtureJS")
+        let js=folder.appendingPathComponent(jsKey)
         try FileManager.default.copyItem(at:original,to:js)
         try String(repeating:"0",count:64).write(to:js.appendingPathComponent("runtime.txt"),atomically:true,encoding:.utf8)
-        try "fixtureJS".write(to:marker,atomically:true,encoding:.utf8)
-        try await wait("JS swap"){d.webApplied && d.document != gen && d.uiRevision=="fixtureJS"}
-        let restored=try await d.web.evaluateJavaScript("document.querySelector('.chief textarea').value")
+        try publish(jsKey,code)
+        try await wait("JS swap"){d.webApplied && d.document != gen && d.uiRevision==jsKey}
+        try await openMemory()
+        let restored=try await d.web.evaluateJavaScript("document.querySelector('.m-note-input input').value")
         guard restored as? String==draft else {throw HostError("Lost draft on remount")}
+        let before=supervisor.generation
+        let pids=d.panes.mapValues{$0.view.foreground}
+        try publish(jsKey,bad)
+        try await wait("failed controller edit rollback",timeout:6000) {
+            supervisor.generation == before+2 && supervisor.phase == .ready && supervisor.revision == code
+        }
+        guard !supervisor.description.isEmpty else {throw HostError("Missing rollback notice")}
+        d.monitorAssets()
+        try await Task.sleep(nanoseconds:300_000_000)
+        guard supervisor.generation == before+2,pids==d.panes.mapValues({$0.view.foreground}) else {throw HostError("Repeated rejected edit or lost PTY")}
+        try publish(jsKey,code)
+        try await wait("revert to running controller"){supervisor.description.isEmpty && supervisor.generation == before+2}
+        let faulty=String(repeating:"f",count:20)
+        let invalid=folder.appendingPathComponent(faulty)
+        try fm.createDirectory(at:invalid,withIntermediateDirectories:true)
+        let script="""
+        <!doctype html><script>
+        for (const action of ['hello','fault']) {
+            window.webkit.messageHandlers.geju.postMessage({action,generation:window.gejuDocument})
+        }
+        </script>
+        """
+        try script.write(to:invalid.appendingPathComponent("index.html"),atomically:true,encoding:.utf8)
+        d.webFailures.removeAll()
+        try publish(faulty,code)
+        try await wait("bad UI falls back to bundle",timeout:9000) {d.brokenUI==faulty && d.uiRevision.isEmpty && d.webApplied}
+        try publish(jsKey,code)
+        try await wait("UI accepts a fix"){d.uiRevision==jsKey && d.webApplied && d.brokenUI==nil}
+        guard pids==d.panes.mapValues({$0.view.foreground}),supervisor.generation==before+2 else {throw HostError("UI failure touched controller or PTYs")}
+        print("Passed repeated WebKit failure, bundled fallback and recovery on the next save.")
+        print("Passed failed controller edit rollback, quarantine and exact revert without a restart.")
         print("Passed marker-based CSS edit without remount, JS remount with draft restoration, and active strip visibility.")
     }
 }
@@ -462,11 +567,166 @@ extension NativeSmoke {
         try await require("document.getElementById('terminal-output').innerText.includes('Ready for review')")
         try await require("window.demoReady()")
         try await capture(web,"phone-screen")
-        _=try await js("window.demoNextScreen()")
-        try await require("!window.demoReady() && document.querySelector('#composer-form textarea').disabled")
-        _=try await js("window.demoLock()")
+        // Lock in the same task, while the next terminal paint is queued.
+        try await require("""
+        (() => {
+          window.demoNextScreen()
+          const disabled = !window.demoReady() && document.querySelector('#composer-form textarea').disabled
+          window.demoLock()
+          return disabled
+        })()
+        """)
         try await require("!document.getElementById('auth-overlay').classList.contains('hidden')")
+        try await Task.sleep(nanoseconds:40_000_000)
         try await require("document.getElementById('terminal-output').textContent===''")
         print("Passed offline WebKit PWA roster, board, Chief, tool preview, screen, lock and content clearing.")
+    }
+}
+
+extension NativeSmoke {
+    @MainActor static func briefingSmoke(_ d:Desktop) async throws {
+        let root=d.profile.root, fm=FileManager.default
+        let bin=root.appendingPathComponent("bin")
+        try fm.createDirectory(at:bin,withIntermediateDirectories:true)
+        let fake=bin.appendingPathComponent("brief-fixture.cjs")
+        try fm.copyItem(at:URL(fileURLWithPath:"verification/brief-fixture.cjs"),to:fake)
+        guard chmod(fake.path,0o700)==0,let pane=d.focused,let pid=pane.session.owner?.pid,
+              let other=d.layout.spaces.first(where:{$0.key != d.current.key}) else {throw HostError("Missing briefing fixtures")}
+        let key=d.current.key, launch=id()
+        d.panes[other.active]?.title="private-other-project"
+        func press(_ selector:String) async throws {
+            try await waitForElement(d,selector)
+            _=try await d.web.evaluateJavaScript("document.querySelector('\(selector)').click();true")
+        }
+        var review="", accept=true
+        d.briefings.testConsent={body in review=body;return accept}
+        defer {d.briefings.testConsent=nil}
+        d.perform("board")
+        try await wait("briefing scope"){d.board["chiefScope"] as? String==key && d.frameGuard.lastBatch>0}
+        try await press(".brief-enable")
+        try await wait("briefing opt-in"){d.briefCapture.enabled(key)}
+        _=try await send(d,pane,pid,"launch",["token":launch,"agent":"codex"])
+        _=try await send(d,pane,pid,"hook",["launch":launch,"mode":"UserPromptSubmit","stamp":String(mono()),"event":["turn_id":"T"]])
+        let result=try await send(d,pane,pid,"hook",["launch":launch,"mode":"Stop","event":["turn_id":"T"],
+                                                        "stamp":String(mono()),"briefAvailable":true])
+        guard let nonce=result["briefNonce"] as? String else {throw HostError("No result nonce")}
+        _=try await send(d,pane,pid,"briefResult",["launch":launch,"text":"Launch check passed. password=secret-marker","nonce":nonce])
+        try await wait("settled result"){d.briefCapture.results(key).count==1}
+        guard !Launch.config(d.windowState()).contains("secret-marker"),d.windowState(forCore:true)["briefing"]==nil,
+              d.briefCapture.results(other.key).isEmpty else {throw HostError("Reply escaped workspace")}
+        let pin:JSON=await withCheckedContinuation { r in
+            d.supervisor.call(["type":"desktop","action":"memoryNote","text":"Protect offline mode","workspace":key,"nonce":id()]){r.resume(returning:$0)}
+        }
+        guard pin["ok"] as? Bool==true else {throw HostError("Test note failed")}
+        try await wait("briefing memory"){d.briefingEvidence(d.current).prompt.contains("Protect offline mode")}
+        accept=false
+        review=""
+        try await press(".brief-request")
+        try await wait("review before send"){!review.isEmpty || d.briefings.errors[key] != nil}
+        guard review.contains("Launch check passed"),review.contains("Protect offline mode"),
+              !review.contains("secret-marker"),!review.contains("private-other-project"),
+              d.briefings.runs[key]==nil else {throw HostError("Bad review or cancellation: \(d.briefings.errors[key] ?? "preview")")}
+        accept=true
+        try await press(".brief-request")
+        try await wait("briefing fixture",timeout:6000){d.briefings.reports[key] != nil || d.briefings.errors[key] != nil}
+        if let failure=d.briefings.errors[key] {throw HostError("Briefing fixture: "+failure)}
+        try await waitForElement(d,".brief-report .brief-source:enabled")
+        try await snap(d,"briefing")
+        let page=d.document
+        d.loadUI(d.uiRevision)
+        try await wait("report reload"){d.webApplied && d.document != page}
+        try await press(".brief-report .brief-memory")
+        try await waitForElement(d,".m-note-input input")
+        guard d.effectiveMemoryWorkspace==key else {throw HostError("Wrong memory source")}
+        try await press(".manifold-tabs .m-tab-btn:first-child")
+        try Data().write(to:root.appendingPathComponent("hold-briefing"))
+        let waiting=root.appendingPathComponent("briefing-waiting")
+        try await press(".brief-request")
+        try await wait("in-flight briefing"){fm.fileExists(atPath:waiting.path)}
+        guard let child=Int32(try String(contentsOf:waiting,encoding:.utf8)),child>1 else {throw HostError("Missing fixture PID")}
+        try await press(".brief-cancel")
+        try await wait("cancelled child"){d.briefings.runs[key]==nil && kill(child,0) != 0}
+        try await press(".brief-report .brief-source:not(.brief-memory):enabled")
+        try await wait("source pane"){d.mode=="terminal" && d.focused===pane}
+        _=try await send(d,pane,pid,"launch",["token":id(),"agent":"claude"])
+        d.perform("board")
+        try await waitForElement(d,".brief-report .brief-source:disabled")
+        d.perform("settings")
+        try await press(".brief-disable")
+        try await wait("clear briefing"){!d.briefCapture.enabled(key) && d.briefings.reports[key]==nil && d.briefCapture.results(key).isEmpty}
+        d.perform("terminal")
+        print("Passed opt-in, scoped reply and OptMem preview, offline Codex adapter, reload, cancel, attribution and clear.")
+    }
+}
+
+extension NativeSmoke {
+    @MainActor static func firstSetup(_ d:Desktop) async throws -> UInt64 {
+        let root=d.profile.root, fm=FileManager.default, bin=root.appendingPathComponent("bin")
+        guard root.lastPathComponent.hasPrefix("native-smoke-"), d.mode=="settings",
+              d.agentSetup.open, d.agentSetup.firstRun, d.focused?.view.terminal==nil,
+              d.windowState(forCore:true)["setup"]==nil else { throw HostError("Fresh profile skipped setup") }
+        func press(_ selector:String) async throws {
+            try await waitForElement(d,selector)
+            _=try await d.web.evaluateJavaScript("document.querySelector('\(selector)').click();true")
+        }
+        func fixture(_ body:String, name:String="codex") throws {
+            let path=bin.appendingPathComponent(name)
+            try ("#!/bin/sh\n"+body+"\n").write(to:path,atomically:true,encoding:.utf8)
+            guard chmod(path.path,0o700)==0 else { throw HostError("No setup fixture") }
+        }
+        func check(_ auth:String) async throws {
+            try await wait("setup status "+auth) { !d.agentSetup.checking && d.agentSetup.discovery?.codexAuth==auth }
+            try await waitForElement(d,".agent-setup[data-auth=\"\(auth)\"]")
+        }
+        try await check("missing")
+        guard d.agentSetup.discovery?.installed.isEmpty==true, d.agentSetup.recommended==nil else {
+            throw HostError("Detection escaped disposable home")
+        }
+        try await snap(d,"setup-empty")
+        try fm.createDirectory(at:bin,withIntermediateDirectories:true)
+        let statusOnly = """
+        [ "$#" = 2 ] && [ "$1" = login ] && [ "$2" = status ] || exit 9
+        [ -z "$GEJU_SOCK" ] && [ -z "$GEJU_CAP" ] && [ -z "$OPENAI_API_KEY" ] || exit 9
+        """
+        try fixture(statusOnly+"\necho 'Not logged in' >&2\nexit 1")
+        try await press(".setup-refresh")
+        try await check("signedOut")
+        try fixture(statusOnly+"\necho 'API key configured - sk-proj-***ABCDE' >&2\necho 'Authentication is checked when you send a request.' >&2")
+        try await press(".setup-refresh")
+        try await check("apiKey")
+        guard !Launch.config(d.windowState()).contains("ABCDE") else {throw HostError("Login output leaked")}
+        try fixture(statusOnly+"\necho 'Logged in using ChatGPT' >&2")
+        try fixture("exit 42",name:"gemini")
+        try await press(".setup-refresh")
+        try await check("chatgpt")
+        guard d.agentSetup.recommended=="codex", d.agentSetup.discovery?.installed.contains("gemini")==true else {
+            throw HostError("Missing CLI recommendation")
+        }
+        d.perform("agentSetupFinish",["text":"gemini"])
+        d.perform("agentSetupFinish",["text":"claude"])
+        guard d.agentSetup.open,d.layout.chiefCli==nil else {throw HostError("Accepted unavailable or worker-only CLI")}
+        try await snap(d,"setup-ready")
+        let start=mono()
+        try await press(".setup-finish:enabled")
+        try await wait("setup preference"){
+            d.mode=="terminal" && d.layout.chiefCli=="codex" && d.frameGuard.lastBatch>0 && d.focused?.view.terminal != nil
+        }
+        let elapsed=mono()-start
+        guard d.chiefPane==nil, d.cooperate.isEmpty, d.disclosures.isEmpty, !d.briefCapture.enabled(d.current.key) else {
+            throw HostError("Setup granted unexpected access")
+        }
+        d.persistence.write(d.layout,final:true)
+        d.presentFirstSetup()
+        guard d.mode=="terminal", !d.agentSetup.open,Layout.restore(from:d.profile.file,home:root.path).chiefCli=="codex" else {
+            throw HostError("Existing profile was reset")
+        }
+        d.perform("settings")
+        try await press(".setup-open")
+        try await check("chatgpt")
+        try await press(".setup-skip")
+        try await wait("dismiss reopened setup"){d.mode=="terminal" && !d.agentSetup.open}
+        guard !d.agentSetup.firstRun, d.layout.chiefCli=="codex" else {throw HostError("Skip changed preference")}
+        print("Passed first launch, no tools, login modes, filtered results, selection, persistence and non-destructive skip.")
+        return elapsed
     }
 }

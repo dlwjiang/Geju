@@ -12,7 +12,7 @@ case "$1" in
   compile)
     files=()
     for f in app/Sources/*.swift; do [[ "$f" == app/Sources/main.swift ]] || files+=("$f"); done
-    swiftc "${swift_flags[@]}" "${host_flags[@]}" -parse-as-library -D GEJU_TEST app/Shared/*.swift app/Upstream/*.swift "${files[@]}" app/Tests/Traces.swift app/Tests/FixtureChannel.swift app/Tests/Interactions.swift app/Tests/NativeSmoke.swift "${host_link[@]}" -o .build/native-smoke
+    swiftc -j 6 "${swift_flags[@]}" "${host_flags[@]}" -parse-as-library -D GEJU_TEST app/Shared/*.swift app/Upstream/*.swift "${files[@]}" app/Tests/Traces.swift app/Tests/FixtureChannel.swift app/Tests/Interactions.swift app/Tests/NativeSmoke.swift "${host_link[@]}" -o .build/native-smoke
     ;;
   run)
     app="$PWD/dist/geju DEV.app"

@@ -4,7 +4,7 @@
 import AppKit
 import GhosttyKit
 
-enum TerminalEvent { case title(String), directory(String), bell, message(String), close(Bool), command(String) }
+enum TerminalEvent { case title(String), directory(String), bell, message(String), close(Bool), command(String), hoverLink(String), openURL(String) }
 
 /// A surface retains this context until surface_free has joined its IO thread.
 /// All native view access goes through the main queue. Output never enters WebKit.
@@ -14,6 +14,7 @@ final class TerminalContext: @unchecked Sendable {
     let lock = NSLock()
     private var latestTitle: String?
     private var latestPath: String?
+    private var latestHoverLink: String?
     private var latestNotification: TerminalEvent?
     private var scheduled = false
 
@@ -25,6 +26,7 @@ final class TerminalContext: @unchecked Sendable {
         switch event {
         case let .title(t): latestTitle = t
         case let .directory(p): latestPath = p
+        case let .hoverLink(u): latestHoverLink = u
         case .bell, .message: latestNotification = event
         default:
             lock.unlock()
@@ -39,9 +41,12 @@ final class TerminalContext: @unchecked Sendable {
                 guard let self else { return }
                 self.lock.lock()
                 let events: [TerminalEvent?] = [self.latestTitle.map(TerminalEvent.title),
-                                                self.latestPath.map(TerminalEvent.directory), self.latestNotification]
+                                                self.latestPath.map(TerminalEvent.directory),
+                                                self.latestHoverLink.map(TerminalEvent.hoverLink),
+                                                self.latestNotification]
                 self.latestTitle = nil
                 self.latestPath = nil
+                self.latestHoverLink = nil
                 self.latestNotification = nil
                 self.scheduled = false
                 self.lock.unlock()
@@ -105,6 +110,18 @@ final class GhosttyRuntime: @unchecked Sendable {
             case GHOSTTY_ACTION_CLOSE_TAB: c.post(.close(true))
             case GHOSTTY_ACTION_TOGGLE_FULLSCREEN: c.post(.command("fullscreen"))
             case GHOSTTY_ACTION_SHOW_CHILD_EXITED: c.post(.close(false))
+            case GHOSTTY_ACTION_MOUSE_OVER_LINK:
+                let m = action.action.mouse_over_link
+                let url = (m.url != nil && m.len > 0)
+                    ? String(decoding: Data(bytes: m.url!, count: Int(m.len)), as: UTF8.self)
+                    : ""
+                c.post(.hoverLink(url))
+            case GHOSTTY_ACTION_OPEN_URL:
+                let o = action.action.open_url
+                if let p = o.url, o.len > 0 {
+                    let url = String(decoding: Data(bytes: p, count: Int(o.len)), as: UTF8.self)
+                    c.post(.openURL(url))
+                }
             default: return false
             }
             return true

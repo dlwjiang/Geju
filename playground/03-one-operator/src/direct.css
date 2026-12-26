@@ -1,0 +1,21 @@
+.briefclause{justify-content:start;padding:12px 16px}
+.proposal{padding:21px;background:var(--panel);border:1px solid var(--line);border-radius:12px;display:grid;grid-template-columns:30px 1fr auto;align-items:center;gap:13px}
+.proposal>span:first-child{font:italic 22px var(--serif);color:var(--muted)}
+.proposal p{margin-top:4px}
+.proposal.pass{border-color:var(--good);box-shadow:inset 4px 0 var(--good)}
+.pool{padding:16px;border:1px dashed var(--muted);border-radius:12px;background:var(--base)}
+.assignlane{position:relative}
+.assignlane.over[data-fit]::before{content:attr(data-fit);background:var(--good);color:var(--bg);position:absolute;right:10px;top:11px;padding:9px;font:600 12px var(--mono);border-radius:6px;z-index:1}
+.assignlane.over[data-valid=false]::before{background:var(--hot)}
+.assignlane.over[data-valid=false]{outline-color:var(--hot)}
+.laneitems{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:6px;min-height:112px;border:1px dashed var(--line);border-radius:8px;padding:11px;color:var(--muted);font-size:13px}
+.assignlane .grip{width:100%;color:var(--text);justify-content:flex-start;background:var(--base)}
+.collision{display:grid;grid-template-columns:1.3fr repeat(4,1fr);align-items:center;gap:7px;text-align:center}
+.collision>b{font-size:12px;color:var(--muted);padding:12px 0}
+.collision>button:not(.mapcell){text-align:left;align-self:stretch}
+.collision .mapcell{font:600 14px var(--mono);background:var(--base);color:var(--muted);height:52px;border-color:transparent;border-radius:6px}
+.collision .write{background:#4168b444;color:var(--info)}
+.collision .danger{background:#ff765d36;color:var(--hot)}
+.collision .pick{border-color:var(--accent)}
+@media(max-width:910px){.collision{gap:4px}.collision .mapcell{padding:6px 4px;font-size:12px}.collision>b,.collision code{font-size:11px}}
+@media(max-width:550px){.laneitems{min-height:48px}.assignlane .stack{gap:7px}.collision{grid-template-columns:68px repeat(4,1fr)}.collision .mapcell{height:38px}.proposal{padding:16px 10px;gap:6px}}

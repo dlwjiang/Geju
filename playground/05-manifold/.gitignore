@@ -1,0 +1,4 @@
+# Local history, edits and rendered copies must stay on this machine.
+/index.html
+/.local/
+/*.part

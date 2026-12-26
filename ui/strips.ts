@@ -65,7 +65,57 @@ export function stripName(p:Pane,root:string,fallback:string) {
   return fallback
 }
 
-const priority:Record<Strip,number>={approve:0,swarm:1,running:1,done:2,ready:3,unknown:4,serving:5,shell:6}
+// The reason for asking a person to look is independent from execution.
+// Old hosts expose only the original strip, so keep their labels and colors.
+export type Signal = 'input' | 'failure' | 'result' | 'manual' | 'legacy'
+export const needsInput = (p:Pane) => p.status==='approve' || p.questions.length>0 || p.attentionReason==='input'
+export const hasFailure = (p:Pane) => p.attentionReason==='failure' || p.outcome==='failure'
+export const actionable = (p:Pane) => p.unread && p.attentionReason!=='activity'
+export const quietActivity = (p:Pane) => !actionable(p) && !!(p.activityUnread || p.attentionReason==='activity')
+export function unreadSignal(p:Pane):Signal|undefined {
+  if (!actionable(p)) return
+  const reason=p.attentionReason
+  if (reason && reason!=='activity') return reason
+  return needsInput(p)?'input':hasFailure(p)?'failure':'legacy'
+}
+export function paneSignal(p:Pane):Signal|undefined {
+  return needsInput(p)?'input':hasFailure(p)?'failure':unreadSignal(p)
+}
+export function paneLabel(p:Pane) {
+  if (needsInput(p)) return 'Needs input'
+  if (hasFailure(p)) return 'Failed'
+  if (p.stale) return 'Paused'
+  if (p.status==='swarm') return p.workers===1?'1 worker':p.workers+' workers'
+  if (p.status==='running') return 'Working'
+  if (unreadSignal(p)==='result') return 'Result ready'
+  if (actionable(p) || (p.status==='done' && p.attentionReason===undefined)) return 'Unread'
+  if (p.status==='serving') return 'Listening'
+  if (p.status==='shell') return 'Shell'
+  if (p.status==='unknown') return 'Connected'
+  return 'Ready'
+}
+
+export function attentionSummary(panes:readonly Pane[]) {
+  let unread=0, blocked=0, failed=0, results=0, manual=0, legacy=0, inputs=0, failures=0
+  for (const p of panes) {
+    if (needsInput(p)) blocked++
+    if (hasFailure(p)) failed++
+    const signal=unreadSignal(p)
+    if (!signal) continue
+    unread++
+    if (signal==='input') inputs++
+    if (signal==='failure') failures++
+    if (signal==='result') results++
+    if (signal==='legacy') legacy++
+    if (signal==='manual') manual++
+  }
+  const badge:Signal|undefined=inputs?'input':failures?'failure':results?'result':manual?'manual':legacy?'legacy':undefined
+  const summary=[blocked && (blocked===1?'1 needs input':blocked+' need input'),failed && failed+' failed',legacy && legacy+' unread',
+    results && results+' unread result'+(results===1?'':'s'),manual && manual+' marked unread'].filter(Boolean).join(' · ')
+  return { unread, blocked, failed, results, manual, legacy, summary, badge }
+}
+
+const priority:Record<Strip,number>={approve:0,swarm:2,running:3,done:4,ready:5,unknown:6,serving:7,shell:8}
 export function card(w:Space) {
   const root=workspaceRoot(w.panes)
   const here=w.panes.find(p=>p.id===w.active)!
@@ -75,20 +125,24 @@ export function card(w:Space) {
     // High ports are typically agent IPC. Preserve raw ports in the terminal footer.
     const ports=p.agent==='shell'?p.ports.filter(n=>n>=1 && n<49152):[]
     const status:Strip=p.status==='serving' && !ports.length?'shell':p.status
-    return {p,status,ports,path:relativeDir(p,root)}
-  }).sort((a,b)=>priority[a.status]-priority[b.status] || b.p.workers-a.p.workers)
+    const rank=needsInput(p)?0:hasFailure(p)?1:priority[status]
+    return {p,status,ports,path:relativeDir(p,root),rank}
+  }).sort((a,b)=>a.rank-b.rank)
   const agents=rows.filter(row=>row.p.agent!=='shell')
   const shells=rows.filter(row=>row.p.agent==='shell')
-  const unread=w.panes.filter(p=>p.unread).length
-  const blocked=agents.filter(row=>row.status==='approve').length
-  return {root,branch,agents,shells,unread,blocked,cold:!unread && !agents.length && !shells.some(row=>row.ports.length)}
+  const stats=attentionSummary(w.panes)
+  return {root,branch,agents,shells,...stats,cold:!stats.unread && !agents.length && !shells.some(row=>row.ports.length)}
 }
 
 export type Row=ReturnType<typeof card>['agents'][number]
 export function statusLabel({p,status,ports}:Row,now:number) {
   const s=Math.max(0,Math.floor((now-(p.changedAt||p.created))/1000))
   const elapsed=s<60?s+'s':s<3600?Math.floor(s/60)+'m':s<172800?Math.floor(s/3600)+'h':Math.floor(s/86400)+'d'
+  if (needsInput(p) && p.attentionReason!==undefined) return 'input · '+elapsed
+  if (hasFailure(p)) return 'failed · '+elapsed
   if (p.stale && status!=='approve') return 'paused'
+  if (unreadSignal(p)==='manual' && status!=='running' && status!=='swarm') return 'unread'
+  if (unreadSignal(p)==='result') return 'result · '+elapsed
   switch(status) {
     case 'approve': return 'approve · '+elapsed
     case 'swarm': return 'swarm×'+p.workers+' · '+elapsed

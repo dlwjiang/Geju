@@ -1,0 +1,1377 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Status bar &amp; visual heft · Geju playground</title>
+  <style>
+    * { box-sizing:border-box; min-width:0 }
+    :root {
+      color-scheme:dark;
+      --bg:#131211; --surface:#1a1917; --card:#201f1d; --raised:#282623; --term:#0e0d0c;
+      --hair:#ffffff0f; --line:#ffffff1a; --line-strong:#ffffff2b;
+      --bright:#f2efe9; --text:#d6d2cb; --muted:#9a958d; --subtle:#6f6a63; --faint:#4d4943;
+      --gold:#e2b98a; --ember:#e58b52; --crimson:#e3686f; --sage:#6fb89c; --sky:#7aa8e8; --violet:#a596ea; --cyan:#6fc2be;
+      --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+      --sans:-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;
+      font:13.5px/1.5 var(--sans);
+      background:var(--bg); color:var(--text); -webkit-font-smoothing:antialiased;
+    }
+    [hidden] { display:none !important }
+    body,h1,h2,h3,p,pre,figure { margin:0; padding:0 }
+    body { min-height:100vh; background:var(--bg) }
+    button,input,select { font:inherit; color:inherit; background:none; border:0; margin:0; padding:0 }
+    button {
+      display:inline-flex; align-items:center; justify-content:center; gap:6px;
+      cursor:pointer; white-space:nowrap; border-radius:7px; height:31px; padding:0 11px;
+      font-size:12px; font-weight:530; background:var(--card); border:1px solid var(--line);
+      color:var(--text); transition:background-color .12s ease, border-color .12s ease, color .12s ease;
+    }
+    button:hover:enabled { background:var(--raised); border-color:var(--line-strong); color:var(--bright) }
+    button[aria-pressed=true] { background:#312e29; border-color:#ffffff33; color:var(--bright) }
+    button.quiet { background:transparent; border-color:transparent; color:var(--muted); height:27px; padding:0 8px }
+    button.quiet:hover:enabled { background:#ffffff0c; color:var(--bright) }
+    button:focus-visible,input:focus-visible,select:focus-visible { outline:2px solid var(--gold); outline-offset:2px }
+    select,input[type=text] {
+      height:30px; padding:0 9px; border-radius:7px; background:var(--term);
+      border:1px solid var(--line); color:var(--bright); font-size:12px;
+    }
+    select { padding-right:22px }
+    input[type=range] { accent-color:var(--gold); cursor:pointer; width:100% }
+    code { font:11.5px var(--mono); color:var(--bright) }
+
+    .wrap { width:min(94%,1480px); margin:0 auto; padding-bottom:44px }
+    header {
+      min-height:62px; border-bottom:1px solid var(--hair);
+      display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:14px;
+    }
+    .brand { display:flex; align-items:center; gap:9px; color:var(--muted); font-size:12.5px }
+    .brand svg { width:20px; height:20px; color:var(--gold); flex:none }
+    .brand b { color:var(--bright); font-size:16px; letter-spacing:-.03em; font-weight:650 }
+    .brand span { font:11.5px var(--mono); color:var(--subtle) }
+    .nav-tabs {
+      display:flex; gap:2px; padding:3px; border-radius:9px;
+      background:var(--surface); border:1px solid var(--line);
+    }
+    .nav-tabs button { border:0; background:transparent; height:27px; padding:0 13px; border-radius:6px; color:var(--muted) }
+    .nav-tabs button[aria-pressed=true] { background:var(--raised); color:var(--bright); box-shadow:0 1px 2px #0004 }
+    .header-right { justify-self:end; display:flex; align-items:center; gap:8px }
+
+    .intro {
+      display:flex; align-items:flex-end; justify-content:space-between; gap:20px; flex-wrap:wrap;
+      margin:24px 0 18px;
+    }
+    h1 { font-size:clamp(24px,2.2vw,32px); font-weight:620; letter-spacing:-.04em; color:var(--bright); line-height:1.15 }
+    .intro p { max-width:760px; margin-top:6px; color:var(--muted); font-size:13px }
+    .mode-switch { display:flex; gap:3px; padding:3px; background:var(--surface); border:1px solid var(--line); border-radius:8px }
+    .mode-switch button { height:25px; border:0; background:transparent; padding:0 10px; font-size:11.5px; color:var(--muted) }
+    .mode-switch button[aria-pressed=true] { background:var(--raised); color:var(--bright) }
+
+    /* Scenario Control Deck */
+    .deck {
+      background:var(--surface); border:1px solid var(--line); border-radius:12px;
+      padding:14px 16px; margin-bottom:20px; display:flex; flex-direction:column; gap:13px;
+    }
+    .deck-top { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
+    .eyebrow {
+      font:620 10px/1 var(--sans); text-transform:uppercase; letter-spacing:.09em; color:var(--subtle);
+    }
+    .preset-row { display:flex; gap:6px; flex-wrap:wrap; align-items:center; flex:1 }
+    .preset-btn { height:27px; padding:0 10px; font-size:11.5px; background:var(--card); border-color:var(--hair) }
+    .preset-btn .pip { width:6px; height:6px; border-radius:50%; flex:none }
+    .signal-summary {
+      display:flex; align-items:center; gap:8px; padding:4px 10px; border-radius:7px;
+      background:var(--term); border:1px solid var(--hair); font:11px var(--mono); color:var(--muted);
+    }
+    .signal-summary strong { color:var(--bright); font-weight:580 }
+    .signal-tag {
+      padding:1px 6px; border-radius:4px; font:600 10px/1.4 var(--mono);
+    }
+    .st-quiet { background:#ffffff0b; color:#9a958d }
+    .st-default { background:#7aa8e81c; color:#9dc0f2 }
+    .st-watch { background:#e2b98a22; color:#eab980 }
+    .st-alert { background:#e3686f24; color:#f2888e }
+
+    .controls-grid {
+      display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:10px;
+      padding-top:11px; border-top:1px solid var(--hair);
+    }
+    .ctrl { display:flex; flex-direction:column; gap:5px }
+    .ctrl label { display:flex; justify-content:space-between; align-items:center; font-size:11px; color:var(--muted) }
+    .ctrl label span { font:11px var(--mono); color:var(--bright) }
+    .toggle-row { display:flex; gap:5px; flex-wrap:wrap }
+    .toggle-row button { flex:1; height:30px; padding:0 7px; font-size:11px }
+
+    /* Compare Grid */
+    .compare-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px }
+    .study-card {
+      background:var(--surface); border:1px solid var(--line); border-radius:12px;
+      overflow:hidden; display:flex; flex-direction:column;
+      transition:border-color .14s ease;
+    }
+    .study-card:hover { border-color:var(--line-strong) }
+    .study-card.picked { border-color:var(--gold) }
+    .study-head {
+      display:flex; align-items:flex-start; justify-content:space-between; gap:10px;
+      padding:13px 15px 11px; background:var(--card); border-bottom:1px solid var(--hair);
+    }
+    .study-head h2 { font-size:14px; font-weight:600; color:var(--bright); letter-spacing:-.015em; display:flex; align-items:center; gap:8px }
+    .study-num { font:600 11px var(--mono); color:var(--subtle) }
+    .study-head p { margin-top:3px; font-size:12px; color:var(--muted); line-height:1.45 }
+    .study-tags { display:flex; gap:5px; flex:none; align-items:center }
+    .tag {
+      font:10px/1.3 var(--mono); padding:2px 6px; border-radius:4px;
+      background:var(--term); border:1px solid var(--hair); color:var(--muted);
+    }
+    .tag.ansi { color:var(--sage) }
+    .tag.chrome { color:var(--gold) }
+
+    /* Simulated Ghostty Terminal Viewport */
+    .term-frame {
+      background:var(--term); padding:13px 15px 11px; display:flex; flex-direction:column; gap:10px;
+      font-family:var(--mono); flex:1; justify-content:space-between;
+    }
+    .term-log { font-size:11.5px; line-height:1.55; color:#77726b; user-select:none }
+    .term-log .cmd { color:#a8a299 }
+    .term-log .ok { color:#679f89 }
+    .term-log .prompt-line {
+      margin-top:6px; padding-top:6px; border-top:1px solid #ffffff12;
+      color:#c9c4bc; display:flex; align-items:center; gap:6px;
+    }
+    .cursor { display:inline-block; width:6.5px; height:12px; background:#8c877f; vertical-align:-1px }
+    .bar-stage {
+      border-top:1px solid #ffffff12; padding-top:8px;
+      display:flex; flex-direction:column; gap:6px;
+    }
+    .bar-width-box {
+      overflow:hidden; border-radius:5px; transition:width .18s ease;
+    }
+    .study-foot {
+      display:flex; align-items:center; justify-content:space-between; gap:10px;
+      padding:8px 15px; background:var(--surface); border-top:1px solid var(--hair);
+      font-size:11.5px; color:var(--subtle);
+    }
+    .study-foot span strong { color:var(--muted); font-weight:550 }
+
+    /* Shared Status Bar Primitives */
+    .sbar {
+      font:11.5px/1.35 var(--mono); letter-spacing:-.01em;
+      display:flex; align-items:center; justify-content:space-between; gap:10px;
+      min-height:24px; padding:2px 0; white-space:nowrap; overflow:hidden;
+      color:#b8b3aa;
+    }
+    .sbar-left,.sbar-right { display:flex; align-items:center; gap:7px; min-width:0 }
+    .sbar-right { flex:none }
+    .sbar-sep { color:#4a4640 }
+    .sbar-muted { color:#88837b }
+    .sbar-faint { color:#5d5953 }
+    .sbar-bright { color:#f0ede7; font-weight:600 }
+
+    /* ANSI mode constrains chrome flourishes to cell-accurate flat backgrounds */
+    .is-ansi .sbar { font-size:11.5px; letter-spacing:0 }
+    .is-ansi .chip, .is-ansi .plate, .is-ansi .sbar-wash { border-radius:2px !important; box-shadow:none !important; border-color:transparent !important }
+
+    .chip {
+      display:inline-flex; align-items:center; gap:6px; padding:2px 8px; border-radius:4px;
+      line-height:1.3; flex:none;
+    }
+    .chip-ghost { background:transparent; padding:2px 3px }
+    .chip-soft { background:#23211e; color:#c8c3ba }
+    .chip-warn { background:#3a281d; color:#e9a768 }
+    .chip-danger { background:#3b2024; color:#eb8086 }
+    .chip-plan { background:#1d2838; color:#86b3ee }
+    .chip-edit { background:#1c2c25; color:#77c4a1 }
+    .chip-safe { background:#1d2722; color:#7ba892 }
+    .chip-task { background:#1c2b2e; color:#76c4c6 }
+
+    .meter-track { color:#3d3a35 }
+
+    /* Specific design layouts (zero colored left-border cards) */
+    .sbar-vernier { border-top:1px solid #ffffff12; padding:4px 2px 2px }
+    .sbar-foundry .plate {
+      display:inline-flex; align-items:center; gap:6px; padding:2px 8px; border-radius:4px;
+      border:1px solid transparent;
+    }
+    .sbar-horizon {
+      padding:4px 9px; border-radius:6px; transition:background .16s ease;
+    }
+    .sbar-ledger {
+      display:grid; grid-template-columns:minmax(0,1.25fr) auto auto; gap:10px; align-items:center;
+      padding:4px 8px; border-radius:6px; background:#151412; border:1px solid #ffffff0d;
+    }
+    .sbar-ledger .sbar-mid { display:flex; align-items:center; gap:6px; justify-content:center }
+
+    /* Fleet View */
+    .fleet-bar {
+      display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;
+      margin-bottom:14px;
+    }
+    .design-strip { display:flex; gap:5px; flex-wrap:wrap }
+    .design-strip button { height:28px; padding:0 10px; font-size:11.5px }
+    .fleet-window {
+      background:#1b1a18; border:1px solid var(--line-strong); border-radius:13px; overflow:hidden;
+      box-shadow:0 20px 48px #0005;
+    }
+    .win-chrome {
+      height:38px; padding:0 14px; background:#23211e; border-bottom:1px solid #080706;
+      display:flex; align-items:center; gap:10px; font-size:12px; color:var(--muted);
+    }
+    .traffic { display:flex; gap:6px; margin-right:6px }
+    .traffic i { width:10px; height:10px; border-radius:50%; background:#504c47 }
+    .traffic i:first-child { background:#d4635c }
+    .traffic i:nth-child(2) { background:#d8a346 }
+    .traffic i:nth-child(3) { background:#59ad69 }
+    .fleet-grid {
+      display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px;
+      background:#090807; padding:4px;
+    }
+    .fleet-pane {
+      background:var(--term); display:flex; flex-direction:column; min-height:208px;
+      border:1px solid #ffffff0a;
+    }
+    .fleet-pane.is-hot { border-color:#e58b5230 }
+    .fleet-pane.is-blocked { border-color:#e3686f44 }
+    .pane-head {
+      height:29px; padding:0 10px; background:#1c1b19; border-bottom:1px solid #ffffff0a;
+      display:flex; align-items:center; gap:7px; font-size:11.5px; color:var(--muted);
+    }
+    .pane-head b { color:var(--bright); font-weight:560; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+    .pane-dot { width:6px; height:6px; border-radius:50%; flex:none }
+    .pane-meta { margin-left:auto; font:10.5px var(--mono); color:var(--subtle) }
+    .pane-body {
+      flex:1; padding:10px 11px; font:11px/1.55 var(--mono); color:#7d7870;
+      display:flex; flex-direction:column; justify-content:space-between; gap:8px;
+    }
+    .pane-lines { display:flex; flex-direction:column; gap:3px }
+    .pane-lines .hi { color:#c3beb6 }
+    .pane-lines .ask { color:#eab980 }
+    .pane-foot { padding:6px 10px 7px; border-top:1px solid #ffffff10; background:#11100e }
+    .win-footer {
+      height:27px; padding:0 14px; background:#191816; border-top:1px solid #080706;
+      display:flex; align-items:center; justify-content:space-between; gap:12px;
+      font:11px var(--mono); color:var(--subtle);
+    }
+
+    /* Questions & Implementation View */
+    .impl-grid { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); gap:16px; align-items:start }
+    .panel-box {
+      background:var(--surface); border:1px solid var(--line); border-radius:12px;
+      padding:16px 18px; display:flex; flex-direction:column; gap:14px;
+    }
+    .panel-box h2 { font-size:15px; font-weight:600; color:var(--bright); letter-spacing:-.02em }
+    .panel-box > p { font-size:12.5px; color:var(--muted); line-height:1.55 }
+    table { width:100%; border-collapse:collapse; font-size:12px }
+    th {
+      text-align:left; font:600 10px var(--sans); text-transform:uppercase; letter-spacing:.08em;
+      color:var(--subtle); padding:0 8px 8px 0; border-bottom:1px solid var(--line);
+    }
+    td { padding:9px 8px 9px 0; border-bottom:1px solid var(--hair); vertical-align:top; color:var(--text) }
+    td.mono { font:11px var(--mono); color:var(--muted) }
+    tr:last-child td { border-bottom:0 }
+
+    .resolver-form { display:grid; grid-template-columns:minmax(0,1.5fr) repeat(2,minmax(0,1fr)); gap:8px }
+    .resolver-result {
+      background:var(--term); border:1px solid var(--line); border-radius:9px; padding:12px 13px;
+      display:flex; flex-direction:column; gap:8px; font:11.5px/1.5 var(--mono);
+    }
+    .resolver-kv { display:grid; grid-template-columns:138px minmax(0,1fr); gap:4px 10px }
+    .resolver-kv span:nth-child(odd) { color:var(--subtle) }
+    .resolver-kv span:nth-child(even) { color:var(--bright) }
+    pre.code-block {
+      background:var(--term); border:1px solid var(--hair); border-radius:9px;
+      padding:12px 14px; font:11px/1.55 var(--mono); color:#cfc9bf; overflow-x:auto;
+    }
+    .style-list { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px }
+    .style-card {
+      background:var(--card); border:1px solid var(--hair); border-radius:8px; padding:10px 11px;
+      display:flex; flex-direction:column; gap:4px;
+    }
+    .style-card-top { display:flex; align-items:center; justify-content:space-between; gap:6px }
+    .style-card b { font-size:12px; color:var(--bright) }
+    .style-card small { font:10px var(--mono); color:var(--subtle) }
+    .style-card p { font:11px/1.45 var(--mono); color:var(--muted) }
+
+    @media (max-width:1100px) {
+      .controls-grid { grid-template-columns:repeat(3,minmax(0,1fr)) }
+      .compare-grid, .impl-grid { grid-template-columns:minmax(0,1fr) }
+      .fleet-grid { grid-template-columns:repeat(2,minmax(0,1fr)) }
+    }
+    @media (max-width:720px) {
+      header { grid-template-columns:1fr; padding:12px 0 }
+      .header-right { justify-self:start }
+      .controls-grid { grid-template-columns:repeat(2,minmax(0,1fr)) }
+      .fleet-grid, .style-list, .resolver-form { grid-template-columns:minmax(0,1fr) }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3 2 8l10 5 10-5zM2 12l10 5 10-5M2 16l10 5 10-5"/>
+        </svg>
+        <b>Geju</b>
+        <span>02 · Status bar &amp; visual heft</span>
+      </div>
+      <nav class="nav-tabs" aria-label="Playground views">
+        <button id="tab-compare" aria-pressed="true">Compare (8)</button>
+        <button id="tab-fleet" aria-pressed="false">Fleet Cockpit (6 panes)</button>
+        <button id="tab-impl" aria-pressed="false">Questions &amp; Implementation</button>
+      </nav>
+      <div class="header-right">
+        <div class="mode-switch" role="group" aria-label="Rendering medium">
+          <button id="med-ansi" aria-pressed="true" title="Cell-accurate Ghostty ANSI output from geju statusline">Ghostty ANSI</button>
+          <button id="med-chrome" aria-pressed="false" title="Native Geju pane chrome styling">Native Chrome</button>
+        </div>
+        <button id="btn-reset" class="quiet">Reset</button>
+      </div>
+    </header>
+
+    <section class="intro">
+      <div>
+        <h1>Status Bar &amp; Visual Heft Studies</h1>
+        <p>Zero invented tier labels and zero fabricated multipliers. Model names stay literal; visual weight comes purely from real signals—your configurable <code>watch</code> vs <code>quiet</code> model emphasis, real reasoning <code>effort</code> (<code>high</code> / <code>xhigh</code> / <code>max</code> / <code>ultra</code>), <code>200k+</code> pricing cliffs, real <code>$</code> spend, and <code>quota %</code>.</p>
+      </div>
+    </section>
+
+    <!-- Persistent Scenario Control Deck -->
+    <section id="control-deck" class="deck" aria-label="Live telemetry scenario">
+      <div class="deck-top">
+        <span class="eyebrow">Scenarios</span>
+        <div class="preset-row" id="presets"></div>
+        <div class="signal-summary" id="signal-summary"></div>
+      </div>
+      <div class="controls-grid">
+        <div class="ctrl">
+          <label for="sel-model">Model <span id="lbl-style"></span></label>
+          <select id="sel-model"></select>
+        </div>
+        <div class="ctrl">
+          <label for="sel-effort">Reasoning effort <span id="lbl-effort"></span></label>
+          <select id="sel-effort">
+            <option value="">none</option>
+            <option value="low">low</option>
+            <option value="med">medium</option>
+            <option value="high">high</option>
+            <option value="xhigh">xhigh</option>
+            <option value="max">max</option>
+            <option value="ultra">ultra</option>
+          </select>
+        </div>
+        <div class="ctrl">
+          <label for="rng-ctx">Context window <span id="lbl-ctx"></span></label>
+          <input id="rng-ctx" type="range" min="0" max="100" step="1">
+        </div>
+        <div class="ctrl">
+          <label for="rng-quota">Quota remaining <span id="lbl-quota"></span></label>
+          <input id="rng-quota" type="range" min="0" max="100" step="1">
+        </div>
+        <div class="ctrl">
+          <label for="sel-posture">Autonomy &amp; state</label>
+          <div class="toggle-row">
+            <select id="sel-posture" style="flex:1">
+              <option value="">default</option>
+              <option value="plan">plan</option>
+              <option value="accept-edits">accept-edits</option>
+              <option value="auto">auto</option>
+            </select>
+            <select id="sel-state" style="flex:1">
+              <option value="idle">idle</option>
+              <option value="running">thinking</option>
+              <option value="blocked">blocked</option>
+            </select>
+          </div>
+        </div>
+        <div class="ctrl">
+          <label>Flags &amp; pane width <span id="lbl-width"></span></label>
+          <div class="toggle-row">
+            <button id="tog-sandbox" aria-pressed="true" title="Toggle sandbox flag">sandbox</button>
+            <button id="tog-200k" aria-pressed="false" title="Toggle >200k long-context pricing cliff">200k+</button>
+            <button id="tog-width" title="Cycle terminal width: 120 / 88 / 64 cols">120c</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 1: COMPARE -->
+    <section id="view-compare">
+      <div class="compare-grid" id="compare-grid"></div>
+    </section>
+
+    <!-- VIEW 2: FLEET COCKPIT -->
+    <section id="view-fleet" hidden>
+      <div class="fleet-bar">
+        <div>
+          <div class="eyebrow">Multi-Pane Peripheral Scan Test</div>
+          <p style="font-size:12.5px;color:var(--muted);margin-top:4px">Six simultaneous Geju panes from <code>Helium · low</code> to <code>Astra · xhigh · 200k+</code> and <code>Opus · max · blocked</code>. Judge which sessions draw your eye using only real model names, real effort, and real cost/quota.</p>
+        </div>
+        <div class="design-strip" id="fleet-design-strip"></div>
+      </div>
+      <div class="fleet-window">
+        <div class="win-chrome">
+          <div class="traffic"><i></i><i></i><i></i></div>
+          <b style="color:var(--bright)">geju</b>
+          <span>·</span>
+          <span>6 live sessions</span>
+          <span style="margin-left:auto;font:11px var(--mono);color:var(--subtle)" id="fleet-active-label"></span>
+        </div>
+        <div class="fleet-grid" id="fleet-grid"></div>
+        <div class="win-footer">
+          <span>Workspace: geju · main* · 1 waiting on approval · 2 over 200k</span>
+          <span>No synthetic labels: contrast tracks watch-list models, high+ effort, 200k+, and blocked state</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: QUESTIONS & IMPLEMENTATION -->
+    <section id="view-impl" hidden>
+      <div class="impl-grid">
+        <div class="panel-box">
+          <h2>1. What Questions a Status Bar Actually Answers</h2>
+          <p>Contrast is a finite budget. If every field (<code>sandbox</code>, <code>main</code>, <code>quota 90%</code>, <code>Helium</code>) demands equal attention, the genuinely expensive or risky sessions disappear into wallpaper. Every elevation below maps strictly to a real telemetry fact:</p>
+          <table>
+            <thead>
+              <tr>
+                <th>Question</th>
+                <th>Real Signal</th>
+                <th>When Muted</th>
+                <th>When Elevated</th>
+                <th>Shed Order</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Am I on a pricey model / high ceiling?</strong></td>
+                <td class="mono">model + effort</td>
+                <td><code>quiet</code> models &amp; <code>low</code>/<code>med</code></td>
+                <td><code>watch</code> models (<code>Carbon</code>, <code>Astra</code>, <code>Opus</code>) and <code>high</code>/<code>xhigh</code>/<code>max</code>/<code>ultra</code></td>
+                <td class="mono">P0 (never shed)</td>
+              </tr>
+              <tr>
+                <td><strong>Does it need me right now?</strong></td>
+                <td class="mono">blocked / confirm</td>
+                <td>Idle or steady streaming</td>
+                <td><code>◉</code> waiting on approval or input</td>
+                <td class="mono">P0 (never shed)</td>
+              </tr>
+              <tr>
+                <td><strong>What is the blast radius?</strong></td>
+                <td class="mono">mode + sandbox</td>
+                <td><code>sandbox</code> on, <code>plan</code>, default</td>
+                <td><code>auto</code> + unsandboxed (crimson posture)</td>
+                <td class="mono">P1 / P3</td>
+              </tr>
+              <tr>
+                <td><strong>Will context degrade or hit 200k cliff?</strong></td>
+                <td class="mono">contextPct + 200k+</td>
+                <td>&lt; 55% (thin sage/muted bar)</td>
+                <td>55–79% amber · ≥ 80% coral · literal <code>200k+</code> flag</td>
+                <td class="mono">P1</td>
+              </tr>
+              <tr>
+                <td><strong>What is real spend / quota left?</strong></td>
+                <td class="mono">cost_usd + quotaPct</td>
+                <td><code>quota &gt; 50%</code>, low <code>$</code></td>
+                <td><code>quota ≤ 35%</code> amber · <code>≤ 15%</code> coral + reset · real <code>$</code> when reported</td>
+                <td class="mono">P2</td>
+              </tr>
+              <tr>
+                <td><strong>Where am I?</strong></td>
+                <td class="mono">vcs.branch + dirty</td>
+                <td>Always muted (footer has it)</td>
+                <td>Only dirty <code>*</code> tint</td>
+                <td class="mono">P4 (shed first)</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <h2 style="margin-top:6px">2. Why Two Simple Styling Lists Beat Fake Formulas</h2>
+          <p>Models like <code>carbon</code>, <code>astra</code>, <code>neon</code>, <code>sol</code>, and <code>opus</code> aren’t aligned on a single price ladder, and caching + variable reasoning budgets mean any synthetic <code>56×</code> multiplier would be false precision. Instead, keep model names literal and split styling into just <strong>two small user-editable lists</strong>:</p>
+          <div class="style-list">
+            <div class="style-card">
+              <div class="style-card-top"><b>quiet</b><small>unboxed</small></div>
+              <p>helium, flash, lite, mini, nano, haiku, fast</p>
+            </div>
+            <div class="style-card">
+              <div class="style-card-top"><b>default</b><small>neutral</small></div>
+              <p>neon, argon, sonnet, sol, hydrogen, any unknown model</p>
+            </div>
+            <div class="style-card">
+              <div class="style-card-top"><b>watch</b><small>heavy plate</small></div>
+              <p>carbon, astra, opus, ultra, frontier, orchestrator</p>
+            </div>
+          </div>
+          <p><strong>Why this ages well:</strong> Unknown future models never get mislabeled as cheap or given a made-up multiplier—they sit calmly in <code>default</code> and still light up immediately whenever you turn on <code>high</code> / <code>xhigh</code> / <code>max</code> / <code>ultra</code>, cross <code>200k+</code>, or drop below <code>35%</code> quota. Adding a new flagship codename is one string in <code>~/.config/geju/statusline.json</code>.</p>
+        </div>
+
+        <div class="panel-box">
+          <h2>3. Live Model &amp; Signal Parser</h2>
+          <p>Test any arbitrary or future model string (including parenthesized effort like <code>Gemini Carbon (Max)</code> or <code>Gemini Krypton (xhigh)</code>) to see exact parsing without invented scores:</p>
+          <div class="resolver-form">
+            <input id="res-name" type="text" value="Gemini Carbon (Max)" aria-label="Test model string" placeholder="e.g. gpt-6.3-astra, Gemini Krypton (xhigh)">
+            <select id="res-effort" aria-label="Override effort">
+              <option value="">effort from name</option>
+              <option value="low">low</option>
+              <option value="med">med</option>
+              <option value="high">high</option>
+              <option value="xhigh">xhigh</option>
+              <option value="max">max</option>
+              <option value="ultra">ultra</option>
+            </select>
+            <select id="res-ctx" aria-label="Test context">
+              <option value="18">18% ctx</option>
+              <option value="60">60% ctx</option>
+              <option value="84" selected>84% ctx (200k+)</option>
+            </select>
+          </div>
+          <div class="resolver-result" id="resolver-out"></div>
+
+          <h2>4. Swift Config Contract (~/.config/geju/statusline.json)</h2>
+          <pre class="code-block">// Optional user override — loaded once, fail-open, zero fake math.
+{
+  "watchModels": ["carbon", "astra", "opus", "ultra", "frontier"],
+  "quietModels": ["helium", "flash", "lite", "mini", "haiku", "fast"],
+  "hideQuotaAbove": 55,
+  "hideDefaultSandbox": true
+}
+
+// Visual emphasis (CSS/ANSI weight only — never printed as a tier word):
+//   0 (whisper):  quiet model + effort &lt;= med
+//   1 (calm):     default model + effort &lt;= med
+//   2 (warm):     watch model OR effort == high OR over200k
+//   3 (hot):      (watch model &amp;&amp; effort &gt;= high) OR effort &gt;= xhigh</pre>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+  (function () {
+    'use strict';
+
+    // Two tiny, user-overridable styling lists (no fake cost multipliers)
+    var QUIET_TOKENS = { helium: 1, flash: 1, lite: 1, mini: 1, nano: 1, haiku: 1, fast: 1 };
+    var WATCH_TOKENS = { carbon: 1, astra: 1, opus: 1, ultra: 1, frontier: 1, orchestrator: 1 };
+
+    // Real reasoning effort levels as reported by CLIs (0 = unset, 1..5 = low..ultra)
+    var EFFORT_TABLE = {
+      '':           { label: '',      level: 0 },
+      low:          { label: 'low',   level: 1 },
+      med:          { label: 'med',   level: 2 },
+      medium:       { label: 'med',   level: 2 },
+      high:         { label: 'high',  level: 3 },
+      xhigh:        { label: 'xhigh', level: 4 },
+      'extra high': { label: 'xhigh', level: 4 },
+      max:          { label: 'max',   level: 5 },
+      ultra:        { label: 'ultra', level: 5 }
+    };
+
+    var FAMILIES = {
+      neon:     { fg: '#e88a92', bg: '#2e2024' },
+      argon:    { fg: '#a89af4', bg: '#252335' },
+      carbon:   { fg: '#e8ad5e', bg: '#32281c' },
+      hydrogen: { fg: '#72c5c0', bg: '#1d2b2d' },
+      claude:   { fg: '#e29674', bg: '#30241f' },
+      gpt:      { fg: '#78c79b', bg: '#1d2c25' },
+      astra:    { fg: '#eb9d68', bg: '#33251d' },
+      neutral:  { fg: '#96a8d6', bg: '#222631' }
+    };
+
+    var MODELS = [
+      { id: 'Gemini Helium',     short: 'Helium',       family: 'hydrogen' },
+      { id: 'Gemini Flash Lite', short: 'Flash Lite',   family: 'hydrogen' },
+      { id: 'Claude Haiku 4.5',  short: 'Haiku 4.5',    family: 'claude'   },
+      { id: 'GPT-6.2-Sol',       short: 'GPT-6.2-Sol',  family: 'gpt'      },
+      { id: 'Claude Sonnet 4.6', short: 'Sonnet 4.6',   family: 'claude'   },
+      { id: 'Gemini Hydrogen',   short: 'Hydrogen',     family: 'hydrogen' },
+      { id: 'Gemini Neon',       short: 'Gemini Neon',  family: 'neon'     },
+      { id: 'Gemini Argon',      short: 'Gemini Argon', family: 'argon'    },
+      { id: 'Claude Opus 4.6',   short: 'Opus 4.6',     family: 'claude'   },
+      { id: 'Gemini Carbon',     short: 'Gemini Carbon',family: 'carbon'   },
+      { id: 'GPT-6.3-Astra',     short: 'GPT-6.3-Astra',family: 'astra'    }
+    ];
+
+    var PRESETS = [
+      {
+        id: 'helium', label: 'Helium · low', dot: '#72c5c0',
+        state: { model: 'Gemini Helium', effort: 'low', ctx: 14, quota: 92, posture: 'accept-edits', run: 'idle', sandbox: true, over200k: false, tasks: 0, branch: 'main', dirty: false, cost: 0.02, reset: '' }
+      },
+      {
+        id: 'neon', label: 'Neon · med', dot: '#e88a92',
+        state: { model: 'Gemini Neon', effort: 'med', ctx: 48, quota: 68, posture: 'accept-edits', run: 'running', sandbox: true, over200k: false, tasks: 0, branch: 'feat/manifold', dirty: true, cost: 0.34, reset: '' }
+      },
+      {
+        id: 'carbon', label: 'Carbon · high', dot: '#e8ad5e',
+        state: { model: 'Gemini Carbon', effort: 'high', ctx: 66, quota: 28, posture: 'auto', run: 'running', sandbox: true, over200k: false, tasks: 2, branch: 'main', dirty: true, cost: 1.48, reset: '4h12m' }
+      },
+      {
+        id: 'astra', label: 'Astra · xhigh · 200k+', dot: '#e3686f',
+        state: { model: 'GPT-6.3-Astra', effort: 'xhigh', ctx: 84, quota: 12, posture: 'auto', run: 'running', sandbox: false, over200k: true, tasks: 3, branch: 'feat/chief-coo', dirty: true, cost: 4.82, reset: '3d22h' }
+      },
+      {
+        id: 'opus', label: 'Opus · max · blocked', dot: '#eab980',
+        state: { model: 'Claude Opus 4.6', effort: 'max', ctx: 74, quota: 19, posture: 'plan', run: 'blocked', sandbox: true, over200k: true, tasks: 1, branch: 'audit/taint', dirty: true, cost: 3.15, reset: '2h40m' }
+      }
+    ];
+
+    var FLEET_PANES = [
+      {
+        title: 'Chief · architecture audit',
+        log: ['❯ audit taint invariants across store.ts', '◈ reviewing 14 files · reasoning (xhigh)...'],
+        telemetry: { model: 'GPT-6.3-Astra', effort: 'xhigh', ctx: 82, quota: 14, posture: 'auto', run: 'running', sandbox: false, over200k: true, tasks: 2, branch: 'main', dirty: true, cost: 4.20, reset: '3d22h' }
+      },
+      {
+        title: 'Manifold UI refactor',
+        log: ['❯ build progressive dyadic tree UI', '◈ editing ui/panels.tsx (+240 lines)...'],
+        telemetry: { model: 'Gemini Carbon', effort: 'max', ctx: 76, quota: 24, posture: 'accept-edits', run: 'running', sandbox: true, over200k: false, tasks: 0, branch: 'feat/manifold', dirty: true, cost: 2.95, reset: '5h10m' }
+      },
+      {
+        title: 'Security review',
+        log: ['❯ verify SQLite WAL & CAS bounds', '⚠ Allow running `swift test` outside sandbox?'],
+        telemetry: { model: 'Claude Opus 4.6', effort: 'high', ctx: 88, quota: 18, posture: 'plan', run: 'blocked', sandbox: true, over200k: true, tasks: 1, branch: 'main', dirty: true, cost: 3.60, reset: '1h50m' }
+      },
+      {
+        title: 'CSS & Dark Trench tokens',
+        log: ['❯ align completion ring & footer contrast', '✓ 52/52 tests passed · waiting for input'],
+        telemetry: { model: 'Gemini Neon', effort: 'med', ctx: 44, quota: 71, posture: 'accept-edits', run: 'idle', sandbox: true, over200k: false, tasks: 0, branch: 'main', dirty: false, cost: 0.42, reset: '' }
+      },
+      {
+        title: 'Unit tests & fixtures',
+        log: ['❯ add regression tests for memoryAblate', '✓ 6 new assertions green'],
+        telemetry: { model: 'GPT-6.2-Sol', effort: 'low', ctx: 22, quota: 89, posture: 'accept-edits', run: 'idle', sandbox: true, over200k: false, tasks: 0, branch: 'feat/manifold', dirty: false, cost: 0.08, reset: '' }
+      },
+      {
+        title: 'Quick doc lookup',
+        log: ['❯ check Ghostty ANSI truecolor sequences', '✓ Ready'],
+        telemetry: { model: 'Gemini Helium', effort: 'low', ctx: 9, quota: 96, posture: '', run: 'idle', sandbox: true, over200k: false, tasks: 0, branch: 'main', dirty: false, cost: 0.01, reset: '' }
+      }
+    ];
+
+    function tokenize(s) {
+      return (s || '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+    }
+
+    function parseSignals(rawName, explicitEffort, over200k) {
+      var name = (rawName || '').trim();
+      var effortKey = (explicitEffort || '').toLowerCase().trim();
+      var mParen = /\(([^)]+)\)\s*$/.exec(name);
+      if (mParen) {
+        var inside = mParen[1].trim().toLowerCase();
+        if (EFFORT_TABLE[inside]) {
+          if (!effortKey) effortKey = inside;
+          name = name.slice(0, mParen.index).trim();
+        }
+      }
+
+      var tokens = tokenize(name);
+      var styleGroup = 'default'; // 'quiet' | 'default' | 'watch'
+      var matchedToken = null;
+      for (var i = 0; i < tokens.length; i++) {
+        if (WATCH_TOKENS[tokens[i]]) {
+          styleGroup = 'watch';
+          matchedToken = tokens[i];
+          break;
+        }
+      }
+      if (styleGroup === 'default') {
+        for (var j = 0; j < tokens.length; j++) {
+          if (QUIET_TOKENS[tokens[j]]) {
+            styleGroup = 'quiet';
+            matchedToken = tokens[j];
+            break;
+          }
+        }
+      }
+
+      var eff = EFFORT_TABLE[effortKey] || EFFORT_TABLE[''];
+
+      // Purely visual emphasis step (0..3) — never printed as a tier word or score
+      var visual = 1;
+      if (styleGroup === 'quiet' && eff.level <= 2 && !over200k) {
+        visual = 0;
+      } else if ((styleGroup === 'watch' && eff.level >= 3) || eff.level >= 4) {
+        visual = 3;
+      } else if (styleGroup === 'watch' || eff.level === 3 || over200k) {
+        visual = 2;
+      }
+
+      var family = 'neutral';
+      if (tokens.indexOf('carbon') >= 0) family = 'carbon';
+      else if (tokens.indexOf('astra') >= 0) family = 'astra';
+      else if (tokens.indexOf('neon') >= 0) family = 'neon';
+      else if (tokens.indexOf('argon') >= 0) family = 'argon';
+      else if (tokens.indexOf('claude') >= 0 || tokens.indexOf('opus') >= 0 || tokens.indexOf('sonnet') >= 0 || tokens.indexOf('haiku') >= 0) family = 'claude';
+      else if (tokens.indexOf('gpt') >= 0 || tokens.indexOf('sol') >= 0 || tokens.indexOf('codex') >= 0) family = 'gpt';
+      else if (tokens.indexOf('hydrogen') >= 0 || tokens.indexOf('helium') >= 0 || tokens.indexOf('flash') >= 0) family = 'hydrogen';
+
+      var shortName = name
+        .replace(/^gemini\s+\d+(?:\.\d+)?\s+/i, '')
+        .replace(/^claude\s+/i, '');
+
+      return {
+        shortName: shortName || name || 'Agent',
+        matchedToken: matchedToken,
+        styleGroup: styleGroup,
+        effort: eff,
+        visual: visual,
+        family: family,
+        palette: FAMILIES[family]
+      };
+    }
+
+    function esc(s) {
+      return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function stateGlyph(run, visual, color) {
+      if (run === 'blocked') return '<span style="color:#eab980;font-weight:700">◉</span>';
+      if (run === 'running') return '<span style="color:' + color + ';font-weight:700">◈</span>';
+      if (visual === 0) return '<span style="color:#78746d">○</span>';
+      return '<span style="color:' + color + '">●</span>';
+    }
+
+    function emphasisColor(visual, famFg) {
+      if (visual === 0) return '#8d8880';
+      if (visual === 1) return famFg;
+      if (visual === 2) return '#e5aa63';
+      return '#eb7b78';
+    }
+
+    function effortColor(level, famFg) {
+      if (level >= 4) return '#eb7b78';
+      if (level === 3) return '#e5aa63';
+      if (level === 2) return famFg;
+      return '#7b766f';
+    }
+
+    function ctxColor(pct) {
+      if (pct >= 80) return '#e3686f';
+      if (pct >= 55) return '#e2a85b';
+      return '#6fb89c';
+    }
+
+    function quotaGlyph(pct) {
+      if (pct <= 15) return { g: '◔', c: '#e3686f' };
+      if (pct <= 35) return { g: '◑', c: '#e2a85b' };
+      if (pct <= 70) return { g: '◕', c: '#8d8880' };
+      return { g: '●', c: '#6fb89c' };
+    }
+
+    function makeBar(pct, width, fillChar, emptyChar, col) {
+      var n = Math.round((pct / 100) * width);
+      if (pct > 0 && n === 0) n = 1;
+      return '<span style="color:' + col + '">' + fillChar.repeat(n) + '</span><span class="meter-track">' + emptyChar.repeat(Math.max(0, width - n)) + '</span>';
+    }
+
+    // Real effort bars (strictly mirrors effort level 1..5, never a made-up score)
+    function effortPips(level, famFg, style) {
+      if (!level) return '';
+      var col = effortColor(level, famFg);
+      if (style === 'steps') {
+        var chars = ['▁', '▂', '▃', '▅', '▇'];
+        var out = '';
+        for (var i = 0; i < 5; i++) {
+          var c = i < 2 ? '#8d8880' : i === 2 ? '#e5aa63' : '#eb7b78';
+          out += i < level ? '<span style="color:' + c + '">' + chars[i] + '</span>' : '<span class="meter-track">▁</span>';
+        }
+        return out;
+      }
+      if (style === 'vu') {
+        var vu = '';
+        for (var j = 0; j < 5; j++) {
+          var vc = j < 2 ? '#6fa893' : j === 2 ? '#dfaa5e' : '#e3686f';
+          vu += j < level ? '<span style="color:' + vc + '">▰</span>' : '<span class="meter-track">▱</span>';
+        }
+        return vu;
+      }
+      if (style === 'dots') {
+        var maxD = 5;
+        return '<span style="color:' + col + ';letter-spacing:1px">' + '●'.repeat(level) + '</span><span class="meter-track" style="letter-spacing:1px">' + '○'.repeat(maxD - level) + '</span>';
+      }
+      // default square pips
+      return '<span style="color:' + col + '">' + '▪'.repeat(level) + '</span><span class="meter-track">' + '▫'.repeat(5 - level) + '</span>';
+    }
+
+    function postureChip(s, quietSandbox) {
+      var parts = [];
+      if (s.posture === 'plan') parts.push('<span class="chip chip-plan">plan</span>');
+      else if (s.posture === 'accept-edits') parts.push('<span class="chip chip-edit">edits</span>');
+      else if (s.posture === 'auto') {
+        if (!s.sandbox) parts.push('<span class="chip chip-danger">auto · no-sandbox</span>');
+        else parts.push('<span class="chip chip-danger">auto</span>');
+      }
+      if (s.tasks > 0) parts.push('<span class="chip chip-task">' + s.tasks + (s.tasks === 1 ? ' task' : ' tasks') + '</span>');
+      if (s.sandbox && !quietSandbox) parts.push('<span class="chip chip-safe">sandbox</span>');
+      if (!s.sandbox && s.posture !== 'auto') parts.push('<span class="chip chip-warn">unsandboxed</span>');
+      return parts;
+    }
+
+    function fmtCost(cost) {
+      if (!cost || cost <= 0) return '';
+      return '$' + (cost < 0.01 ? cost.toFixed(3) : cost.toFixed(2));
+    }
+
+    // Eight status bar designs — strictly truthful signals only
+    var DESIGNS = [
+      {
+        id: 'thermal-forge',
+        num: '01',
+        name: 'Thermal Forge',
+        medium: 'ansi',
+        mediumLabel: '100% ANSI',
+        pitch: 'Physical chip weight follows your watch-list and real effort: quiet models sit unboxed in bare text; watch models & high/xhigh/max gain a machined warm plate and real 5-step effort bars.',
+        note: 'Closest direct upgrade to current StatusLine.swift',
+        render: function (s, p, widthCols) {
+          var hc = emphasisColor(p.visual, p.palette.fg);
+          var compact = widthCols <= 68;
+          var mid = widthCols <= 90;
+          var left = [];
+          var effText = p.effort.label ? ' ' + p.effort.label : '';
+          var effBars = p.effort.level > 0 ? ' ' + effortPips(p.effort.level, p.palette.fg, p.visual >= 2 ? 'steps' : 'pips') : '';
+
+          if (p.visual === 0) {
+            left.push('<span class="chip chip-ghost">' + stateGlyph(s.run, 0, hc) + ' <span style="color:#a9a49c">' + esc(p.shortName) + '</span><span class="sbar-faint">' + esc(effText) + '</span></span>');
+          } else {
+            var bg = p.visual === 3 ? '#382120' : p.visual === 2 ? '#31261b' : p.palette.bg;
+            var border = p.visual === 3 ? 'border:1px solid #e3686f55' : p.visual === 2 ? 'border:1px solid #e2b98a38' : '';
+            left.push('<span class="chip" style="background:' + bg + ';' + border + '">' +
+              stateGlyph(s.run, p.visual, hc) +
+              ' <span class="sbar-bright">' + esc(p.shortName) + '</span>' +
+              (effText ? '<span style="color:' + effortColor(p.effort.level, p.palette.fg) + '">' + esc(effText) + '</span>' : '') +
+              effBars + '</span>');
+          }
+
+          var pChips = postureChip(s, true);
+          if (!compact) left = left.concat(pChips);
+          else if (s.posture === 'auto' || !s.sandbox) left.push(pChips[0]);
+
+          var right = [];
+          if (!mid && s.branch) right.push('<span class="sbar-faint">' + esc(s.branch) + (s.dirty ? '<span style="color:#e2a85b">*</span>' : '') + '</span>');
+          var cc = ctxColor(s.ctx);
+          right.push(makeBar(s.ctx, compact ? 5 : 7, '━', '─', cc) + ' <span style="color:' + (s.ctx >= 55 ? cc : '#928d85') + '">' + s.ctx + '%</span>' + (s.over200k ? ' <span style="color:#e2a85b">200k+</span>' : ''));
+          if (!compact || s.quota <= 35) {
+            var q = quotaGlyph(s.quota);
+            right.push('<span style="color:' + q.c + '">' + q.g + ' ' + s.quota + '%</span>' + (s.quota <= 35 && s.reset ? '<span class="sbar-faint">·' + s.reset + '</span>' : ''));
+          }
+
+          return '<div class="sbar"><div class="sbar-left">' + left.join('') + '</div><div class="sbar-right">' + right.join('<span class="sbar-sep">·</span>') + '</div></div>';
+        }
+      },
+      {
+        id: 'precision-vernier',
+        num: '02',
+        name: 'Precision Vernier',
+        medium: 'ansi',
+        mediumLabel: '100% ANSI',
+        pitch: 'Leica / Swiss instrument discipline: zero filled chips at rest. Literal model name, literal effort, real context/quota, and actual session $ stay calm stone-gray until watch/high+ or auto escalates.',
+        note: 'Lowest visual fatigue during long coding sessions',
+        render: function (s, p, widthCols) {
+          var hc = emphasisColor(p.visual, p.palette.fg);
+          var compact = widthCols <= 68;
+          var mid = widthCols <= 90;
+          var scale = p.effort.level > 0 ? ['▏', '▎', '▌', '▊', '█'][p.effort.level - 1] : '';
+          var left = [];
+          var nameCol = p.visual >= 3 ? '#f3ece4' : p.visual === 2 ? '#e8d7c0' : p.visual === 1 ? '#cbc6be' : '#969189';
+          left.push(stateGlyph(s.run, p.visual, hc));
+          left.push('<span style="color:' + nameCol + ';font-weight:' + (p.visual >= 2 ? '640' : '480') + '">' + esc(p.shortName) + '</span>');
+          if (p.effort.label) {
+            var ec = effortColor(p.effort.level, '#8f8a82');
+            left.push('<span style="color:' + ec + '">' + scale + ' ' + esc(p.effort.label) + '</span>');
+          }
+          if (s.posture) {
+            var pCol = s.posture === 'auto' ? '#e3686f' : s.posture === 'plan' ? '#7aa8e8' : '#749e8a';
+            left.push('<span class="sbar-sep">/</span><span style="color:' + pCol + '">' + esc(s.posture) + (!s.sandbox ? '!' : '') + '</span>');
+          } else if (!s.sandbox) {
+            left.push('<span class="sbar-sep">/</span><span style="color:#e2a85b">unsandboxed</span>');
+          }
+
+          var right = [];
+          if (!mid && s.branch) right.push('<span class="sbar-faint">' + esc(s.branch) + (s.dirty ? '*' : '') + '</span>');
+          var cc = ctxColor(s.ctx);
+          right.push('<span class="sbar-faint">ctx</span> <span style="color:' + (s.ctx >= 55 ? cc : '#aba69e') + '">' + s.ctx + '%</span>' + (s.over200k ? ' <span style="color:#e2a85b">200k+</span>' : ''));
+          if (s.quota <= 50 || !compact) {
+            var q = quotaGlyph(s.quota);
+            right.push('<span class="sbar-faint">q</span> <span style="color:' + q.c + '">' + s.quota + '%</span>');
+          }
+          if (!mid && s.cost > 0) {
+            right.push('<span style="color:' + (s.cost >= 2 ? '#e2a85b' : '#7c7770') + '">' + fmtCost(s.cost) + '</span>');
+          }
+
+          return '<div class="sbar sbar-vernier"><div class="sbar-left">' + left.join(' ') + '</div><div class="sbar-right">' + right.join('<span class="sbar-sep">·</span>') + '</div></div>';
+        }
+      },
+      {
+        id: 'density-blocks',
+        num: '03',
+        name: 'Density Blocks',
+        medium: 'ansi',
+        mediumLabel: '100% ANSI',
+        pitch: 'Encodes visual heft purely through Unicode cell fill density (░░ → ▒▒ → ▓▓ → ██) next to the literal model & effort—zero extra words, readable even in monochrome or peripheral vision.',
+        note: 'Pure visual weight without hue dependence or extra labels',
+        render: function (s, p, widthCols) {
+          var compact = widthCols <= 68;
+          var mid = widthCols <= 90;
+          var hc = emphasisColor(p.visual, p.palette.fg);
+          var glyphs = ['░░', '▒▒', '▓▓', '██'][p.visual];
+          var left = [];
+          left.push('<span style="color:' + hc + '">' + glyphs + '</span>');
+          left.push(stateGlyph(s.run, p.visual, hc));
+          left.push('<span style="color:' + (p.visual >= 2 ? '#f2efe9' : '#bcb7af') + ';font-weight:' + (p.visual >= 2 ? '640' : '500') + '">' + esc(p.shortName) + '</span>');
+          if (p.effort.label) {
+            left.push('<span style="color:' + effortColor(p.effort.level, '#837e77') + '">(' + esc(p.effort.label) + ')</span>');
+          }
+          if (!compact && s.posture === 'auto') left.push('<span class="chip chip-danger">auto</span>');
+          else if (!compact && s.posture === 'plan') left.push('<span class="chip chip-plan">plan</span>');
+          if (!compact && !s.sandbox) left.push('<span class="chip chip-warn">no-sandbox</span>');
+
+          var right = [];
+          if (!mid && s.branch) right.push('<span class="sbar-faint">' + esc(s.branch) + (s.dirty ? '*' : '') + '</span>');
+          var cc = ctxColor(s.ctx);
+          right.push(makeBar(s.ctx, compact ? 5 : 8, '█', '░', cc) + ' <span style="color:' + (s.ctx >= 55 ? cc : '#9b968e') + '">' + s.ctx + '%</span>' + (s.over200k ? ' <span style="color:#e2a85b">200k+</span>' : ''));
+          if (!compact || s.quota <= 35) {
+            var q = quotaGlyph(s.quota);
+            right.push('<span style="color:' + q.c + '">' + q.g + s.quota + '%</span>');
+          }
+
+          return '<div class="sbar"><div class="sbar-left">' + left.join(' ') + '</div><div class="sbar-right">' + right.join('<span class="sbar-sep">·</span>') + '</div></div>';
+        }
+      },
+      {
+        id: 'acoustic-vu',
+        num: '04',
+        name: 'Effort VU Meter',
+        medium: 'ansi',
+        mediumLabel: '100% ANSI',
+        pitch: 'Pairs the literal model name with a 5-bar VU meter that maps 1:1 to real reasoning effort (low = 1 bar → max/ultra = 5 bars, amber at high, coral at xhigh+).',
+        note: 'Audio-gear intuition backed 100% by real effort setting',
+        render: function (s, p, widthCols) {
+          var compact = widthCols <= 68;
+          var mid = widthCols <= 90;
+          var hc = emphasisColor(p.visual, p.palette.fg);
+          var left = [];
+          left.push(stateGlyph(s.run, p.visual, hc));
+          left.push('<span style="color:' + (p.visual >= 2 ? '#f2efe9' : '#c6c1b9') + ';font-weight:' + (p.visual >= 2 ? '620' : '500') + '">' + esc(p.shortName) + '</span>');
+          if (p.effort.level > 0) {
+            left.push('<span title="Reasoning effort">' + effortPips(p.effort.level, p.palette.fg, 'vu') + '</span>');
+            left.push('<span style="color:' + effortColor(p.effort.level, '#7d7871') + '">' + esc(p.effort.label) + '</span>');
+          }
+          if (!compact && s.posture) {
+            var cls = s.posture === 'auto' ? 'chip-danger' : s.posture === 'plan' ? 'chip-plan' : 'chip-soft';
+            left.push('<span class="chip ' + cls + '">' + esc(s.posture) + '</span>');
+          }
+
+          var right = [];
+          var cc = ctxColor(s.ctx);
+          right.push('<span style="color:' + (s.ctx >= 55 ? cc : '#9b968e') + '">' + s.ctx + '% ctx</span>' + (s.over200k ? ' <span style="color:#e2a85b">200k+</span>' : ''));
+          if (!compact || s.quota <= 35) {
+            var q = quotaGlyph(s.quota);
+            right.push('<span style="color:' + q.c + '">' + q.g + ' ' + s.quota + '%</span>');
+          }
+          if (!mid && s.branch) right.push('<span class="sbar-faint">' + esc(s.branch) + (s.dirty ? '*' : '') + '</span>');
+
+          return '<div class="sbar"><div class="sbar-left">' + left.join(' ') + '</div><div class="sbar-right">' + right.join('<span class="sbar-sep">·</span>') + '</div></div>';
+        }
+      },
+      {
+        id: 'dark-trench-quiet',
+        num: '05',
+        name: 'Exception-Only Quiet',
+        medium: 'ansi',
+        mediumLabel: '100% ANSI',
+        pitch: 'Hides nominal defaults (sandbox on, quota >35%, low/med effort). Only real exceptions break the quiet: high+ effort, auto, no-sandbox, blocked approval, 200k+, ≥80% ctx, or ≤35% quota.',
+        note: 'Maximum contrast budget reserved strictly for real anomalies',
+        render: function (s, p, widthCols) {
+          var compact = widthCols <= 68;
+          var hc = emphasisColor(p.visual, p.palette.fg);
+          var left = [];
+          left.push(stateGlyph(s.run, p.visual, hc));
+          left.push('<span style="color:' + (p.visual >= 2 ? '#f3efe8' : '#9c978f') + ';font-weight:' + (p.visual >= 2 ? '640' : '480') + '">' + esc(p.shortName) + '</span>');
+          if (p.effort.level >= 4) left.push('<span class="chip chip-danger">' + esc(p.effort.label) + '</span>');
+          else if (p.effort.level === 3) left.push('<span class="chip chip-warn">' + esc(p.effort.label) + '</span>');
+          else if (p.effort.label) left.push('<span class="sbar-faint">' + esc(p.effort.label) + '</span>');
+          if (s.posture === 'auto') left.push('<span class="chip chip-danger">auto</span>');
+          else if (s.posture === 'plan') left.push('<span class="chip chip-plan">plan</span>');
+          if (!s.sandbox) left.push('<span class="chip chip-warn">no sandbox</span>');
+          if (s.run === 'blocked') left.push('<span class="chip chip-warn">needs input</span>');
+
+          var right = [];
+          if (s.ctx >= 80) right.push('<span style="color:#e3686f;font-weight:620">ctx ' + s.ctx + '% · /compact</span>');
+          else if (s.ctx >= 55) right.push('<span style="color:#e2a85b">ctx ' + s.ctx + '%</span>');
+          else right.push('<span class="sbar-faint">' + s.ctx + '%</span>');
+          if (s.over200k) right.push('<span style="color:#e2a85b">200k+</span>');
+          if (s.quota <= 35) {
+            var q = quotaGlyph(s.quota);
+            right.push('<span style="color:' + q.c + '">' + q.g + ' ' + s.quota + '%' + (s.reset ? '·' + s.reset : '') + '</span>');
+          }
+          if (!compact && s.branch) right.push('<span class="sbar-faint">' + esc(s.branch) + (s.dirty ? '*' : '') + '</span>');
+
+          return '<div class="sbar"><div class="sbar-left">' + left.join(' ') + '</div><div class="sbar-right">' + right.join('<span class="sbar-sep">·</span>') + '</div></div>';
+        }
+      },
+      {
+        id: 'foundry-plate',
+        num: '06',
+        name: 'Foundry Nameplate',
+        medium: 'ansi',
+        mediumLabel: 'ANSI + Chrome',
+        pitch: 'Typography and plate mass reflect your model emphasis: quiet models sit in light whisper text; watch models and high+ effort wear a weighted uppercase foundry stamp plus real session $.',
+        note: 'Tactile hardware differentiation purely through letterform & plate',
+        render: function (s, p, widthCols) {
+          var compact = widthCols <= 68;
+          var mid = widthCols <= 90;
+          var hc = emphasisColor(p.visual, p.palette.fg);
+          var left = [];
+          if (p.visual === 0) {
+            left.push('<span class="plate" style="color:#8e8981;background:transparent">' + stateGlyph(s.run, 0, hc) + ' ' + esc(p.shortName.toLowerCase()) + (p.effort.label ? ' ' + esc(p.effort.label) : '') + '</span>');
+          } else if (p.visual === 1) {
+            left.push('<span class="plate" style="background:#211f1d;border-color:#ffffff14;color:#d6d1c8">' + stateGlyph(s.run, 1, hc) + ' ' + esc(p.shortName) + (p.effort.label ? ' <span class="sbar-muted">' + esc(p.effort.label) + '</span>' : '') + '</span>');
+          } else {
+            var bg = p.visual === 3 ? '#321e1e' : '#2d241a';
+            var bdr = p.visual === 3 ? '#e3686f55' : '#e2b98a44';
+            left.push('<span class="plate" style="background:' + bg + ';border-color:' + bdr + '">' +
+              stateGlyph(s.run, p.visual, hc) + ' ' +
+              '<span class="sbar-bright">' + esc(p.shortName.toUpperCase()) + '</span>' +
+              (p.effort.label ? ' <span style="color:' + effortColor(p.effort.level, hc) + ';font-weight:650">' + esc(p.effort.label.toUpperCase()) + '</span>' : '') +
+              '</span>');
+          }
+          if (!compact && s.posture === 'auto') left.push('<span class="chip chip-danger">auto</span>');
+          if (!compact && s.tasks > 0) left.push('<span class="chip chip-task">' + s.tasks + ' sub</span>');
+
+          var right = [];
+          var cc = ctxColor(s.ctx);
+          right.push(makeBar(s.ctx, compact ? 4 : 6, '━', '─', cc) + ' <span style="color:' + (s.ctx >= 55 ? cc : '#9b968e') + '">' + s.ctx + '%</span>' + (s.over200k ? ' <span style="color:#e2a85b">200k+</span>' : ''));
+          if (!compact && s.cost > 0) right.push('<span style="color:' + (s.cost >= 2 ? '#e2a85b' : '#8a857e') + '">' + fmtCost(s.cost) + '</span>');
+          if (!mid || s.quota <= 35) {
+            var q = quotaGlyph(s.quota);
+            right.push('<span style="color:' + q.c + '">' + q.g + ' ' + s.quota + '%</span>');
+          }
+
+          return '<div class="sbar sbar-foundry"><div class="sbar-left">' + left.join(' ') + '</div><div class="sbar-right">' + right.join('<span class="sbar-sep">·</span>') + '</div></div>';
+        }
+      },
+      {
+        id: 'horizon-wash',
+        num: '07',
+        name: 'Horizon Surface Wash',
+        medium: 'chrome',
+        mediumLabel: 'Native Chrome',
+        pitch: 'Instead of extra pills, the entire bar surface shifts gently in ambient warmth (obsidian → smoked bronze → ember-ash) when watch models or high+/200k+ are active—felt immediately in peripheral vision.',
+        note: 'Best for native Geju pane footers (ambient warmth, zero clutter)',
+        render: function (s, p, widthCols) {
+          var compact = widthCols <= 68;
+          var mid = widthCols <= 90;
+          var hc = emphasisColor(p.visual, p.palette.fg);
+          var wash = [
+            'background:#141312;border:1px solid #ffffff0a',
+            'background:linear-gradient(90deg, rgba(122,168,232,0.05), #151412 45%);border:1px solid #ffffff0f',
+            'background:linear-gradient(90deg, rgba(226,185,138,0.13), #161412 58%);border:1px solid rgba(226,185,138,0.22)',
+            'background:linear-gradient(90deg, rgba(227,104,111,0.18), rgba(229,139,82,0.08) 46%, #171312 78%);border:1px solid rgba(227,104,111,0.34)'
+          ][p.visual];
+
+          var left = [];
+          left.push(stateGlyph(s.run, p.visual, hc));
+          left.push('<span style="color:' + (p.visual >= 2 ? '#f4f0e8' : '#c3beb6') + ';font-weight:' + (p.visual >= 2 ? '640' : '500') + '">' + esc(p.shortName) + '</span>');
+          if (p.effort.label) {
+            left.push('<span style="color:' + effortColor(p.effort.level, '#837e77') + ';font-weight:' + (p.effort.level >= 3 ? '620' : '450') + '">' + esc(p.effort.label) + '</span>');
+          }
+          if (!compact && s.posture) {
+            left.push('<span style="color:' + (s.posture === 'auto' ? '#eb8086' : '#89847c') + '">' + esc(s.posture) + (!s.sandbox ? ' · unsandboxed' : '') + '</span>');
+          }
+
+          var right = [];
+          if (!mid && s.branch) right.push('<span class="sbar-faint">' + esc(s.branch) + (s.dirty ? '*' : '') + '</span>');
+          var cc = ctxColor(s.ctx);
+          right.push(makeBar(s.ctx, compact ? 5 : 7, '━', '─', cc) + ' <span style="color:' + (s.ctx >= 55 ? cc : '#9b968e') + '">' + s.ctx + '%</span>' + (s.over200k ? ' <span style="color:#e2a85b">200k+</span>' : ''));
+          if (!compact || s.quota <= 35) {
+            var q = quotaGlyph(s.quota);
+            right.push('<span style="color:' + q.c + '">' + q.g + ' ' + s.quota + '%</span>');
+          }
+
+          return '<div class="sbar sbar-horizon sbar-wash" style="' + wash + '"><div class="sbar-left">' + left.join(' ') + '</div><div class="sbar-right">' + right.join('<span class="sbar-sep">·</span>') + '</div></div>';
+        }
+      },
+      {
+        id: 'three-zone-cockpit',
+        num: '08',
+        name: 'Three-Zone Cockpit',
+        medium: 'chrome',
+        mediumLabel: 'ANSI + Chrome',
+        pitch: 'Separates Model + Real Effort (left), Autonomy Posture (center), and Context / Quota / Branch (right) into a disciplined 3-zone strip with fixed spatial memory.',
+        note: 'Your eye always knows which zone answers which question',
+        render: function (s, p, widthCols) {
+          var compact = widthCols <= 68;
+          var mid = widthCols <= 90;
+          var hc = emphasisColor(p.visual, p.palette.fg);
+
+          var left = stateGlyph(s.run, p.visual, hc) +
+            ' <span style="color:' + (p.visual >= 2 ? '#f4f0e8' : '#c5c0b8') + ';font-weight:' + (p.visual >= 2 ? '630' : '500') + '">' + esc(p.shortName) + '</span>' +
+            (p.effort.label ? ' <span style="color:' + effortColor(p.effort.level, '#837e77') + '">' + esc(p.effort.label) + '</span>' : '') +
+            (p.effort.level > 0 && !compact ? ' ' + effortPips(p.effort.level, p.palette.fg, 'dots') : '');
+
+          var midParts = [];
+          if (!compact) {
+            if (s.posture) midParts.push('<span style="color:' + (s.posture === 'auto' ? '#e3686f' : s.posture === 'plan' ? '#7aa8e8' : '#77b89c') + '">' + esc(s.posture) + '</span>');
+            if (!s.sandbox) midParts.push('<span style="color:#e2a85b">no-sandbox</span>');
+            else if (!mid) midParts.push('<span class="sbar-faint">sandbox</span>');
+            if (s.tasks > 0) midParts.push('<span style="color:#72c5c0">' + s.tasks + 't</span>');
+          }
+
+          var right = [];
+          var cc = ctxColor(s.ctx);
+          right.push('<span style="color:' + (s.ctx >= 55 ? cc : '#9f9a92') + '">' + s.ctx + '%</span>' + (s.over200k ? ' <span style="color:#e2a85b">200k+</span>' : ''));
+          var q = quotaGlyph(s.quota);
+          if (s.quota <= 50 || !compact) right.push('<span style="color:' + q.c + '">' + q.g + s.quota + '%</span>');
+          if (!mid && s.branch) right.push('<span class="sbar-faint">' + esc(s.branch) + (s.dirty ? '*' : '') + '</span>');
+
+          return '<div class="sbar sbar-ledger">' +
+            '<div class="sbar-left">' + left + '</div>' +
+            '<div class="sbar-mid">' + midParts.join('<span class="sbar-sep">·</span>') + '</div>' +
+            '<div class="sbar-right">' + right.join('<span class="sbar-sep">·</span>') + '</div>' +
+            '</div>';
+        }
+      }
+    ];
+
+    // App State
+    var app = {
+      view: 'compare',
+      medium: 'ansi',
+      activePreset: 'astra',
+      fleetDesign: 'thermal-forge',
+      widthCols: 120,
+      scenario: Object.assign({}, PRESETS[3].state)
+    };
+
+    var $ = function (id) { return document.getElementById(id); };
+
+    function initControls() {
+      var sel = $('sel-model');
+      MODELS.forEach(function (m) {
+        var opt = document.createElement('option');
+        opt.value = m.id;
+        opt.textContent = m.id;
+        sel.appendChild(opt);
+      });
+
+      var pWrap = $('presets');
+      PRESETS.forEach(function (p) {
+        var btn = document.createElement('button');
+        btn.className = 'preset-btn';
+        btn.dataset.preset = p.id;
+        btn.innerHTML = '<i class="pip" style="background:' + p.dot + '"></i>' + esc(p.label);
+        btn.addEventListener('click', function () {
+          app.activePreset = p.id;
+          app.scenario = Object.assign({}, p.state);
+          syncInputs();
+          renderAll();
+        });
+        pWrap.appendChild(btn);
+      });
+
+      var fStrip = $('fleet-design-strip');
+      DESIGNS.forEach(function (d) {
+        var btn = document.createElement('button');
+        btn.dataset.design = d.id;
+        btn.textContent = d.num + ' · ' + d.name;
+        btn.addEventListener('click', function () {
+          app.fleetDesign = d.id;
+          renderFleet();
+        });
+        fStrip.appendChild(btn);
+      });
+
+      ['compare', 'fleet', 'impl'].forEach(function (v) {
+        $('tab-' + v).addEventListener('click', function () {
+          app.view = v;
+          renderAll();
+        });
+      });
+
+      $('med-ansi').addEventListener('click', function () { app.medium = 'ansi'; renderAll(); });
+      $('med-chrome').addEventListener('click', function () { app.medium = 'chrome'; renderAll(); });
+      $('btn-reset').addEventListener('click', function () {
+        app.medium = 'ansi';
+        app.widthCols = 120;
+        app.activePreset = 'astra';
+        app.scenario = Object.assign({}, PRESETS[3].state);
+        app.fleetDesign = 'thermal-forge';
+        syncInputs();
+        renderAll();
+      });
+
+      function onCustomChange() {
+        app.activePreset = '';
+        renderAll();
+      }
+      $('sel-model').addEventListener('change', function (e) { app.scenario.model = e.target.value; onCustomChange(); });
+      $('sel-effort').addEventListener('change', function (e) { app.scenario.effort = e.target.value; onCustomChange(); });
+      $('rng-ctx').addEventListener('input', function (e) { app.scenario.ctx = Number(e.target.value); onCustomChange(); });
+      $('rng-quota').addEventListener('input', function (e) { app.scenario.quota = Number(e.target.value); onCustomChange(); });
+      $('sel-posture').addEventListener('change', function (e) { app.scenario.posture = e.target.value; onCustomChange(); });
+      $('sel-state').addEventListener('change', function (e) { app.scenario.run = e.target.value; onCustomChange(); });
+      $('tog-sandbox').addEventListener('click', function () { app.scenario.sandbox = !app.scenario.sandbox; onCustomChange(); });
+      $('tog-200k').addEventListener('click', function () { app.scenario.over200k = !app.scenario.over200k; onCustomChange(); });
+      $('tog-width').addEventListener('click', function () {
+        app.widthCols = app.widthCols === 120 ? 88 : app.widthCols === 88 ? 64 : 120;
+        renderAll();
+      });
+
+      ['res-name', 'res-effort', 'res-ctx'].forEach(function (id) {
+        $(id).addEventListener('input', renderResolver);
+        $(id).addEventListener('change', renderResolver);
+      });
+    }
+
+    function syncInputs() {
+      $('sel-model').value = app.scenario.model;
+      $('sel-effort').value = app.scenario.effort;
+      $('rng-ctx').value = String(app.scenario.ctx);
+      $('rng-quota').value = String(app.scenario.quota);
+      $('sel-posture').value = app.scenario.posture;
+      $('sel-state').value = app.scenario.run;
+    }
+
+    function renderDeck(p) {
+      $('presets').querySelectorAll('button').forEach(function (b) {
+        b.setAttribute('aria-pressed', String(b.dataset.preset === app.activePreset));
+      });
+      $('lbl-style').textContent = p.styleGroup;
+      $('lbl-effort').textContent = p.effort.label ? 'level ' + p.effort.level + '/5' : 'unset';
+      $('lbl-ctx').textContent = app.scenario.ctx + '%' + (app.scenario.over200k ? ' · 200k+' : '');
+      $('lbl-quota').textContent = app.scenario.quota + '%';
+      $('lbl-width').textContent = app.widthCols + ' cols';
+      $('tog-sandbox').setAttribute('aria-pressed', String(app.scenario.sandbox));
+      $('tog-200k').setAttribute('aria-pressed', String(app.scenario.over200k));
+      $('tog-width').textContent = app.widthCols + 'c';
+
+      var tags = [];
+      tags.push('<span class="signal-tag st-' + p.styleGroup + '">' + p.styleGroup + ' list</span>');
+      if (p.effort.level >= 4) tags.push('<span class="signal-tag st-alert">' + esc(p.effort.label) + '</span>');
+      else if (p.effort.level === 3) tags.push('<span class="signal-tag st-watch">' + esc(p.effort.label) + '</span>');
+      if (app.scenario.over200k) tags.push('<span class="signal-tag st-watch">200k+</span>');
+      if (app.scenario.cost > 0) tags.push('<strong>' + fmtCost(app.scenario.cost) + '</strong>');
+      $('signal-summary').innerHTML = tags.join('');
+    }
+
+    function renderCompare(p) {
+      var grid = $('compare-grid');
+      var widthPct = app.widthCols === 120 ? '100%' : app.widthCols === 88 ? '78%' : '56%';
+      var html = '';
+      DESIGNS.forEach(function (d) {
+        var picked = d.id === app.fleetDesign;
+        html += '<article class="study-card' + (picked ? ' picked' : '') + '">' +
+          '<div class="study-head">' +
+            '<div><h2><span class="study-num">' + d.num + '</span>' + esc(d.name) + '</h2><p>' + esc(d.pitch) + '</p></div>' +
+            '<div class="study-tags"><span class="tag ' + d.medium + '">' + esc(d.mediumLabel) + '</span></div>' +
+          '</div>' +
+          '<div class="term-frame">' +
+            '<div class="term-log">' +
+              '<div class="cmd">❯ inspect core/src/memory.ts &amp; verify dyadic compaction</div>' +
+              '<div class="ok">✓ 52/52 tests passed · waiting for next directive</div>' +
+              '<div class="prompt-line"><span>&gt;</span><span class="cursor"></span></div>' +
+            '</div>' +
+            '<div class="bar-stage">' +
+              '<div class="bar-width-box" style="width:' + widthPct + '">' +
+                d.render(app.scenario, p, app.widthCols) +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="study-foot">' +
+            '<span><strong>Takeaway:</strong> ' + esc(d.note) + '</span>' +
+            '<button class="quiet" data-open-fleet="' + d.id + '">Test in 6-pane cockpit →</button>' +
+          '</div>' +
+        '</article>';
+      });
+      grid.innerHTML = html;
+      grid.querySelectorAll('[data-open-fleet]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          app.fleetDesign = btn.dataset.openFleet;
+          app.view = 'fleet';
+          renderAll();
+        });
+      });
+    }
+
+    function renderFleet() {
+      var design = DESIGNS.find(function (d) { return d.id === app.fleetDesign; }) || DESIGNS[0];
+      $('fleet-active-label').textContent = design.num + ' · ' + design.name + ' (' + (app.medium === 'ansi' ? 'Ghostty ANSI' : 'Native Chrome') + ')';
+      $('fleet-design-strip').querySelectorAll('button').forEach(function (b) {
+        b.setAttribute('aria-pressed', String(b.dataset.design === design.id));
+      });
+      var html = '';
+      FLEET_PANES.forEach(function (pane) {
+        var t = pane.telemetry;
+        var p = parseSignals(t.model, t.effort, t.over200k);
+        var dotCol = t.run === 'blocked' ? '#e3686f' : t.run === 'running' ? '#e2a85b' : '#6fb89c';
+        var cls = 'fleet-pane' + (t.run === 'blocked' ? ' is-blocked' : p.visual >= 3 ? ' is-hot' : '');
+        var meta = t.run === 'blocked' ? '<span style="color:#eab980">needs approval</span>' :
+                   t.cost >= 1 ? '<span style="color:#a39d94">' + fmtCost(t.cost) + '</span>' :
+                   '<span>' + fmtCost(t.cost) + '</span>';
+        html += '<div class="' + cls + '">' +
+          '<div class="pane-head">' +
+            '<i class="pane-dot" style="background:' + dotCol + '"></i>' +
+            '<b>' + esc(pane.title) + '</b>' +
+            '<span class="pane-meta">' + meta + '</span>' +
+          '</div>' +
+          '<div class="pane-body">' +
+            '<div class="pane-lines">' +
+              '<div class="hi">' + esc(pane.log[0]) + '</div>' +
+              '<div class="' + (t.run === 'blocked' ? 'ask' : '') + '">' + esc(pane.log[1]) + '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="pane-foot">' + design.render(t, p, 86) + '</div>' +
+        '</div>';
+      });
+      $('fleet-grid').innerHTML = html;
+    }
+
+    function renderResolver() {
+      var name = $('res-name').value;
+      var eff = $('res-effort').value;
+      var ctx = Number($('res-ctx').value);
+      var over200k = ctx >= 80;
+      var p = parseSignals(name, eff, over200k);
+      var sampleScenario = {
+        model: name, effort: p.effort.label, ctx: ctx, quota: 26, posture: 'auto',
+        run: 'running', sandbox: true, over200k: over200k, tasks: 1, branch: 'main', dirty: true, cost: 1.80, reset: '4h'
+      };
+      var preview = DESIGNS[0].render(sampleScenario, p, 96);
+      var visualDesc = ['whisper (unboxed muted)', 'calm (neutral chip)', 'warm (amber emphasis)', 'hot (ember plate)'][p.visual];
+      $('resolver-out').innerHTML =
+        '<div class="resolver-kv">' +
+          '<span>Display name</span><span>' + esc(p.shortName) + '</span>' +
+          '<span>Style list</span><span>' + (p.matchedToken ? '<span class="signal-tag st-' + p.styleGroup + '">' + p.styleGroup + '</span> matched <code>' + esc(p.matchedToken) + '</code>' : '<span class="signal-tag st-default">default</span> (unlisted / future model)') + '</span>' +
+          '<span>Real effort</span><span>' + (p.effort.label ? esc(p.effort.label) + ' (level ' + p.effort.level + '/5)' : 'unset') + '</span>' +
+          '<span>Real flags</span><span>ctx ' + ctx + '%' + (over200k ? ' · 200k+' : '') + '</span>' +
+          '<span>Visual weight</span><span>' + visualDesc + '</span>' +
+        '</div>' +
+        '<div style="padding-top:8px;border-top:1px solid #ffffff12">' + preview + '</div>';
+    }
+
+    function renderAll() {
+      document.body.classList.toggle('is-ansi', app.medium === 'ansi');
+      $('med-ansi').setAttribute('aria-pressed', String(app.medium === 'ansi'));
+      $('med-chrome').setAttribute('aria-pressed', String(app.medium === 'chrome'));
+      ['compare', 'fleet', 'impl'].forEach(function (v) {
+        $('tab-' + v).setAttribute('aria-pressed', String(app.view === v));
+        $('view-' + v).hidden = app.view !== v;
+      });
+      $('control-deck').hidden = app.view === 'impl';
+
+      var p = parseSignals(app.scenario.model, app.scenario.effort, app.scenario.over200k);
+      renderDeck(p);
+      if (app.view === 'compare') renderCompare(p);
+      if (app.view === 'fleet') renderFleet();
+      if (app.view === 'impl') renderResolver();
+    }
+
+    initControls();
+    syncInputs();
+    renderAll();
+    renderResolver();
+  })();
+  </script>
+</body>
+</html>

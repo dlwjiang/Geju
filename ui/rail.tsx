@@ -1,8 +1,10 @@
 import * as React from 'react'
-import type { DesktopSnapshot, Space } from '../protocol/types.ts'
+import type { DesktopSnapshot, Space, Vendor } from '../protocol/types.ts'
+import { AgentSprite } from './agent-sprite'
 import { act, agents, post, tilde, title } from './bridge'
 import { Icon, Tool } from './icons'
-import { card, statusLabel, stripName, type Row } from './strips'
+import { attentionSummary, card, paneLabel, paneSignal, quietActivity, statusLabel, stripName, type Row } from './strips'
+import { AttentionDot, WorkerTick } from './attention'
 import { RailMenu, type Menu } from './rail-menu'
 import { useReorder } from './reorder'
 
@@ -14,18 +16,30 @@ function Path({text}:{text:string}) {
   </span>
 }
 
-function FlightStrip({row,root,now,active}:{row:Row;root:string;now:number;active:boolean}) {
+function FlightStrip({row,root,now,active,workspaceId,menu}:{row:Row;root:string;now:number;active:boolean;workspaceId:string;menu:(popup:Menu)=>void}) {
   const {p,status,path}=row
   const name=stripName(p,root,agents[p.agent])
-  const hint=[name,p.questions[0] || p.notice,tilde(p.cwd)].filter(Boolean).join('\n')
-  return <div className={'strip '+status+(active?' current':'')} data-strip={p.id}>
+  const telem=[p.model,p.mode,p.contextPct!==undefined?`${p.contextPct}% ctx`:'',p.quotaPct!==undefined?`${p.quotaPct}% quota`:''].filter(Boolean).join(' · ')
+  const signal=paneSignal(p)
+  const hint=[paneLabel(p),quietActivity(p)?'New terminal activity':'',p.label?`#${p.label}`:'',name,telem,p.questions[0] || p.notice,tilde(p.cwd)].filter(Boolean).join('\n')
+  return <div className={'strip '+status+(active?' current':'')} data-strip={p.id} data-signal={signal} data-hue={p.hue || undefined}
+    onContextMenu={e=>{
+      e.preventDefault()
+      e.stopPropagation()
+      menu({kind:'pane',workspaceId,paneId:p.id,x:e.clientX,y:e.clientY})
+    }}>
     <button className="strip-body" onClick={()=>act('select',p)} onDoubleClick={()=>act('rename',p)}
       title={hint} aria-current={active?'true':undefined}>
-      <i className="led"/>
+      <AgentSprite agent={p.agent} model={p.model} status={status} reason={p.attentionReason} stale={p.stale} size={14} calmIdle />
+      <AttentionDot pane={p} quietOnly={signal!=='manual' || status==='done'}/>
+      {p.hue && <i className="beacon-dot xs" data-hue={p.hue}/>}
+      {p.label && <span className="strip-beacon" data-hue={p.hue || undefined}>{p.label}</span>}
       <span className={'strip-name truncate'+(p.agent==='shell'?' mono':'')}>{name}</span>
       {path && <Path text={path}/>}
       <span className="grow"/>
-      <span className="pill">{statusLabel(row,now)}</span>
+      <span className="pill"><WorkerTick count={p.workers}>
+        {statusLabel(row,now)}{p.workers>0 && status!=='swarm' ? ' · '+p.workers+'w' : ''}
+      </WorkerTick></span>
       <i className="focus-mark"/>
     </button>
     {p.resumable && <button className="resume" onClick={()=>act('resume',p)}
@@ -44,7 +58,7 @@ function WorkspaceRow({w,index,now,active,modern,editing,edit,menu}:CardProps) {
   const here=w.panes.find(p=>p.id===w.active)!
   const rename=()=>modern?edit(w.id):post('workspaceName',{target:w.id})
   const subtitle=[m.root,m.branch].filter(Boolean).join(' · ')
-  const state=active?' selected':m.blocked?' blocked':m.unread?' attention':m.cold?' cold':''
+  const state=active?' selected':m.unread?' attention':m.cold?' cold':''
   if (editing) return <section className="workspace selected editing">
     <input autoFocus aria-label="Workspace name" placeholder="Workspace name" maxLength={64}
       defaultValue={title(w)} onFocus={event=>event.currentTarget.select()} onBlur={()=>edit('')}
@@ -56,7 +70,7 @@ function WorkspaceRow({w,index,now,active,modern,editing,edit,menu}:CardProps) {
         } else if (e.key==='Escape') edit('')
       }}/>
   </section>
-  return <section className={'workspace'+state+(fold?' folded':'')} aria-label={title(w)} data-space={w.id} data-index={index} data-pinned={w.pinned}
+  return <section className={'workspace'+state+(fold?' folded':'')} data-signal={m.badge} aria-label={title(w)} data-space={w.id} data-index={index} data-pinned={w.pinned}
     onClick={e=>{ if (!(e.target as HTMLElement).closest('button')) act('select',here) }}
     onContextMenu={e=>{
       e.preventDefault()
@@ -72,8 +86,10 @@ function WorkspaceRow({w,index,now,active,modern,editing,edit,menu}:CardProps) {
         <span className="project-name">
           {w.pinned && <Icon name="pin" size={11}/>}
           <b className="truncate">{title(w)}</b>
-          {!!m.blocked ? <span className="badge red">{m.blocked>1?m.blocked:'!'}</span> :
-            !!m.unread && <span className="badge blue">{m.unread}</span>}
+          {!!m.unread && <span className="badge signal" title={m.summary} aria-label={m.summary}>{m.unread}</span>}
+          {!m.unread && (m.blocked>0 || m.failed>0) && (
+            <span className="workspace-status" data-signal={m.blocked?'input':'failure'} title={m.summary}>{m.blocked?'input':'failed'}</span>
+          )}
           {!m.root && m.branch && <span className="project-branch truncate">{m.branch}</span>}
         </span>
         {m.root && <span className="project-path"><Path text={subtitle}/></span>}
@@ -81,13 +97,13 @@ function WorkspaceRow({w,index,now,active,modern,editing,edit,menu}:CardProps) {
       {modern && !w.pinned && <Tool name="close" size={13} label="Close workspace" hit={()=>post('closeWorkspace',{target:w.id})}/>}
     </div>
     {!fold && [m.agents,m.shells].map((list,i)=>list.length>0 && <div className="strip-group" key={i} aria-label={i?'Shells':'Agents'}>
-      {list.map(row=><FlightStrip key={row.p.id} row={row} root={m.root} now={now} active={active&&row.p.id===here.id}/>)}
+      {list.map(row=><FlightStrip key={row.p.id} row={row} root={m.root} now={now} active={active&&row.p.id===here.id} workspaceId={w.id} menu={menu}/>)}
     </div>)}
   </section>
 }
 
 const MemoRow=React.memo(WorkspaceRow,(a,b)=>a.now===b.now && a.index===b.index && a.active===b.active &&
-  a.editing===b.editing && a.modern===b.modern && JSON.stringify(a.w)===JSON.stringify(b.w))
+  a.editing===b.editing && a.modern===b.modern && a.w===b.w)
 
 export function Rail({s,w}:{s:DesktopSnapshot;w:Space}) {
   const [now,setNow]=React.useState(Date.now)
@@ -98,7 +114,14 @@ export function Rail({s,w}:{s:DesktopSnapshot;w:Space}) {
   const scroll=React.useRef<HTMLDivElement>(null)
   const filter=query.trim().toLowerCase()
   const reorder=useReorder(!!filter || !!editing)
-  const unread=s.workspaces.reduce((n,space)=>n+space.panes.filter(p=>p.unread).length,0)
+  const fleet=s.workspaces.flatMap(space=>space.panes)
+  const {unread,blocked:fleetBlocked,failed:fleetFailed,summary,badge}=attentionSummary(fleet)
+  const fleetRunning=fleet.filter(p=>p.status==='running'||p.status==='swarm').length
+  const chiefDeck=s.chiefDeck
+  const chiefSelected=s.mode==='chief'
+  const chiefStaged=chiefDeck?.staged.length ?? 0
+  const chiefCli=chiefDeck?.cli ?? 'agy'
+  const chiefGuardrail=chiefDeck?.guardrail === 'observe' ? 'observer' : 'manage'
   const modern=!!s.navigation
   const closeFilter=()=>{setFiltering(false);setQuery('')}
   const toggleMenu=(kind:'new'|'agents')=>menu(popup?.kind===kind?null:{kind})
@@ -110,7 +133,6 @@ export function Rail({s,w}:{s:DesktopSnapshot;w:Space}) {
     const timer=setInterval(()=>setNow(Date.now()),fast?1000:15000)
     return ()=>clearInterval(timer)
   },[fast])
-  const shape=s.workspaces.map(space=>space.id+space.panes.map(p=>p.status+(p.resumable?'r':'')).join('')).join('/')
   React.useLayoutEffect(()=>{closeFilter();menu(null);edit('')},[s.active])
   React.useLayoutEffect(()=>{
     if (query) return
@@ -118,21 +140,24 @@ export function Rail({s,w}:{s:DesktopSnapshot;w:Space}) {
     const row=node?.closest('.workspace')
     const item=row && row.clientHeight <= (scroll.current?.clientHeight || 0) ? row : node
     item?.scrollIntoView({block:'nearest'})
-  },[s.active,shape,query])
+  },[s.active,chiefSelected,query])
   return <aside className="rail" aria-label="Workspaces">
     <div className={'rail-tools'+(modern?'':' legacy')} data-titlebar>
       {modern && <Tool name="sidebar" label="Hide sidebar  ⌘B" size={18} hit={()=>post('sidebar')}/>}
-      {modern && <button title="Next unread  ⇧⌘U" aria-label="Next unread" onClick={()=>post('nextAttention')} className="tool bell">
-        <Icon name="bell" size={17}/>{unread>0 && <i className="unread"/>}
+      {modern && <button title={['Next unread  ⇧⌘U',summary].filter(Boolean).join('\n')} aria-label="Next unread" onClick={()=>post('nextAttention')} className="tool bell">
+        <Icon name="bell" size={17}/>{unread>0 && <i className="unread" data-signal={badge}/>}
       </button>}
-      <Tool name="plus" size={18} label={modern?'New workspace  ⌘N or ⌘T':'New workspace  ⌘T'} hit={()=>post('workspace')}/>
-      <button className="tool more" aria-label="Workspace actions" title="Workspace actions" aria-expanded={popup?.kind==='new'}
-        onClick={()=>toggleMenu('new')}><Icon name="down" size={13}/></button>
       {s.navigation && <div className="history">
         <Tool name="back" size={17} label="Go back" disabled={!s.navigation.back} hit={()=>post('back')}/>
         <Tool name="arrow" size={17} label="Go forward" disabled={!s.navigation.forward} hit={()=>post('forward')}/>
       </div>}
-      <div className="grow"/>
+      {/* Live React updates can outlive a native build. Older hosts only grab
+          [76, saved width - 56), even when the displayed rail has grown. */}
+      <div className="grow" style={modern?undefined:{flexBasis:Math.max(0,s.sidebar-132)}}/>
+      <Tool name="plus" size={18} label={modern?'New workspace  ⌘N or ⌘T':'New workspace  ⌘T'} hit={()=>post('workspace')}/>
+      <button className="tool more" aria-label="Workspace actions" title="Workspace actions" aria-expanded={popup?.kind==='new'}
+        onClick={()=>toggleMenu('new')}><Icon name="down" size={13}/></button>
+      {!modern && s.sidebar===268 && <span className="native-update">Restart DEV for pane dragging</span>}
     </div>
     {filtering && <div className="rail-search"><Icon name="search" size={14}/><input autoFocus spellCheck={false}
       placeholder="Filter workspaces" aria-label="Filter workspaces" value={query} onChange={e=>setQuery(e.target.value)}
@@ -143,13 +168,55 @@ export function Rail({s,w}:{s:DesktopSnapshot;w:Space}) {
       <Tool name="close" size={13} label="Close filter" hit={closeFilter}/>
     </div>}
     <div ref={scroll} className="spaces" {...reorder}>
+      {!filter && (
+        <>
+          {!(s.setup?.open && s.setup.firstRun) && <button
+            className={'chief-pin' + (chiefSelected ? ' selected' : '')}
+            aria-current={chiefSelected ? 'true' : undefined}
+            title={`Global Chief Command Deck  ⌘0\nCLI: ${chiefCli} · cwd: ~ · mode: ${chiefGuardrail}`}
+            onClick={() => post('openChief')}
+          >
+            <div className="chief-pin-head">
+              <span className="chief-mark">
+                <AgentSprite
+                  agent={(chiefCli === 'codex' || chiefCli === 'claude' || chiefCli === 'agy' || chiefCli === 'gemini' ? chiefCli : 'agy') as Vendor}
+                  model={chiefDeck?.pane?.model}
+                  status={chiefDeck?.pane?.status || 'ready'}
+                  reason={chiefDeck?.pane?.attentionReason}
+                  stale={chiefDeck?.pane?.stale}
+                  size={15}
+                  calmIdle={!chiefSelected}
+                />
+              </span>
+              <span className="chief-pin-title truncate">Chief</span>
+              <span className="grow" />
+              {chiefDeck?.pane && <AttentionDot pane={chiefDeck.pane}/>}
+              {chiefStaged > 0 && <span className="badge staged">{chiefStaged}</span>}
+              <kbd className="chief-kbd">⌘0</kbd>
+            </div>
+            <div className="chief-pin-sub">
+              <span className="truncate">{chiefCli} · ~</span>
+              <span className="grow" />
+              <span>{chiefGuardrail}</span>
+            </div>
+            <div className="chief-pin-stats">
+              <span className="chief-pill">{s.workspaces.length} repos</span>
+              {fleetRunning > 0 && <span className="chief-pill hot">{fleetRunning} working</span>}
+              {fleetBlocked > 0 && <span className="chief-pill alert">{fleetBlocked} input</span>}
+              {fleetFailed > 0 && <span className="chief-pill failure">{fleetFailed} failed</span>}
+              {chiefStaged > 0 && <span className="chief-pill staged">{chiefStaged} staged</span>}
+            </div>
+          </button>}
+          <div className="rail-sep"><span>Workspaces</span></div>
+        </>
+      )}
       {s.workspaces.map((space,i)=>{
         if (filter) {
-          const text=[title(space),space.home,...space.panes.flatMap(p=>[p.title,p.agent,p.branch,p.cwd,...p.ports])]
+          const text=[title(space),space.home,...space.panes.flatMap(p=>[p.title,p.label||'',p.label?'#'+p.label:'',p.hue||'',p.agent,p.branch,p.cwd,...p.ports])]
           if (!text.join(' ').toLowerCase().includes(filter)) return null
         }
-        return <MemoRow key={space.id} w={space} index={i} active={space.id===s.current} modern={modern}
-          now={now} editing={editing===space.id} edit={edit} menu={menu}/>
+        return <MemoRow key={space.id} w={space} index={i} active={!chiefSelected && space.id===s.current} modern={modern}
+          now={seconds[i]?now:Math.floor(now/15000)*15000} editing={editing===space.id} edit={edit} menu={menu}/>
       })}
       {filter && <span className="no-matches">No matching workspaces</span>}
     </div>

@@ -9,11 +9,16 @@ extension Desktop {
         guard let w=layout.spaces.first(where:{$0.key==workspace}), toolGrants[workspace] != nil else { return [] }
         return w.tree.all.compactMap { key in
             guard let p=panes[key], let review=p.review, review.decision==nil, valid(review,p) else {return nil}
-            return review.display(includeArguments:includeArguments)
+            guard review.workspace == workspace else { return nil }
+            var item = review.display(includeArguments:includeArguments)
+            item["workspace"] = workspace
+            return item
         }
     }
     func showReview(_ p:Pane,_ fields:JSON) {
-        guard var review=p.review, review.workspace==current.key, review.key==fields["review"] as? String,
+        guard var review=p.review, review.key==fields["review"] as? String,
+              layout.spaces.contains(where:{ $0.key==review.workspace && $0.tree.all.contains(p.key) }),
+              mode == "chief" ? (chiefScope.isEmpty || chiefScope==review.workspace) : review.workspace==current.key,
               review.decision==nil, valid(review,p) else { inform("This review has expired.");return }
         let alert=NSAlert()
         alert.messageText="Allow \(p.state.adapter.rawValue) to use \(review.title) once?"
@@ -50,10 +55,69 @@ extension Desktop {
         changed("review",p.key)
     }
     func hook(_ p:Pane,_ fields:JSON,pid:pid_t) throws -> JSON {
-        guard p.activeOwner else { throw LocalRejection("owner_changed") }
-        let modified=try p.session.observe(fields,at:nowMs())
+        let modeName = fields["mode"] as? String ?? ""
+        let reduced = fields["event"] as? JSON ?? [:]
+        let rawKeys = fields["rawKeys"] as? [String] ?? []
+        let agent = p.state.adapter
+        let beforeStrip = p.state.strip, beforeExec = p.state.execution
+        let beforePending = Array(p.state.pending.keys)
+        let now = nowMs()
+        guard p.activeOwner else {
+            hookTracer.record(HookTracer.entry(
+                timestamp: now, surface: p.key, agent: agent, mode: modeName, rawKeys: rawKeys, reduced: reduced,
+                beforeStrip: beforeStrip, beforeExec: beforeExec, beforePending: beforePending,
+                afterStrip: beforeStrip, afterExec: beforeExec, afterPending: beforePending,
+                modified: false, error: "owner_changed"
+            ))
+            throw LocalRejection("owner_changed")
+        }
+        let before = p.session.unsupportedCallbacks
+        let previous = p.session.pendingCompletionID
+        let modified: Bool
+        do {
+            modified = try p.session.observe(fields,at:now,deferCompletion:true)
+        } catch let e as LocalRejection {
+            hookTracer.record(HookTracer.entry(
+                timestamp: now, surface: p.key, agent: agent, mode: modeName, rawKeys: rawKeys, reduced: reduced,
+                beforeStrip: beforeStrip, beforeExec: beforeExec, beforePending: beforePending,
+                afterStrip: p.state.strip, afterExec: p.state.execution, afterPending: Array(p.state.pending.keys),
+                modified: false, error: e.code
+            ))
+            throw e
+        }
+        hookTracer.record(HookTracer.entry(
+            timestamp: now, surface: p.key, agent: agent, mode: modeName, rawKeys: rawKeys, reduced: reduced,
+            beforeStrip: beforeStrip, beforeExec: beforeExec, beforePending: beforePending,
+            afterStrip: p.state.strip, afterExec: p.state.execution, afterPending: Array(p.state.pending.keys),
+            modified: modified
+        ))
+        if let id = p.session.pendingCompletionID, previous != id {
+            let launch = p.state.launch, incarnation = p.state.incarnation
+            DispatchQueue.main.asyncAfter(deadline:.now()+0.75) { [weak self, weak p] in
+                guard let self, let p, !self.stopping, self.panes[p.key] === p, !p.closed,
+                      p.state.launch == launch, p.state.incarnation == incarnation,
+                      p.session.pendingCompletionID == id else { return }
+                guard p.activeOwner else {
+                    p.session.suspend()
+                    self.changed("suspend",p.key)
+                    return
+                }
+                guard p.session.settleCompletion(id,at:nowMs()) else { return }
+                self.changed("observation",p.key)
+            }
+        }
+        if before != p.session.unsupportedCallbacks && mode == "settings" { schedule() }
         guard modified else {return [:]}
         changed("observation",p.key)
+        if fields["briefAvailable"] as? Bool == true, modeName == "Stop" || modeName == "AfterAgent",
+           let stamp = UInt64(fields["stamp"] as? String ?? ""),
+           let workspace = layout.spaces.first(where:{ $0.tree.all.contains(p.key) })?.key,
+           briefCapture.enabled(workspace), p.activeOwner,
+           let nonce = briefCapture.offer(workspace:workspace,surface:p.key,state:p.state,
+                                          event:Observation(payload:reduced,mode:modeName),
+                                          stamp:stamp,caller:Probe.origin(pid)) {
+            return ["briefNonce":nonce]
+        }
         guard fields["mode"] as? String=="PermissionRequest", let arguments=fields["preview"] as? String,
               let payload=fields["event"] as? JSON, let tool=payload["tool_name"] as? String,
               let w=layout.spaces.first(where:{$0.tree.all.contains(p.key)}), let policy=toolGrants[w.key],
@@ -63,6 +127,20 @@ extension Desktop {
         p.review=pending
         changed("review",p.key)
         return ["waiting":pending.key]
+    }
+    // Separate local RPC. Reply content is never forwarded to the controller,
+    // hook diagnostics or an activity event.
+    func briefResult(_ p:Pane,_ fields:JSON,pid:pid_t) throws -> JSON {
+        guard panes[p.key] === p, !p.closed, p.activeOwner,
+              fields["launch"] as? String == p.state.launch,
+              let workspace = layout.spaces.first(where:{ $0.tree.all.contains(p.key) })?.key,
+              let nonce = fields["nonce"] as? String, let text = fields["text"] as? String,
+              briefCapture.receive(workspace:workspace,surface:p.key,state:p.state,
+                                   nonce:nonce,text:text,caller:Probe.origin(pid)) else {
+            throw LocalRejection("stale_brief")
+        }
+        if briefCapture.reconcile(surface:p.key,state:p.state,at:nowMs(),workspace:workspace) { schedule() }
+        return ["accepted":true]
     }
     func collectDecision(_ p:Pane,_ fields:JSON,pid:pid_t) throws -> JSON {
         guard let r=p.review,r.key==fields["review"] as? String,r.caller.pid==pid,r.launch==fields["launch"] as? String,

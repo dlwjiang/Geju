@@ -94,6 +94,12 @@ struct GuardStamp: Equatable {
 
 /// The owner can review a staged draft. The UI passes only a request ID.
 /// Never resolve a CLI's permission prompt by sending an arbitrary Y or Return.
+extension SurfaceState {
+    var idleWithoutWorkers:Bool {
+        adapter != .shell && execution == .idle && pending.isEmpty && activeWorkers == 0 && backgroundTasks == 0 && !stale
+    }
+}
+
 struct DraftGate {
     struct Draft {
         let nonce: String
@@ -124,8 +130,7 @@ struct DraftGate {
         guard d.target == stamp, t < d.expires, state.adapter == stamp.agent,
               state.incarnation == stamp.incarnation, state.revision == stamp.revision,
               state.inputRev == stamp.input, t >= state.lastHuman, t-state.lastHuman >= 1_500_000_000,
-              state.execution == .idle, state.pending.isEmpty, state.workers.isEmpty, state.backgroundTasks == 0,
-              !state.stale, emptyDraft else { return nil }
+              state.idleWithoutWorkers, emptyDraft else { return nil }
         return d.text
     }
 }

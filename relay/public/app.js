@@ -1944,6 +1944,7 @@ function renderSurfaceHeader() {
   els.detailTitle.textContent = ws?.title || appState.selectedWorkspace || 'Workspace';
   const subParts = [];
   if (surf?.title) subParts.push(surf.title);
+  if (surf?.telemetry) subParts.push(surf.telemetry);
   if (ws?.sidebar?.gitBranch) subParts.push(ws.sidebar.gitBranch);
   els.detailSubtitle.textContent = subParts.join(' · ');
 
@@ -7571,15 +7572,17 @@ function resetPanel() {
 function forgetWorkspace() {
   if (workspaceDialog.open) workspaceDialog.close();
   resetPanel();
+  // Retire any scheduled terminal paint before it can redraw the locked view.
+  resetTerminalDom('');
   for (const cache of [surfaceScreenCache, surfacePrismCache, prismDetailsState, highlightLineCache,
     rosterCardCache, rosterRowCache, appState.draftsBySurface, appState.notificationsByWorkspace]) cache.clear();
   appState.selectionGen++;
   appState.prismParseAbortController?.abort();
   Object.assign(appState, { snapshot:null, selectedWorkspace:null, selectedSurface:null,
     lastRenderedRevision:null, lastScreenRev:0, lastPrismRev:0, screenConfirmedFor:null,
-    screenText:'', terminalLines:[], gejuPermit:null, pushSyncedServer:false, lastSurfaceStripSig:'' });
+    gejuPermit:null, pushSyncedServer:false, lastSurfaceStripSig:'' });
   els.promptInput.value = '';
-  for (const node of [els.attentionList,els.workingList,els.readyList,els.terminalOutput,els.prismOutput,els.surfaceStrip]) {
+  for (const node of [els.attentionList,els.workingList,els.readyList,els.prismOutput,els.surfaceStrip]) {
     node?.replaceChildren();
   }
   els.surfaceView.classList.add('hidden');
@@ -7681,21 +7684,21 @@ function renderPanel() {
     if (control) {
       const form=addElement(workspacePanel,'form');
       const field=addElement(form,'textarea');
-      field.placeholder='Ask about the shared workspace';
+      field.placeholder='Share high-level goals, constraints, or ask Chief to steer the sessions…';
       field.maxLength=1200;
       field.required=true;
-      field.setAttribute('aria-label','Question for Chief');
-      const submit=addElement(form,'button','Ask Chief','btn btn-primary');
+      field.setAttribute('aria-label','Message for Chief COO');
+      const submit=addElement(form,'button','Send to Chief','btn btn-primary');
       submit.type='submit';
       form.addEventListener('submit',e=>{
         e.preventDefault();
         if (field.value.trim()) void changePanel({action:'askChief',text:field.value.trim(),nonce:crypto.randomUUID()},'Updated');
       });
     }
-    if (!board.chat.length) addElement(workspacePanel,'p','Chief can summarize agents, pending work, and questions.');
+    if (!board.chat.length) addElement(workspacePanel,'p','Share high-level direction or ask Chief for executive posture and session prompts.');
     for (const row of [...board.chat].reverse()) {
       const card=addElement(workspacePanel,'article');
-      addElement(card,'small',row.role);
+      addElement(card,'small',row.role==='chief'?'Chief · COO':row.role);
       addElement(card,'p',row.text);
     }
     if (board.tasks.length) addElement(workspacePanel,'h3','Agent inbox');
@@ -7706,33 +7709,48 @@ function renderPanel() {
       if (task.result) addElement(card,'p',task.result);
     }
   } else {
-    if (!board.tickets.length) addElement(workspacePanel,'p','Tickets appear when an agent starts work.');
-    for (const ticket of board.tickets) {
+    if (control) {
+      const noteForm=addElement(workspacePanel,'form');
+      const noteField=addElement(noteForm,'input');
+      noteField.type='text';
+      noteField.placeholder='Pin high-level context or constraint…';
+      noteField.maxLength=560;
+      noteField.required=true;
+      noteField.setAttribute('aria-label','Workspace memory context');
+      const noteSubmit=addElement(noteForm,'button','Pin context','btn btn-primary');
+      noteSubmit.type='submit';
+      noteForm.addEventListener('submit',e=>{
+        e.preventDefault();
+        if (noteField.value.trim()) void changePanel({action:'memoryNote',text:noteField.value.trim(),nonce:crypto.randomUUID()},'Context pinned');
+      });
+    }
+    const wakeItems = board.memory?.wake || [];
+    addElement(workspacePanel,'h3',`What Chief knows (${board.memory?.liveCount || 0} live · ${wakeItems.length} wake)`);
+    if (!wakeItems.length) {
+      addElement(workspacePanel,'p','No high-level context pinned yet. Ablate or dive into dyadic blocks on the Mac.');
+    }
+    for (const item of wakeItems) {
       const card=addElement(workspacePanel,'article');
-      addElement(card,'small',ticket.agent+' · '+ticket.status+(ticket.pinned?' · manual':''));
-      addElement(card,'h3',ticket.title);
-      if (ticket.summary || ticket.message) addElement(card,'p',ticket.summary || ticket.message);
+      const label=item.kind==='node' ? `[${item.lo}..${item.hi}] · L${item.level}` : `#${item.lo} · verbatim`;
+      addElement(card,'small',label+(item.pinned?' · pinned':'')+(item.tainted?' · untrusted':''));
+      addElement(card,'p',item.text);
+    }
+    const ws=appState.snapshot?.workspaces?.[0];
+    const surfaces=(ws?.surfaces || []);
+    addElement(workspacePanel,'h3',`Active sessions (${surfaces.length})`);
+    if (!surfaces.length) addElement(workspacePanel,'p','No active sessions in the shared workspace.');
+    for (const surface of surfaces) {
+      const card=addElement(workspacePanel,'article');
+      const meta=[surface.status,surface.telemetry].filter(Boolean).join(' · ');
+      addElement(card,'small',meta || 'session');
+      addElement(card,'h3',surface.title || surface.ref);
       const row=addElement(card,'div',undefined,'geju-actions');
-      const ws=appState.snapshot?.workspaces?.[0];
-      if (ws?.surfaces?.some(s=>s.ref===ticket.surface)) {
-        panelButton(row,'Open',()=>{workspaceDialog.close();openWorkspace(ws,ticket.surface);});
-        if (control && ticket.agent!=='shell') panelButton(row,'Delegate',()=>{
-          const text=window.prompt('Propose a task for '+titleForSurface(ticket.surface)+'. This needs agent cooperation on the Mac.');
-          if (text?.trim()) void changePanel({action:'delegate',target:ticket.surface,incarnation:ticket.incarnation,
-            text:text.trim(),nonce:crypto.randomUUID()},'Review before delivery','review');
-        });
-      }
-      if (!control) continue;
-      const fields={ticket:ticket.id,revision:ticket.revision};
-      const select=addElement(row,'select');
-      select.setAttribute('aria-label','Ticket status');
-      for (const status of ['Todo','Live','Needs You','Review','Done','Interrupted']) {
-        const item=addElement(select,'option',status);
-        item.value=status;
-        item.selected=ticket.status===status;
-      }
-      select.addEventListener('change',()=>void changePanel({...fields,action:'moveTicket',status:select.value},'Ticket updated'));
-      if (ticket.pinned) panelButton(row,'Reset',()=>void changePanel({...fields,action:'resetTicket'},'Tracking agent again'));
+      panelButton(row,'Open',()=>{workspaceDialog.close();openWorkspace(ws,surface.ref);},true);
+      if (control && surface.incarnation) panelButton(row,'Queue task',()=>{
+        const text=window.prompt('Queue a cooperative inbox task for '+(surface.title || surface.ref)+':');
+        if (text?.trim()) void changePanel({action:'delegate',target:surface.ref,incarnation:String(surface.incarnation),
+          text:text.trim(),nonce:crypto.randomUUID()},'Review before delivery','review');
+      });
     }
   }
 }

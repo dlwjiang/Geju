@@ -1,12 +1,13 @@
 import type { Approval, Task, HostPane } from '../../protocol/types.ts'
 import { type Fields, type Workspace, clean, hash, id, isID, message, record, requireFact, wouldCycle } from './domain.ts'
 import type { Ledger } from './database.ts'
+import { type ChiefMem, QUERY_LIMIT, WAKE_BUDGET_CHARS } from './memory.ts'
 
 type Stored = Task & {epoch:string;source:string;incarnation:string;parent:string|null;root:string;depth:number;tainted:number;created:number}
 type Review = Approval & {epoch:string;policy:string;state:string}
 const open = "state IN ('Pending','Claimed')"
 const ttl = 15*60_000
-const maxDepth = 3, rootBudget = 8
+const maxDepth = 3, rootBudget = 8, pageSize = 12
 function peer(w:Workspace,key:unknown) {
   const pane = w.panes.find(p=>p.id===key)
   requireFact(w.cooperate && pane && pane.agent!=='shell' && !pane.stale && pane.foreground,'peer_unavailable')
@@ -16,7 +17,8 @@ const policy = (w:Workspace)=>w.cooperationId || ''
 
 export class Mailbox {
   readonly db:Ledger
-  constructor(db:Ledger) { this.db=db }
+  readonly mem:ChiefMem
+  constructor(db:Ledger,mem:ChiefMem) { this.db=db; this.mem=mem }
 
   private epoch(w:Workspace) { return this.db.epoch+'/'+policy(w) }
   private closeTask(task:string,state:Task['state'],now:number,result='') {
@@ -66,7 +68,8 @@ export class Mailbox {
     const inbox = active.filter(t=>t.target===to.id)
     requireFact(active.length<96 && inbox.length<24 && inbox.reduce((n,t)=>n+Buffer.byteLength(t.text),0)+Buffer.byteLength(text)<=48*1024,'mailbox_full')
     requireFact(active.filter(t=>t.sender===sender).length<12,'sender_full')
-    const rate = Number(this.db.one('SELECT count(*) AS n FROM tasks WHERE epoch=? AND sender=? AND created>?',scope,sender,now-60_000)?.n)
+    const rate = Number(this.db.one('SELECT count(*) AS n FROM tasks WHERE workspace=? AND epoch=? AND sender=? AND created>?',
+      w.id,scope,sender,now-60_000)?.n)
     requireFact(rate<24,'rate_limited')
     requireFact(!wouldCycle(active.map(t=>[t.sender,t.target]),sender,to.id),'would_cycle')
     const task = id()
@@ -99,7 +102,10 @@ export class Mailbox {
     const text = message(request.text,1200)
     const nonce = hash(this.epoch(w),w.id,request.nonce)
     const old = this.db.one<Review>('SELECT * FROM approvals WHERE nonce=?',nonce)
-    if(old) { requireFact(old.target===p.id && old.text===text,'nonce_reused');return {ok:true,approval:old.id} }
+    if(old) {
+      requireFact(old.target===p.id && old.incarnation===p.incarnation && old.text===text,'nonce_reused')
+      return {ok:true,approval:old.id}
+    }
     requireFact(Number(this.db.one("SELECT COUNT(*) AS n FROM approvals WHERE state='Pending' AND workspace=?",w.id)?.n)<12,'review_queue_full')
     const key = id(), expires=now+120000
     const digest = hash('delegate',this.db.epoch,w.id,policy(w),key,p.id,p.incarnation,p.revision,text,expires)
@@ -121,41 +127,117 @@ export class Mailbox {
       allowed?'Consumed':'Declined',a.id,a.digest,now)===1,'stale_approval')
     this.db.audit(now,w.id,allowed?'delivery.consumed':'delivery.declined',a.digest)
     if(!allowed) return {ok:true}
-    return this.deliver(w,null,p,a.text,null,a.id,now)
+    const sent = this.deliver(w,null,p,a.text,null,a.id,now)
+    this.mem.append({
+      workspace:w.id, kind:'task', origin:'human', tainted:false,
+      text:`Delegated to ${clean(p.alias||p.agent,48)}: ${clean(a.text,200)}`,
+      surfaces:[p.id], agents:[p.agent], dedupeKey:'task.delegated:'+a.id, now
+    })
+    return sent
   }
 
-  cancel(w:Workspace,task:unknown,now:number,sender?:string) {
-    const t=this.db.one<Stored>('SELECT * FROM tasks WHERE workspace=? AND id=?',w.id,String(task))
-    requireFact(t && (!sender || t.sender===sender) && this.closeTask(t.id,'Cancelled',now),'not_cancellable')
+  cancel(w:Workspace,task:unknown,now:number,sender?:HostPane) {
+    requireFact(isID(task),'not_cancellable')
+    const t=this.db.one<Stored>('SELECT * FROM tasks WHERE workspace=? AND id=?',w.id,task)
+    requireFact(t && t.epoch===this.epoch(w) && t.expires>now &&
+      (!sender || (t.sender===sender.id && t.source===sender.incarnation)),'not_cancellable')
+    if(t.state==='Cancelled') return {ok:true,replayed:true}
+    requireFact(this.closeTask(t.id,'Cancelled',now),'not_cancellable')
     return {ok:true}
   }
+
+  private inbox(w:Workspace,from:HostPane,args:Fields):Fields {
+    const scope = [w.id,this.epoch(w),from.id,from.incarnation]
+    // A sender can reconcile a single uncertain completion or cancellation
+    // without walking the history. Never disclose another sender's task.
+    if(args.task!==undefined) {
+      requireFact(isID(args.task) && args.before===undefined,'invalid_request')
+      const result=this.db.one('SELECT id,target,state,result,tainted FROM tasks '+
+        'WHERE workspace=? AND epoch=? AND sender=? AND source=? AND id=?',...scope,args.task)
+      requireFact(result,'not_sender')
+      return {items:[],results:[result]}
+    }
+    const items=this.db.all('SELECT id,sender,state,expires,tainted FROM tasks '+
+      'WHERE workspace=? AND epoch=? AND target=? AND incarnation=? AND '+open+' ORDER BY created,rowid LIMIT 24',...scope)
+    // The public cursor is the last task ID in this sender's page. Resolve
+    // it inside the grant so other workspaces' activity is never a cursor.
+    const filter='c.workspace=? AND c.epoch=? AND c.sender=? AND c.source=?'
+    const params:(string|number)[]=[...scope]
+    let bound=''
+    if(args.before!==undefined) {
+      requireFact(isID(args.before),'bad_cursor')
+      const prior=this.db.one<{seq:number}>('SELECT c.seq FROM task_completions c WHERE '+filter+' AND c.task=?',...scope,args.before)
+      requireFact(prior,'bad_cursor')
+      bound=' AND c.seq<?'
+      params.push(prior.seq)
+    }
+    // The page contains at most 12 complete 4 KiB results, including any
+    // that used to be silently truncated to a 1,024-character preview.
+    const results=this.db.all('SELECT t.id,t.target,t.state,t.result,t.tainted FROM task_completions c '+
+      'JOIN tasks t ON t.id=c.task WHERE '+filter+bound+' ORDER BY c.seq DESC LIMIT ?',...params,pageSize+1)
+    if(results.length<=pageSize) return {items,results}
+    results.pop()
+    return {items,results,next:results[pageSize-1].id}
+  }
+
   handle(w:Workspace,r:Fields,now:number):Fields {
     const from=peer(w,r.actor), args=record(r.args)
     requireFact(from.incarnation===r.incarnation,'stale')
     switch(r.method) {
       case 'peers': return {peers:w.panes.filter(p=>p.id!==from.id && p.agent!=='shell' && p.foreground && !p.stale)
         .map(p=>({surface:p.id,agent:p.agent,title:clean(p.title,80)}))}
-      case 'inbox': {
-        const items=this.db.all("SELECT id,sender,state,expires,tainted FROM tasks WHERE epoch=? AND target=? AND incarnation=? AND "+
-          open+' ORDER BY created LIMIT 24',this.epoch(w),from.id,from.incarnation)
-        const results=this.db.all("SELECT id,target,state,substr(result,1,1024) AS result,tainted FROM tasks WHERE epoch=? AND sender=? AND source=? AND "+
-          "state NOT IN ('Pending','Claimed') ORDER BY created DESC LIMIT 12",this.epoch(w),from.id,from.incarnation)
-        return {items,results}
-      }
-      case 'send': return this.deliver(w,from,peer(w,args.surface),message(args.text),args.parent,
-        isID(args.nonce)?args.nonce:id(),now)
-      case 'cancel': return this.cancel(w,args.task,now,from.id)
+      case 'inbox': return this.inbox(w,from,args)
+      case 'send':
+        requireFact(args.nonce===undefined || isID(args.nonce),'invalid_nonce')
+        requireFact(args.parent===undefined || isID(args.parent),'invalid_parent')
+        return this.deliver(w,from,peer(w,args.surface),message(args.text),args.parent,args.nonce??id(),now)
+      case 'cancel': return this.cancel(w,args.task,now,from)
       case 'claim':
       case 'reply': {
-        const t = this.db.one<Stored>('SELECT * FROM tasks WHERE workspace=? AND id=?',w.id,String(args.task))
+        requireFact(isID(args.task),'not_recipient')
+        const t = this.db.one<Stored>('SELECT * FROM tasks WHERE workspace=? AND id=?',w.id,args.task)
         requireFact(t && t.target===from.id && t.incarnation===from.incarnation && t.epoch===this.epoch(w) && t.expires>now,'not_recipient')
         if(r.method==='reply') {
-          requireFact(t.state==='Claimed' && this.closeTask(t.id,'Completed',now,message(args.text))===1,'not_claimed')
+          const replyText = message(args.text)
+          if(t.state==='Completed' && t.result===replyText) return {ok:true,replayed:true}
+          requireFact(t.state==='Claimed' && this.closeTask(t.id,'Completed',now,replyText)===1,'not_claimed')
+          this.mem.append({
+            workspace:w.id, kind:'task', origin:'agent', tainted:true,
+            text:`Task completed (${clean(from.title||from.agent,48)}): ${clean(replyText,200)}`,
+            surfaces:[from.id], agents:[from.agent], dedupeKey:'task.completed:'+t.id, now
+          })
           return {ok:true}
+        }
+        const payload={task:t.id,text:t.text,tainted:true,expires:t.expires,sender:t.sender}
+        // Recovery is an explicit read by the original recipient. It cannot
+        // turn Pending into Claimed, renew the deadline or reopen closed work.
+        requireFact(args.recover===undefined || typeof args.recover==='boolean','invalid_request')
+        if(args.recover) {
+          requireFact(t.state==='Claimed','not_claimed')
+          return {...payload,recovered:true}
         }
         requireFact(this.db.run("UPDATE tasks SET state='Claimed' WHERE id=? AND state='Pending'",t.id)===1,'already_claimed')
         this.db.run("UPDATE outbox SET state='Claimed',updated=? WHERE id=?",now,t.id)
-        return {task:t.id,text:t.text,tainted:true,expires:t.expires,sender:t.sender}
+        return payload
+      }
+      case 'memory_wake': {
+        const budget = args.budget !== undefined && args.budget !== '' ? Number(args.budget) : WAKE_BUDGET_CHARS
+        requireFact(Number.isInteger(budget) && budget >= 200 && budget <= 6400, 'bad_range')
+        const { items, chars } = this.mem.wake(w.id, budget)
+        return { workspace:w.id, chars, items }
+      }
+      case 'memory_zoom': return { ...this.mem.zoom(w.id, args.level, args.lo) }
+      case 'memory_recall': {
+        const q = message(args.query, QUERY_LIMIT * 2)
+        return { ...this.mem.recall(w.id, q, 16) }
+      }
+      case 'memory_note': {
+        this.mem.checkAgentRate(w.id, from.id, now)
+        const leaf = this.mem.note(w.id, 'agent', args.text, now, {
+          surfaces:[from.id], agents:[from.agent],
+          tickets:typeof args.ticket === 'string' && args.ticket ? [args.ticket] : []
+        })
+        return { ok:true, seq:leaf.seq, revision:leaf.revision, tainted:true }
       }
       default: throw new Error('unsupported_method')
     }

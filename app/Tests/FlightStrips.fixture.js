@@ -32,7 +32,8 @@
       ['zsh','shell',0,'marketing/site'],
     ]),
     space('Geju','geju',[
-      ['⠴ Audit plan and summarize findings | geju','running',1],
+      // Rows older than one minute use a shared 15-second clock.
+      ['⠴ Audit plan and summarize findings | geju','running',1.5],
       ['Research cmux direction and keyboard shortcuts','ready',180],
       ['npm run dev','shell',0],
     ]),

@@ -16,8 +16,9 @@ export class Controller {
   private queue = new Scheduler()
   private relay?:ReturnType<typeof gateway>
   private expiry?:NodeJS.Timeout
-  private dirty=false
-  private refreshing?:Promise<void>
+  private refreshTail=Promise.resolve()
+  private queuedRefresh?:Promise<void>
+  private retryPublish=false
   private projectRequested=false
   private sending=false
   private last=''
@@ -28,9 +29,10 @@ export class Controller {
     this.boot=boot
     this.api=api
     this.fail=fail
-    this.mirror=new Mirror(api,boot.epoch,state=>{
+    this.mirror=new Mirror(api,boot.epoch,(state,events)=>{
+      requireFact(!this.closing,'controller_offline')
       this.store??=new Store(this.boot.database,this.boot.epoch,this.boot.gen)
-      this.store.fold(state)
+      if (this.store.fold(state,events)) this.changed()
       this.relay?.client.update(state)
     })
   }
@@ -44,7 +46,7 @@ export class Controller {
       const {gateway}=await import('./gateway.ts')
       if(this.closing)return
       const ws=this.boot.relay.workspace
-      const handle=gateway(this.boot,this.api,()=>this.store!.project(ws,this.online),body=>this.call(body))
+      const handle=gateway(this.boot,this.api,()=>this.store!.project(ws,this.online,'relay'),body=>this.call(body))
       this.relay=handle
       handle.client.update(this.mirror.value!)
       await handle.bridge.start()
@@ -60,20 +62,24 @@ export class Controller {
 
   async pulse() {
     if (this.closing) return
-    const {seq}=await this.api.call('ping')
-    if(!this.mirror.synced || seq!==this.mirror.value?.seq) await this.refresh()
+    // Before the first board lands the host permits projection, but fences ping.
+    if (this.retryPublish && !this.last) { this.changed(); return }
+    try {
+      const {seq}=await this.api.call('ping')
+      if(!this.mirror.synced || seq!==this.mirror.value?.seq) await this.refresh()
+    } catch(error) { if(!transient(error))throw error }
   }
-  async refresh() {
-    this.dirty=true
-    if(!this.refreshing) this.refreshing=this.drain().finally(()=>{this.refreshing=undefined})
-    await this.refreshing
-  }
-  private async drain() {
-    while(this.dirty && !this.closing) {
-      this.dirty=false
-      await this.mirror.refresh()
-      this.changed()
-    }
+  refresh():Promise<void> {
+    // Join a cut only before its read begins. Invalidations arriving during
+    // the read schedule ONE subsequent cut without prolonging this waiter.
+    if(this.queuedRefresh)return this.queuedRefresh
+    const cut=this.refreshTail.then(async()=>{
+      this.queuedRefresh=undefined
+      if(!this.closing)await this.mirror.refresh()
+    })
+    this.queuedRefresh=cut
+    this.refreshTail=cut.catch(()=>{})
+    return cut
   }
   private changed() {
     if(this.closing || !this.store) return
@@ -92,42 +98,63 @@ export class Controller {
     try {
       while(this.projectRequested && !this.closing) {
         this.projectRequested=false
-        // Limit chat, tasks and tickets to the selected workspace before
-        // applying SQL limits. Other workspaces cannot crowd out its history.
-        const body=this.store!.project(this.mirror.value!.current,this.online)
-        const serialized=JSON.stringify(body)
+        this.retryPublish=false
+        let serialized=''
+        const body=this.store!.project(this.mirror.value!.current,this.online,'desktop',text=>{serialized=text})
+        serialized=JSON.stringify([this.mirror.value!.current,this.mirror.value!.chiefScope])+serialized
         if(serialized===this.last)continue
-        await this.api.call('project',{body,seq:this.mirror.value?.seq})
+        try {
+          const reply=await this.api.call('project',{body,seq:this.mirror.value?.seq,current:this.mirror.value?.current,
+            chiefScope:this.mirror.value?.chiefScope})
+          if(reply.applied===false) {
+            this.last=''
+            this.retryPublish=true
+            await this.refresh()
+            continue
+          }
+        } catch(error) {
+          if(!transient(error))throw error
+          this.retryPublish=true
+          this.last=''
+          continue
+        }
         this.last=serialized
       }
     } finally {this.sending=false}
   }
 
-  async call(body:Fields):Promise<Fields> {
+  async call(body:Fields,deadline=Date.now()+1250):Promise<Fields> {
     try {
       if(body.type==='pair') {
         requireFact(this.relay && this.online,'relay_offline')
         return this.relay.bridge.sessions.createPairingCode(120000)
       }
-      const actor=body.type==='agent'?String(body.actor):String(body.type)
+      const actor=(body.type==='agent'||body.type==='cli')?String(body.actor):String(body.type)
       return await this.queue.enqueue(actor,Buffer.byteLength(JSON.stringify(body)),async()=>{
         requireFact(!this.closing && this.store,'controller_offline')
+        requireFact(Date.now()<deadline,'expired')
         // Authority for mutations comes from a current host snapshot. Recheck
         // even on quiet workspaces to catch a lost invalidation or revocation.
         await this.refresh()
         requireFact(this.mirror.synced && this.mirror.value && !this.closing,'resync_required')
         if (body.cut!==undefined) requireFact(u64(body.cut)<=u64(this.mirror.value.seq),'resync_required')
-        const result=this.store.handle(body)
-        this.changed()
+        const before=this.store.changes()
+        const result=this.store.handle(body,deadline)
+        if(body.action==='memoryInspect'||before!==this.store.changes())this.changed()
         return result
       })
     } catch(e){return {error:rejectReason(e)}}
   }
   async receive(fields:Fields) {
-    if (fields.type==='invalidate')return this.refresh()
+    if (fields.type==='invalidate') {
+      try {await this.refresh()} catch(error) {if(!transient(error))throw error}
+      return
+    }
     if (fields.type==='call') {
-      const body=await this.call(record(fields.body))
-      await this.api.call('reply',{id:fields.id,body})
+      const body=await this.call(record(fields.body),typeof fields.deadline==='number'?fields.deadline:undefined)
+      // A lost reply is recoverable by request ID. Never replay the write.
+      try {await this.api.call('reply',{id:fields.id,body})}
+      catch(error) {if(!transient(error))throw error}
     }
   }
   async stop() {
@@ -137,4 +164,8 @@ export class Controller {
     await this.relay?.bridge.stop().catch(()=>{})
     this.store?.close()
   }
+}
+
+function transient(error:unknown) {
+  return error instanceof Rejected && ['busy','outcome_unknown','slow_down'].includes(error.message)
 }

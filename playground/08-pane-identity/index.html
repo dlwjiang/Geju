@@ -1,0 +1,973 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Geju Playground 08 · Split-Pane Visual Identity &amp; Labels</title>
+<style>
+:root {
+  color-scheme: dark;
+  font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+*, *::before, *::after { box-sizing: border-box; min-width: 0; }
+html, body { margin: 0; height: 100%; background: var(--base); color: var(--text); }
+body {
+  --base: #151412; --term: #171614; --rail: #261d18; --panel: #1d1c1a; --card: #22211f; --raised: #2a2926;
+  --hair: #ffffff11; --line: #ffffff1c; --hover: #ffffff0b; --press: #ffffff16;
+  --bright: #f3f1eb; --text: #d3d1cc; --muted: #a39f98; --subtle: #84807a; --seam: #0b0908;
+  --focus: #e2b98a; --green: #34d399; --amber: #f5a524; --blue: #5e9eff; --red: #e5484d; --port: #a78bfa;
+  display: flex; flex-direction: column; overflow: hidden;
+  -webkit-user-select: none; user-select: none;
+}
+body[data-theme="stone"] {
+  --base: #131518; --term: #15171b; --rail: #1a1c20; --panel: #202226; --card: #25282e; --raised: #2e323a;
+  --focus: #accbfa; --muted: #9fa6b0; --subtle: #828892;
+}
+button, input { color: inherit; font: inherit; border: 0; background: none; margin: 0; padding: 0; }
+button { cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px; border-radius: 6px; font-size: 12px; white-space: nowrap; }
+button:focus-visible, input:focus-visible { outline: 1.5px solid var(--focus); outline-offset: -1.5px; }
+input { outline: none; -webkit-user-select: text; user-select: text; }
+.truncate { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grow { flex: 1 1 auto; }
+.mono { font-family: var(--mono); }
+
+/* 8 High-Distinction Dark Trench Identity Hues (perceptually separated on warm dark surfaces) */
+.hue-gold    { --id: #e8b85a; --id-fg: #f4d38c; --id-bg: #e8b85a1c; --id-wash: #e8b85a14; --id-bd: #e8b85a47; }
+.hue-cyan    { --id: #38bdf8; --id-fg: #7dd3fc; --id-bg: #38bdf81c; --id-wash: #38bdf814; --id-bd: #38bdf847; }
+.hue-violet  { --id: #b18cff; --id-fg: #cdb4ff; --id-bg: #b18cff1c; --id-wash: #b18cff14; --id-bd: #b18cff47; }
+.hue-emerald { --id: #34d399; --id-fg: #6ee7b7; --id-bg: #34d3991c; --id-wash: #34d39914; --id-bd: #34d39947; }
+.hue-coral   { --id: #fb7185; --id-fg: #fda4af; --id-bg: #fb71851c; --id-wash: #fb718514; --id-bd: #fb718547; }
+.hue-sapphire{ --id: #60a5fa; --id-fg: #93c5fd; --id-bg: #60a5fa1c; --id-wash: #60a5fa14; --id-bd: #60a5fa47; }
+.hue-tangerine{ --id: #fb923c; --id-fg: #fdba74; --id-bg: #fb923c1c; --id-wash: #fb923c14; --id-bd: #fb923c47; }
+.hue-teal    { --id: #2dd4bf; --id-fg: #5eead4; --id-bg: #2dd4bf1c; --id-wash: #2dd4bf14; --id-bd: #2dd4bf47; }
+.hue-none    { --id: #8b8781; --id-fg: #b6b1a9; --id-bg: #ffffff10; --id-wash: #ffffff08; --id-bd: #ffffff22; }
+
+/* ====== TOP CONTROL DECK ====== */
+.topbar {
+  flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  padding: 8px 14px; background: var(--panel); border-bottom: 1px solid var(--seam);
+}
+.brand { display: flex; align-items: center; gap: 7px; margin-right: 2px; }
+.brand-mark {
+  width: 22px; height: 22px; border-radius: 6px; background: var(--raised); border: 1px solid var(--line);
+  display: grid; place-items: center; font: 700 11px var(--mono); color: var(--focus);
+}
+.brand h1 { margin: 0; font-size: 12.5px; font-weight: 650; color: var(--bright); }
+.seg {
+  display: inline-flex; padding: 2px; border-radius: 7px; background: #00000038; border: 1px solid var(--hair); gap: 2px;
+}
+.seg button { height: 23px; padding: 0 8px; font-size: 11px; color: var(--muted); border-radius: 5px; }
+.seg button:hover { color: var(--bright); }
+.seg button[aria-pressed="true"] { background: var(--raised); color: var(--bright); box-shadow: 0 1px 2px #0005; }
+.ctl-btn {
+  height: 25px; padding: 0 9px; font-size: 11px; color: var(--text); background: var(--card);
+  border: 1px solid var(--line); border-radius: 6px;
+}
+.ctl-btn:hover { background: var(--raised); color: var(--bright); }
+.ctl-btn[aria-pressed="true"] { border-color: var(--focus); color: var(--focus); background: color-mix(in srgb, var(--focus) 12%, var(--card)); }
+.ctl-sep { width: 1px; height: 15px; background: var(--line); }
+
+/* Pattern Description Bar */
+.infobar {
+  flex: none; display: flex; align-items: center; gap: 12px; padding: 6px 14px;
+  background: #00000028; border-bottom: 1px solid var(--hair); font-size: 11.5px; color: var(--muted);
+}
+.infobar .badge-num {
+  font: 700 10px var(--mono); padding: 1.5px 6px; border-radius: 4px;
+  background: color-mix(in srgb, var(--focus) 16%, transparent); color: var(--focus);
+}
+.infobar b { color: var(--bright); font-weight: 600; }
+.infobar kbd {
+  font: 10px var(--mono); padding: 1px 5px; border-radius: 4px; background: var(--card);
+  border: 1px solid var(--line); color: var(--bright);
+}
+
+/* ====== MAIN STAGE ====== */
+.stage { flex: 1; min-height: 0; display: flex; overflow: hidden; background: var(--seam); position: relative; }
+
+/* Optional Synced Left Rail */
+.sim-rail {
+  width: 252px; flex: none; display: flex; flex-direction: column;
+  background: var(--rail); border-right: 1px solid var(--seam); padding: 10px; gap: 8px; overflow: auto;
+}
+.sim-rail.hidden { display: none; }
+.ws-card {
+  border-radius: 10px; background: #ffffff14; box-shadow: inset 0 0 0 1px #ffffff26;
+  padding: 9px 8px 8px 10px;
+}
+.ws-head { display: flex; align-items: center; gap: 6px; padding-bottom: 6px; margin-bottom: 4px; border-bottom: 1px solid #ffffff0d; }
+.ws-head b { font-size: 13.5px; color: var(--bright); }
+.ws-head span { font: 10px var(--mono); color: #ffffff55; margin-left: auto; }
+.rail-row {
+  display: flex; align-items: center; gap: 6px; width: 100%; height: 22px; padding: 0 5px;
+  border-radius: 5px; text-align: left; justify-content: flex-start; font-size: 11px; color: #ffffffaa;
+}
+.rail-row:hover { background: #ffffff0e; color: #fff; }
+.rail-row.active { background: #ffffff16; color: #fff; }
+.rail-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--id); flex: none; box-shadow: 0 0 6px color-mix(in srgb, var(--id) 55%, transparent); }
+.rail-lbl { font: 600 10px var(--mono); color: var(--id-fg); flex: none; }
+.rail-stat { margin-left: auto; font: 9.5px var(--mono); color: #ffffff58; flex: none; }
+
+/* ====== 6-PANE / 7-PANE SPLIT CANVAS (Modeled directly on Kanso Screenshot 1 + Geju Screenshot 2) ====== */
+.canvas-wrap { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; background: var(--seam); }
+.geju-toolbar {
+  flex: none; height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 12px;
+  background: var(--panel); border-bottom: 1px solid var(--seam); font-size: 12px; color: var(--muted);
+}
+.geju-toolbar b { color: var(--bright); }
+.geju-toolbar .t-pill {
+  height: 20px; padding: 0 7px; border-radius: 5px; font: 500 10.5px var(--mono);
+  background: var(--card); border: 1px solid var(--hair); color: var(--muted);
+}
+
+.split-grid {
+  flex: 1; min-height: 0; display: grid; gap: 2px; padding: 2px; background: var(--seam);
+  grid-template-rows: 46% 54%;
+}
+.row-top {
+  display: grid; gap: 2px; min-height: 0;
+  grid-template-columns: 52% 23% 25%;
+}
+.row-bot {
+  display: grid; gap: 2px; min-height: 0;
+  grid-template-columns: 28% 30% 42%;
+}
+.row-bot.seven {
+  grid-template-columns: 26% 27% 25% 22%;
+}
+
+/* ====== INDIVIDUAL PANE LEAF ====== */
+.leaf {
+  position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0;
+  background: var(--term); overflow: hidden; border-radius: 3px;
+  box-shadow: inset 0 0 0 1px #ffffff0e;
+  transition: box-shadow 0.14s ease;
+}
+.leaf.active { box-shadow: inset 0 0 0 1px #ffffff30; }
+
+/* Style 06: Uniform Full-Frame Chromatic Rim (symmetric all 4 sides — never a left stripe) */
+.mode-rim .leaf {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--id) 34%, transparent);
+}
+.mode-rim .leaf.active {
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--id) 78%, transparent);
+}
+
+/* Tab Row (Geju native pane header — 28px) */
+.tab-row {
+  flex: none; height: 28px; display: flex; align-items: center; gap: 5px; padding: 0 8px 0 6px;
+  background: #1b1a18; border-bottom: 1px solid var(--seam); position: relative;
+  transition: background 0.14s ease;
+}
+.leaf.active .tab-row { background: #211f1d; }
+
+/* Top 1.5px chromatic hairline on top edge (Styles 01, 04, 05) */
+.mode-beacon .tab-row::before,
+.mode-keycap .tab-row::before,
+.mode-dual .tab-row::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1.5px;
+  background: color-mix(in srgb, var(--id) 48%, transparent);
+}
+.mode-beacon .leaf.active .tab-row::before,
+.mode-keycap .leaf.active .tab-row::before,
+.mode-dual .leaf.active .tab-row::before {
+  background: var(--id); height: 2px;
+}
+
+/* Style 02: Atmospheric Scribble-Strip Header Wash */
+.mode-wash .tab-row {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--id) 18%, #1a1917), color-mix(in srgb, var(--id) 9%, #191816));
+  border-bottom: 1px solid color-mix(in srgb, var(--id) 28%, var(--seam));
+}
+.mode-wash .leaf.active .tab-row {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--id) 27%, #1c1b18), color-mix(in srgb, var(--id) 14%, #1a1917));
+  border-bottom: 1px solid color-mix(in srgb, var(--id) 55%, var(--seam));
+}
+
+.grip { color: #ffffff28; font: 11px var(--mono); letter-spacing: -1px; flex: none; cursor: grab; }
+.tabs { display: flex; align-items: center; gap: 3px; min-width: 0; overflow: hidden; }
+.tab {
+  height: 21px; padding: 0 7px; border-radius: 5px; display: inline-flex; align-items: center; gap: 6px;
+  font-size: 11.5px; color: var(--muted); max-width: 100%; min-width: 0;
+}
+.tab:hover { background: #ffffff0a; color: var(--bright); }
+.tab.picked { background: #ffffff10; color: var(--bright); }
+.tab.extra-tab { opacity: 0.72; }
+.tab.extra-tab:hover { opacity: 1; }
+.tab-plus { width: 19px; height: 19px; border-radius: 4px; color: #ffffff44; font-size: 13px; flex: none; }
+.tab-plus:hover { background: #ffffff10; color: var(--bright); }
+
+/* Identity Elements inside .tab-row */
+.id-btn {
+  display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 5px; border-radius: 5px;
+  flex: none; transition: background 0.12s;
+}
+.id-btn:hover { background: #ffffff14; }
+
+/* Luminous Beacon Dot */
+.beacon {
+  width: 8px; height: 8px; border-radius: 50%; background: var(--id); flex: none;
+  box-shadow: 0 0 8px color-mix(in srgb, var(--id) 65%, transparent);
+}
+.beacon.lg { width: 9px; height: 9px; }
+.beacon.ring {
+  width: 9px; height: 9px; border-radius: 50%; background: var(--id);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--id) 24%, transparent), 0 0 8px color-mix(in srgb, var(--id) 55%, transparent);
+}
+
+/* Label Typography Variants */
+.id-label-bold {
+  font-size: 11.5px; font-weight: 660; color: var(--id-fg); letter-spacing: -0.01em;
+}
+.id-pill {
+  display: inline-flex; align-items: center; gap: 5px; height: 18px; padding: 0 7px; border-radius: 99px;
+  font: 640 10.5px/1 var(--mono); color: var(--id-fg); letter-spacing: 0.01em;
+  background: var(--id-bg); box-shadow: inset 0 0 0 1px var(--id-bd);
+}
+.id-pill .pdot { width: 6px; height: 6px; border-radius: 50%; background: var(--id); flex: none; }
+
+/* Scribble Strip Nameplate (Style 02) */
+.scribble-plate {
+  display: inline-flex; align-items: center; gap: 5.5px; height: 18px; padding: 0 7px; border-radius: 4px;
+  font: 700 10px/1 var(--mono); text-transform: uppercase; letter-spacing: 0.06em;
+  color: #141311; background: var(--id);
+}
+
+/* Spatial Keycap (Style 04) */
+.keycap {
+  width: 17px; height: 17px; border-radius: 4px; display: grid; place-items: center; flex: none;
+  font: 700 10px var(--mono); color: #141311; background: var(--id);
+  box-shadow: 0 1px 0 #0006;
+}
+
+/* Live 1-line summary snippet (Style 05) */
+.live-summary {
+  font: 10.5px var(--mono); color: #ffffff62; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  padding-left: 4px; flex: 1 1 auto;
+}
+.leaf.active .live-summary { color: #ffffff88; }
+
+.sub-title { color: #ffffff52; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.leaf-state {
+  flex: none; display: inline-flex; align-items: center; gap: 4px;
+  font: 10px var(--mono); color: var(--muted); padding-left: 4px;
+}
+.sdot { width: 5.5px; height: 5.5px; border-radius: 50%; flex: none; }
+.sdot.ready   { background: var(--green); }
+.sdot.running { background: var(--amber); animation: pulse 1.8s infinite; }
+.sdot.serving { background: var(--port); }
+.sdot.shell   { background: #ffffff38; }
+@keyframes pulse { 50% { opacity: 0.35; } }
+
+/* Terminal Body (Simulated Ghostty Surface) */
+.term-body {
+  flex: 1; min-height: 0; overflow: hidden; padding: 10px 12px;
+  font: 11px/1.48 var(--mono); color: #bcb8b0; white-space: pre-wrap;
+  transition: filter 0.2s ease, opacity 0.2s ease;
+}
+body.squint .term-body { filter: blur(3.2px); opacity: 0.52; }
+.term-body .h { color: #e8e4dc; font-weight: 600; }
+.term-body .g { color: #5ec299; }
+.term-body .a { color: #e2b163; }
+.term-body .b { color: #7bb0f5; }
+.term-body .d { color: #6c6862; }
+
+/* Bottom Pane Cockpit (matching Screenshot 2) */
+.cockpit {
+  flex: none; height: 22px; display: flex; align-items: center; gap: 8px; padding: 0 10px;
+  background: #141311; border-top: 1px solid #ffffff0c; font: 10px var(--mono); color: var(--subtle);
+}
+.cockpit .m { color: #8db8ff; }
+.cockpit .m-codex { color: #6ee0b4; }
+.cockpit .ctx { margin-left: auto; color: var(--muted); }
+
+/* ====== HOLD ⌥ X-RAY HUD OVERLAY ====== */
+.xray-overlay {
+  position: absolute; inset: 0; z-index: 20; pointer-events: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  background: radial-gradient(circle at center, color-mix(in srgb, var(--id) 16%, #141311e8), #12110fec);
+  opacity: 0; transition: opacity 0.12s ease; padding: 14px; text-align: center;
+}
+body.xray .xray-overlay { opacity: 1; }
+.xray-num {
+  width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center;
+  font: 700 17px var(--mono); color: #141311; background: var(--id);
+  box-shadow: 0 4px 18px color-mix(in srgb, var(--id) 45%, transparent);
+}
+.xray-label { font-size: 16px; font-weight: 700; color: var(--bright); letter-spacing: -0.01em; }
+.xray-sub { font: 11px var(--mono); color: var(--id-fg); max-width: 92%; }
+.xray-hint { font: 10px var(--mono); color: var(--subtle); margin-top: 2px; }
+
+/* ====== COMPARE ALL 6 MINI GALLERY ====== */
+.compare-grid {
+  flex: 1; overflow: auto; padding: 16px; display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 14px; align-content: start;
+}
+.mini-study {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+  padding: 12px; display: flex; flex-direction: column; gap: 10px;
+}
+.mini-study-head { display: flex; align-items: flex-start; gap: 8px; }
+.mini-study-head h2 { margin: 0; font-size: 13px; font-weight: 650; color: var(--bright); }
+.mini-study-head p { margin: 3px 0 0; font-size: 11px; color: var(--muted); line-height: 1.4; }
+.mini-canvas {
+  height: 235px; border-radius: 7px; overflow: hidden; border: 1px solid var(--seam);
+  display: flex; flex-direction: column; background: var(--seam);
+}
+.mini-canvas .split-grid { padding: 1.5px; gap: 1.5px; }
+.mini-canvas .tab-row { height: 24px; padding: 0 6px 0 4px; gap: 4px; }
+.mini-canvas .term-body { padding: 5px 7px; font-size: 8.5px; line-height: 1.35; }
+.mini-canvas .cockpit { display: none; }
+.mini-canvas .tab { height: 18px; padding: 0 5px; font-size: 10px; }
+.mini-canvas .id-label-bold { font-size: 10px; }
+.mini-canvas .id-pill { height: 15px; padding: 0 5px; font-size: 9px; }
+.mini-canvas .scribble-plate { height: 15px; padding: 0 5px; font-size: 8.5px; }
+.mini-canvas .keycap { width: 14px; height: 14px; font-size: 8.5px; }
+.mini-canvas .leaf-state { font-size: 8.5px; }
+.mini-canvas .live-summary { font-size: 8.5px; }
+
+/* ====== INLINE IDENTITY POPOVER ====== */
+.pop-back { position: fixed; inset: 0; z-index: 50; display: none; }
+.pop-back.open { display: block; }
+.pop {
+  position: fixed; z-index: 51; width: 256px; padding: 11px;
+  background: var(--raised); border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: 0 16px 40px #000a; display: none; flex-direction: column; gap: 9px;
+}
+.pop.open { display: flex; }
+.pop-head { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; color: var(--bright); }
+.pop-head span { font: 10px var(--mono); color: var(--subtle); }
+.pop-input {
+  width: 100%; height: 28px; padding: 0 8px; border-radius: 6px;
+  background: #00000038; border: 1px solid var(--line); color: var(--bright); font: 12px var(--mono);
+}
+.pop-input:focus { border-color: var(--focus); }
+.swatch-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.swatch {
+  width: 20px; height: 20px; border-radius: 50%; background: var(--id);
+  border: 2px solid transparent; padding: 0;
+}
+.swatch[aria-pressed="true"] { border-color: #fff; transform: scale(1.12); }
+.preset-row { display: flex; flex-wrap: wrap; gap: 4px; }
+.preset-chip {
+  height: 20px; padding: 0 7px; border-radius: 5px; font: 500 10px var(--mono);
+  background: #ffffff0e; border: 1px solid #ffffff1a; color: var(--text);
+}
+.preset-chip:hover { background: #ffffff1a; color: #fff; }
+.pop-foot { display: flex; align-items: center; gap: 6px; padding-top: 4px; border-top: 1px solid var(--hair); }
+.btn-save { height: 25px; padding: 0 10px; border-radius: 6px; background: var(--focus); color: #151412; font-weight: 650; }
+.btn-quiet { height: 25px; padding: 0 8px; border-radius: 6px; color: var(--muted); }
+.btn-quiet:hover { background: var(--hover); color: var(--bright); }
+</style>
+</head>
+<body data-theme="luminance">
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark">08</div>
+    <h1>Pane Identity</h1>
+  </div>
+
+  <div class="seg" role="group" aria-label="View">
+    <button id="viewFull" aria-pressed="true">Full 6-Pane Grid</button>
+    <button id="viewCompare" aria-pressed="false">Compare All 6</button>
+  </div>
+
+  <div class="ctl-sep"></div>
+
+  <div class="seg" id="styleSeg" role="group" aria-label="Identity style">
+    <button data-style="beacon" aria-pressed="true">01 Beacon</button>
+    <button data-style="wash" aria-pressed="false">02 Scribble Wash</button>
+    <button data-style="badge" aria-pressed="false">03 Right Badge</button>
+    <button data-style="keycap" aria-pressed="false">04 Keycap + ⌥</button>
+    <button data-style="dual" aria-pressed="false">05 Role + Status</button>
+    <button data-style="rim" aria-pressed="false">06 Chromatic Rim</button>
+    <button data-style="baseline" aria-pressed="false">00 Current</button>
+  </div>
+
+  <div class="ctl-sep"></div>
+
+  <button id="btnSquint" class="ctl-btn" aria-pressed="false" title="Blur terminal text to test 50ms peripheral recognition without reading stdout">
+    Squint test
+  </button>
+  <button id="btnXray" class="ctl-btn" aria-pressed="false" title="Or hold the Option (⌥) / Alt key anywhere!">
+    Hold ⌥ HUD
+  </button>
+  <button id="btnMultiTab" class="ctl-btn" aria-pressed="false" title="Show multiple tabs inside a split pane (like Geju)">
+    Multi-tab
+  </button>
+  <button id="btnSeven" class="ctl-btn" aria-pressed="false" title="Split bottom row to 7 panes">
+    7 panes
+  </button>
+  <button id="btnRail" class="ctl-btn" aria-pressed="true" title="Show synced left rail flight strips">
+    Rail
+  </button>
+
+  <div class="grow"></div>
+
+  <button id="btnShuffle" class="ctl-btn" title="Auto-assign a fresh distinct palette across all panes">
+    Auto-color
+  </button>
+  <button id="btnTheme" class="ctl-btn">Theme: Warm</button>
+</header>
+
+<div class="infobar" id="infobar"></div>
+
+<div class="stage" id="stage"></div>
+
+<div class="pop-back" id="popBack"></div>
+<div class="pop" id="pop" role="dialog" aria-label="Edit pane label and color">
+  <div class="pop-head">
+    <b>Pane identity</b>
+    <span id="popKey">pane</span>
+  </div>
+  <input id="popInput" class="pop-input" maxlength="20" placeholder="Short label (e.g. Chengyu, iOS, Vite…)" />
+  <div class="swatch-row" id="popSwatches"></div>
+  <div class="preset-row" id="popPresets"></div>
+  <div class="pop-foot">
+    <button id="popClear" class="btn-quiet" style="color:#f08b8b">Clear</button>
+    <span class="grow"></span>
+    <button id="popCancel" class="btn-quiet">Cancel</button>
+    <button id="popSave" class="btn-save">Apply</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  const HUES = ['gold', 'cyan', 'violet', 'emerald', 'coral', 'sapphire', 'tangerine', 'teal', 'none'];
+  const PRESETS = ['Chengyu', 'Vite', 'Mac Build', 'iOS', 'Design', 'Science', 'Tests', 'API'];
+
+  const STYLES = {
+    beacon: {
+      num: '01',
+      name: 'Luminous Beacon + Top Hairline',
+      desc: 'Vibrant 9px color beacon + bold short label in the tab bar + whisper-thin 1.5px top edge hairline. Zero geometry change, instant 50ms scan.',
+    },
+    wash: {
+      num: '02',
+      name: 'Studio Console Scribble Strip',
+      desc: 'Tints each pane’s 28px header bar with a subtle atmospheric wash + crisp solid color nameplate pill (like an analog mixing console). Readable from 3 feet away.',
+    },
+    badge: {
+      num: '03',
+      name: 'Right-Anchored Role Badge',
+      desc: 'Keeps tabs completely clean on the left (great for multi-tab panes!) and places a bold color-coded pill in the empty right half of the tab row.',
+    },
+    keycap: {
+      num: '04',
+      name: 'Spatial Keycap + Hold ⌥ X-Ray HUD',
+      desc: 'Color-coded number badge (1–7) + label in each header, paired with a Hold-⌥ (Alt) spatial overlay that flashes every pane’s identity and 1-line summary.',
+    },
+    dual: {
+      num: '05',
+      name: 'Color Role + Live 1-Line Summary',
+      desc: 'Pairs a bright color dot + 1-word role with a quiet auto-extracted status headline in the empty header space so you know BOTH what a pane is AND what it just did.',
+    },
+    rim: {
+      num: '06',
+      name: 'Uniform 1px Chromatic Rim + Dot',
+      desc: 'Symmetrical 1px color-tinted perimeter around the full pane (brighter when focused) + header dot. Carves 6–7 dense terminals into unmistakable territories.',
+    },
+    baseline: {
+      num: '00',
+      name: 'Current Baseline (No Pane Identity)',
+      desc: 'Today’s monochrome tab headers — try turning on “Squint test” above to feel why 6 panes blend into one undifferentiated wall of text.',
+    },
+  };
+
+  const PANES = [
+    {
+      id: 'p1', idx: 1, label: 'Chengyu', hue: 'gold', agent: 'agy', status: 'ready', statusTxt: 'Ready',
+      tabTitle: 'agy · idioms', extraTab: 'audit-decks.mjs',
+      summary: '+96 cards → 792 total · 0 errors',
+      model: 'Gemini Neon high', ctx: '89%', cwd: '~/GitHub/RWKV',
+      text: `<span class="h">Added 48 new idioms + 48 linked scenario-to-idiom cards (96 cards total)</span> to the Chinese Idioms (Chengyu) deck, bringing it from 348 idioms / 696 cards to 396 idioms / 792 cards.
+
+<span class="h">Deduplication Summary (55 requested → 7 already in deck, 48 added)</span>
+• <span class="a">Already present (7):</span> 随遇而安, 塞翁失马, 水到渠成, 付之东流, 物极必反
+• <span class="g">Newly added (48):</span> 顺其自然, 听天由命, 随波逐流, 尽人事, 听天命, 命中注定, 顺理成章...
+
+<span class="h">Files Updated</span>
+• <span class="b">src/data/packs/chineseChengyu.ts</span>
+• <span class="b">src/components/decks/deckSeo.ts</span>
+• <span class="g">✓</span> npm run typecheck, npm test (95 test files / 773 tests passing)`
+    },
+    {
+      id: 'p2', idx: 2, label: 'Vite', hue: 'violet', agent: 'shell', status: 'serving', statusTxt: ':5173',
+      tabTitle: 'npm run dev', extraTab: 'logs',
+      summary: 'hmr reload · port 5173',
+      model: '', ctx: '', cwd: '~/GitHub/RWKV',
+      text: `<span class="d">12:48:11 AM [vite]</span> hmr update /src/components/science/ScienceLab.tsx
+<span class="d">12:49:27 AM [vite]</span> (client) page reload ios/App/CapApp-SPM/Package.swift
+<span class="g">➜</span>  Local:   <span class="b">http://localhost:5173/</span>
+<span class="d">➜</span>  Network: use --host to expose`
+    },
+    {
+      id: 'p3', idx: 3, label: 'Mac Build', hue: 'emerald', agent: 'shell', status: 'shell', statusTxt: 'shell',
+      tabTitle: 'zsh · xcodebuild', extraTab: 'codesign',
+      summary: '** BUILD SUCCEEDED ** · Kanso.app',
+      model: '', ctx: '', cwd: '~/GitHub/RWKV',
+      text: `<span class="d">PruneExplicitPrecompiledModules /tmp/kanso-mac-build/Build/Intermediates</span>
+
+<span class="g">** BUILD SUCCEEDED **</span>
+
+[mac:install] 3/3 Installing Kanso.app → /Users/davidjiang/Desktop/Kanso.app
+<span class="a">[mac:install]</span> Your new Kanso.app is already built at:
+  /tmp/kanso-mac-build/Build/Products/Release/Kanso.app
+<span class="d">davidjiang@David-J-MacBook RWKV %</span> open -R "/tmp/kanso-mac-build/..."`
+    },
+    {
+      id: 'p4', idx: 4, label: 'iOS', hue: 'cyan', agent: 'agy', status: 'ready', statusTxt: 'Ready',
+      tabTitle: 'agy · testflight', extraTab: 'cap sync',
+      summary: 'Bumped build 1.1 (20) · opened Xcode',
+      model: 'Gemini Neon high', ctx: '66%', cwd: '~/GitHub/RWKV/ios',
+      text: `<span class="h">3. Pure deterministic Anki-style fuzzing</span>
+• Instead of persisting scheduledDaysOffset on ReviewEvent, I used a pure deterministic hash of (cardId, reps) for graduated reviews ≥ 3d.
+
+<span class="b">&gt; bump the ios version and open in xcode so i can send to testflight</span>
+<span class="d">○ Thought for 26.1s · Edited 1 file (project.pbxproj)</span>
+<span class="g">Done — ready for TestFlight:</span>
+• Bumped build number in project.pbxproj:430-510: App (19 → 20)
+• Synced fresh native web bundle (KANSO_NATIVE_BUNDLE=1)
+• Opened ios/App/App.xcodeproj in Xcode.`
+    },
+    {
+      id: 'p5', idx: 5, label: 'Design', hue: 'coral', agent: 'agy', status: 'running', statusTxt: 'Working',
+      tabTitle: 'agy · fun-ui', extraTab: 'preview.html',
+      summary: '4 tactile directions · Toybox & Riso',
+      model: 'Gemini Neon high', ctx: '24%', cwd: '~/GitHub/RWKV',
+      text: `playful without feeling like generic AI-SaaS.
+
+Here’s a second self-contained playground built around tactile, fun, joyful directions:
+• <span class="b">scratch/kanso-fun-playground.html</span> (17 images &amp; 6 Riso poses inlined)
+
+<span class="h">What’s inside</span>
+• <span class="a">1 · Toybox</span> — Warm sunlit cream, chunky pressable 3D ink buttons
+• <span class="a">2 · Riso Printshop</span> — Fluorescent vermilion, riso cobalt blue
+• <span class="a">3 · Cozy Desk</span> — Hobonichi dot grid, pastel binder tabs
+• <span class="a">4 · Sunny Arcade</span> — Mechanical 3D keycap buttons`
+    },
+    {
+      id: 'p6', idx: 6, label: 'Science', hue: 'sapphire', agent: 'codex', status: 'ready', statusTxt: 'Ready',
+      tabTitle: 'codex · science', extraTab: 'benchmarks.ts',
+      summary: '0 em dashes · npm run build passed',
+      model: 'GPT-6.3-Astra med', ctx: '41%', cwd: '~/GitHub/RWKV',
+      text: `• <span class="b">src/components/science/ScienceLab.tsx</span>
+  - “Kanso handles the timing behind every card.”
+• <span class="b">src/components/science/FeelSimulator.tsx</span>
+  - “feels effortless” → “a fast 1.2s recall”
+• <span class="b">src/data/benchmarks.ts</span>
+  - Replaced “Kanso is budget-first” with direct phrasing in EN and ZH.
+
+<span class="h">Verification</span>
+• <span class="g">✓</span> Regex scan across src/components/science/*.tsx: 0 em dashes
+• <span class="g">✓</span> npm run typecheck and npm run build (123 routes) exited cleanly.`
+    },
+    {
+      id: 'p7', idx: 7, label: 'Tests', hue: 'tangerine', agent: 'shell', status: 'running', statusTxt: 'Working',
+      tabTitle: 'vitest --watch', extraTab: 'zsh',
+      summary: '773/773 passing · watch mode',
+      model: '', ctx: '', cwd: '~/GitHub/RWKV',
+      text: `<span class="g">✓</span> src/data/__tests__/packs.test.ts (142 tests) 38ms
+<span class="g">✓</span> src/utils/__tests__/pinyinRuby.test.ts (68 tests) 19ms
+<span class="g">✓</span> src/engine/__tests__/fsrs.test.ts (211 tests) 54ms
+
+ <span class="h">Test Files</span>  <span class="g">95 passed</span> (95)
+      <span class="h">Tests</span>  <span class="g">773 passed</span> (773)
+   <span class="d">Watching for file changes...</span>`
+    },
+  ];
+
+  const state = {
+    view: 'full',       // 'full' | 'compare'
+    style: 'beacon',
+    activeId: 'p1',
+    squint: false,
+    xray: false,
+    multiTab: false,
+    seven: false,
+    showRail: true,
+    theme: 'luminance',
+    panes: structuredClone(PANES),
+  };
+
+  function esc(s) {
+    return String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+  }
+
+  function visiblePanes() {
+    return state.seven ? state.panes : state.panes.slice(0, 6);
+  }
+
+  function renderTabRow(p, style) {
+    const label = p.label;
+    const isBaseline = style === 'baseline';
+    const hasId = !isBaseline && (label || p.hue !== 'none');
+
+    let leftId = '';
+    let rightBadge = '';
+    let midSummary = '';
+
+    if (style === 'beacon') {
+      leftId = `
+        <button class="id-btn" data-edit="${p.id}" title="Click to change color or label">
+          <i class="beacon ring"></i>
+          ${label ? `<span class="id-label-bold">${esc(label)}</span>` : ''}
+        </button>
+      `;
+    } else if (style === 'wash') {
+      leftId = `
+        <button class="id-btn" data-edit="${p.id}" style="padding:0 2px" title="Click to change color or label">
+          ${label
+            ? `<span class="scribble-plate">${esc(label)}</span>`
+            : `<i class="beacon lg"></i>`}
+        </button>
+      `;
+    } else if (style === 'badge') {
+      rightBadge = `
+        <button class="id-btn" data-edit="${p.id}" style="padding:0" title="Click to change color or label">
+          <span class="id-pill"><i class="pdot"></i>${esc(label || 'Tag pane')}</span>
+        </button>
+      `;
+    } else if (style === 'keycap') {
+      leftId = `
+        <button class="id-btn" data-edit="${p.id}" style="padding:0 3px" title="Click to change color or label">
+          <span class="keycap">${p.idx}</span>
+          ${label ? `<span class="id-label-bold">${esc(label)}</span>` : ''}
+        </button>
+      `;
+    } else if (style === 'dual') {
+      leftId = `
+        <button class="id-btn" data-edit="${p.id}" title="Click to change color or label">
+          <span class="id-pill"><i class="pdot"></i>${esc(label || p.agent)}</span>
+        </button>
+      `;
+      midSummary = `<span class="live-summary">${esc(p.summary)}</span>`;
+    } else if (style === 'rim') {
+      leftId = `
+        <button class="id-btn" data-edit="${p.id}" title="Click to change color or label">
+          <i class="beacon lg"></i>
+          ${label ? `<span class="id-label-bold">${esc(label)}</span>` : ''}
+        </button>
+      `;
+    }
+
+    const showTabTitle = style === 'baseline' || style === 'badge' || state.multiTab;
+    const secondaryTitle = !showTabTitle && style !== 'dual'
+      ? `<span class="sub-title truncate">${esc(p.tabTitle)}</span>`
+      : '';
+
+    const extraTab = state.multiTab
+      ? `<button class="tab extra-tab" data-select="${p.id}"><span class="truncate">${esc(p.extraTab)}</span></button>`
+      : '';
+
+    return `
+      <div class="tab-row">
+        <span class="grip">⋮⋮</span>
+        ${leftId}
+        <div class="tabs">
+          ${showTabTitle ? `
+            <button class="tab picked" data-select="${p.id}">
+              ${isBaseline ? `<span style="opacity:.55">${p.agent === 'shell' ? '&gt;_' : '◉'}</span>` : ''}
+              <span class="truncate">${esc(p.tabTitle)}</span>
+            </button>
+          ` : secondaryTitle}
+          ${extraTab}
+        </div>
+        <button class="tab-plus" title="New tab in pane">+</button>
+        ${midSummary || '<div class="grow"></div>'}
+        ${rightBadge}
+        <div class="leaf-state">
+          <i class="sdot ${p.status}"></i>
+          <span>${esc(p.statusTxt)}</span>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderPane(p, style, interactive = true) {
+    const hueClass = style === 'baseline' ? 'hue-none' : `hue-${p.hue}`;
+    const isActive = p.id === state.activeId;
+    const isCodex = p.agent === 'codex';
+    return `
+      <section class="leaf ${hueClass}${isActive ? ' active' : ''}" data-pane="${p.id}">
+        ${renderTabRow(p, style)}
+        <div class="term-body" data-select="${p.id}">${p.text}</div>
+        ${p.model ? `
+          <div class="cockpit">
+            <span class="${isCodex ? 'm-codex' : 'm'}">✦ ${esc(p.model)}</span>
+            <span>auto</span>
+            <span class="ctx">${esc(p.ctx)} · ${esc(p.cwd)}</span>
+          </div>
+        ` : ''}
+        ${interactive ? `
+          <div class="xray-overlay">
+            <div class="xray-num">${p.idx}</div>
+            <div class="xray-label">${esc(p.label || p.tabTitle)}</div>
+            <div class="xray-sub">${esc(p.summary)}</div>
+            <div class="xray-hint">${esc(p.tabTitle)} · ${esc(p.statusTxt)}</div>
+          </div>
+        ` : ''}
+      </section>
+    `;
+  }
+
+  function renderSplitGrid(style, interactive = true) {
+    const list = visiblePanes();
+    const top = list.slice(0, 3);
+    const bot = list.slice(3);
+    return `
+      <div class="split-grid mode-${style}">
+        <div class="row-top">
+          ${top.map(p => renderPane(p, style, interactive)).join('')}
+        </div>
+        <div class="row-bot${bot.length > 3 ? ' seven' : ''}">
+          ${bot.map(p => renderPane(p, style, interactive)).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderRail() {
+    const list = visiblePanes();
+    const isBase = state.style === 'baseline';
+    return `
+      <aside class="sim-rail${state.showRail ? '' : ' hidden'}">
+        <div class="ws-card">
+          <div class="ws-head">
+            <b>Kanso</b>
+            <span>${list.length} panes</span>
+          </div>
+          ${list.map(p => `
+            <button class="rail-row ${isBase ? 'hue-none' : 'hue-' + p.hue}${p.id === state.activeId ? ' active' : ''}" data-select="${p.id}">
+              <i class="rail-dot"></i>
+              ${!isBase && p.label ? `<span class="rail-lbl">${esc(p.label)}</span>` : ''}
+              <span class="truncate" style="opacity:${!isBase && p.label ? '.62' : '.9'}">${esc(p.tabTitle)}</span>
+              <span class="rail-stat">${esc(p.statusTxt)}</span>
+            </button>
+          `).join('')}
+        </div>
+        <div style="padding:4px 6px;font-size:11px;color:#ffffff58;line-height:1.45">
+          <b style="color:#ffffffaa">Unified color map:</b> each pane’s color dot + label syncs between its split header and its sidebar row. Click any colored dot/label in a pane header to customize.
+        </div>
+      </aside>
+    `;
+  }
+
+  function renderFull() {
+    const active = state.panes.find(p => p.id === state.activeId) || state.panes[0];
+    return `
+      ${renderRail()}
+      <div class="canvas-wrap">
+        <div class="geju-toolbar">
+          <b>Kanso</b>
+          <span style="opacity:.45">›</span>
+          <span class="hue-${active.hue}" style="display:inline-flex;align-items:center;gap:5px;color:var(--id-fg)">
+            ${state.style !== 'baseline' ? '<i class="beacon" style="width:7px;height:7px"></i>' : ''}
+            ${esc(active.label || active.tabTitle)}
+          </span>
+          <div class="grow"></div>
+          <span class="t-pill">Click any dot/label to edit</span>
+          <span class="t-pill">Hold ⌥ for X-Ray HUD</span>
+        </div>
+        ${renderSplitGrid(state.style, true)}
+      </div>
+    `;
+  }
+
+  function renderCompare() {
+    const keys = ['beacon', 'wash', 'badge', 'keycap', 'dual', 'rim'];
+    return `
+      <div class="compare-grid">
+        ${keys.map(k => {
+          const meta = STYLES[k];
+          return `
+            <article class="mini-study">
+              <div class="mini-study-head">
+                <div style="flex:1">
+                  <h2><span style="color:var(--focus);font-family:var(--mono);margin-right:6px">${meta.num}</span>${meta.name}</h2>
+                  <p>${meta.desc}</p>
+                </div>
+                <button class="ctl-btn" data-pick-style="${k}">Open full →</button>
+              </div>
+              <div class="mini-canvas">
+                ${renderSplitGrid(k, false)}
+              </div>
+            </article>
+          `;
+        }).join('')}
+      </div>
+    `;
+  }
+
+  function render() {
+    document.body.dataset.theme = state.theme;
+    document.body.classList.toggle('squint', state.squint);
+    document.body.classList.toggle('xray', state.xray);
+
+    document.getElementById('viewFull').setAttribute('aria-pressed', String(state.view === 'full'));
+    document.getElementById('viewCompare').setAttribute('aria-pressed', String(state.view === 'compare'));
+    document.getElementById('btnSquint').setAttribute('aria-pressed', String(state.squint));
+    document.getElementById('btnXray').setAttribute('aria-pressed', String(state.xray));
+    document.getElementById('btnMultiTab').setAttribute('aria-pressed', String(state.multiTab));
+    document.getElementById('btnSeven').setAttribute('aria-pressed', String(state.seven));
+    document.getElementById('btnRail').setAttribute('aria-pressed', String(state.showRail));
+    document.getElementById('btnTheme').textContent = state.theme === 'luminance' ? 'Theme: Warm' : 'Theme: Stone';
+
+    document.querySelectorAll('[data-style]').forEach(b => {
+      b.setAttribute('aria-pressed', String(b.dataset.style === state.style));
+    });
+
+    const meta = STYLES[state.style];
+    document.getElementById('infobar').innerHTML = state.view === 'full'
+      ? `<span class="badge-num">${meta.num}</span><b>${meta.name}</b><span>— ${meta.desc}</span><span class="grow"></span><span>Tip: Try <b>Squint test</b> or hold <kbd>⌥ Option</kbd></span>`
+      : `<span class="badge-num">6-UP</span><b>Side-by-side 6-pane recognition test</b><span>— Toggle <b>Squint test</b> to see which style pops instantly without reading terminal text.</span>`;
+
+    document.getElementById('stage').innerHTML = state.view === 'full' ? renderFull() : renderCompare();
+  }
+
+  // ---- Identity Popover ----
+  let editId = null;
+  let editHue = 'gold';
+  const pop = document.getElementById('pop');
+  const popBack = document.getElementById('popBack');
+  const popInput = document.getElementById('popInput');
+  const popSwatches = document.getElementById('popSwatches');
+  const popPresets = document.getElementById('popPresets');
+
+  function openPop(paneId, x, y) {
+    const p = state.panes.find(item => item.id === paneId);
+    if (!p) return;
+    editId = paneId;
+    editHue = p.hue;
+    document.getElementById('popKey').textContent = `pane #${p.idx}`;
+    popInput.value = p.label;
+    renderPopSwatches();
+    popPresets.innerHTML = PRESETS.map(name => `<button class="preset-chip" data-preset="${esc(name)}">${esc(name)}</button>`).join('');
+    popBack.classList.add('open');
+    pop.classList.add('open');
+    pop.style.left = Math.max(10, Math.min(x, window.innerWidth - 270)) + 'px';
+    pop.style.top = Math.max(10, Math.min(y, window.innerHeight - 210)) + 'px';
+    popInput.focus();
+    popInput.select();
+  }
+
+  function renderPopSwatches() {
+    popSwatches.innerHTML = HUES.map(h =>
+      `<button class="swatch hue-${h}" data-hue="${h}" aria-pressed="${editHue === h}" title="${h}"></button>`
+    ).join('');
+  }
+
+  function closePop() {
+    editId = null;
+    popBack.classList.remove('open');
+    pop.classList.remove('open');
+  }
+
+  function savePop(label, hue) {
+    const p = state.panes.find(item => item.id === editId);
+    if (!p) return;
+    p.label = label.trim().slice(0, 20);
+    p.hue = hue;
+    closePop();
+    render();
+  }
+
+  // ---- Controls ----
+  document.getElementById('viewFull').onclick = () => { state.view = 'full'; render(); };
+  document.getElementById('viewCompare').onclick = () => { state.view = 'compare'; render(); };
+  document.querySelectorAll('[data-style]').forEach(b => b.onclick = () => {
+    state.style = b.dataset.style;
+    state.view = 'full';
+    render();
+  });
+  document.getElementById('btnSquint').onclick = () => { state.squint = !state.squint; render(); };
+  document.getElementById('btnXray').onclick = () => { state.xray = !state.xray; render(); };
+  document.getElementById('btnMultiTab').onclick = () => { state.multiTab = !state.multiTab; render(); };
+  document.getElementById('btnSeven').onclick = () => { state.seven = !state.seven; render(); };
+  document.getElementById('btnRail').onclick = () => { state.showRail = !state.showRail; render(); };
+  document.getElementById('btnTheme').onclick = () => {
+    state.theme = state.theme === 'luminance' ? 'stone' : 'luminance';
+    render();
+  };
+  document.getElementById('btnShuffle').onclick = () => {
+    const pool = ['gold', 'cyan', 'violet', 'emerald', 'coral', 'sapphire', 'tangerine', 'teal'];
+    const offset = Math.floor(Math.random() * pool.length);
+    state.panes.forEach((p, i) => { p.hue = pool[(i + offset) % pool.length]; });
+    render();
+  };
+
+  document.getElementById('stage').addEventListener('click', e => {
+    const pickStyle = e.target.closest('[data-pick-style]');
+    if (pickStyle) {
+      state.style = pickStyle.dataset.pickStyle;
+      state.view = 'full';
+      render();
+      return;
+    }
+    const editBtn = e.target.closest('[data-edit]');
+    if (editBtn) {
+      e.stopPropagation();
+      const r = editBtn.getBoundingClientRect();
+      openPop(editBtn.dataset.edit, r.left, r.bottom + 6);
+      return;
+    }
+    const sel = e.target.closest('[data-select]');
+    if (sel) {
+      state.activeId = sel.dataset.select;
+      render();
+    }
+  });
+
+  document.getElementById('stage').addEventListener('contextmenu', e => {
+    const leaf = e.target.closest('[data-pane]');
+    if (!leaf) return;
+    e.preventDefault();
+    openPop(leaf.dataset.pane, e.clientX, e.clientY);
+  });
+
+  popBack.onclick = closePop;
+  document.getElementById('popCancel').onclick = closePop;
+  document.getElementById('popClear').onclick = () => savePop('', 'none');
+  document.getElementById('popSave').onclick = () => savePop(popInput.value, editHue);
+  popInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); savePop(popInput.value, editHue); }
+    if (e.key === 'Escape') { e.preventDefault(); closePop(); }
+  });
+  popSwatches.addEventListener('click', e => {
+    const b = e.target.closest('[data-hue]');
+    if (!b) return;
+    editHue = b.dataset.hue;
+    renderPopSwatches();
+  });
+  popPresets.addEventListener('click', e => {
+    const b = e.target.closest('[data-preset]');
+    if (!b) return;
+    popInput.value = b.dataset.preset;
+    savePop(popInput.value, editHue);
+  });
+
+  // Real Hold-Option (Alt) key for X-Ray HUD
+  window.addEventListener('keydown', e => {
+    if (e.key === 'Alt' && !editId && state.view === 'full' && !state.xray) {
+      state.xray = true;
+      document.body.classList.add('xray');
+      document.getElementById('btnXray').setAttribute('aria-pressed', 'true');
+    }
+    if (e.key === 'Escape' && editId) closePop();
+  });
+  window.addEventListener('keyup', e => {
+    if (e.key === 'Alt' && state.xray) {
+      state.xray = false;
+      document.body.classList.remove('xray');
+      document.getElementById('btnXray').setAttribute('aria-pressed', 'false');
+    }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

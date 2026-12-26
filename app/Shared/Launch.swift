@@ -34,17 +34,20 @@ struct Launch {
         case .codex:
             if !args.contains(where:{$0.contains("hooks")}) {
                 // A single CLI layer, without disabling Codex's hook trust prompt.
-                for event in common {
+                for event in common + ["Interrupt","SessionEnd"] {
                     injected += ["-c","hooks.\(event)=[{hooks=[{type=\"command\",command='''\(hook(event))'''}]}]"]
                 }
             }
             if mcp && !args.contains(where:{$0.contains("mcp_servers.geju")}) {
                 injected += ["-c",#"mcp_servers.geju.command="geju""#,"-c",#"mcp_servers.geju.args=["mcp"]"#,
-                             "-c",#"mcp_servers.geju.env_vars=["GEJU_SOCK","GEJU_SURFACE","GEJU_LAUNCH","GEJU_BIN"]"#]
+                             "-c",#"mcp_servers.geju.env_vars=["GEJU_SOCK","GEJU_SURFACE","GEJU_LAUNCH","GEJU_BIN","GEJU_CHIEF"]"#]
             }
         case .claude:
             if !args.contains(where:{$0.hasPrefix("--settings")}) {
-                injected += ["--settings", config(["hooks":hooks(common + ["PostToolUseFailure","SessionEnd"],timeout:55)])]
+                injected += ["--settings", config([
+                    "hooks": hooks(common + ["PostToolUseFailure","SessionEnd"],timeout:55),
+                    "statusLine": ["type":"command","command":"\"$GEJU_BIN\" statusline"]
+                ])]
             }
             if mcp && !args.contains(where:{$0.hasPrefix("--mcp-config")}) {
                 injected += ["--mcp-config",config(["mcpServers":["geju":["command":"geju","args":["mcp"]]]])]
@@ -52,7 +55,7 @@ struct Launch {
         case .agy:
             if !args.contains(where:{$0.hasPrefix("--settings")}) {
                 injected += ["--settings",config(["statusLine":["type":"command","command":"\"$GEJU_BIN\" statusline",
-                                                                  "stack_with_default":true]])]
+                                                                  "stack_with_default":false]])]
             }
         case .gemini, .shell: break
         }
@@ -92,20 +95,70 @@ struct Launch {
             value.utf8.allSatisfy { (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || $0 == 45 || $0 == 95 }
     }
 
+    // Keep identifiers lossless. Dropping a malformed turn, worker or request ID
+    // would turn scoped callbacks into anonymous events against the current turn.
+    private static let identifiers = [
+        "conversationId","session_id","conversation_id","thread_id","rootConversationId","root_conversation_id",
+        "parentConversationId","parent_conversation_id","agent_id","agentId","subagent_id","childId",
+        "turnId","turn_id","turn_uuid","parent_turn_id","parentTurnId",
+        "tool_use_id","toolUseId","toolCallId","request_id","event_id","eventId"
+    ]
+    private static let flags = ["fullyIdle","fully_idle","tool_confirmation_pending","toolConfirmationPending",
+                                "run_in_background","runInBackground","is_background","isBackground","detached"]
+    private static let counts = ["task_count","taskCount","subagent_count","subagentCount"]
+    static func validLifecycle(_ payload:JSON) -> Bool {
+        func validID(_ value:Any?) -> Bool {
+            if value == nil || value is NSNull { return true }
+            guard let s = value as? String else { return false }
+            return s.unicodeScalars.count <= 160 && clean(s) == s
+        }
+        guard payload["invalidLifecycle"] == nil,
+              identifiers.allSatisfy({validID(payload[$0])}),
+              validID((payload["toolCall"] as? JSON)?["id"]) else { return false }
+        for key in flags {
+            if let v = payload[key], !(v is NSNull), StatusLine.boolValue(v) == nil { return false }
+        }
+        for key in counts {
+            if let v = payload[key], !(v is NSNull) {
+                guard let d = StatusLine.numDouble(v), let n = Int(exactly:d), n >= 0 else { return false }
+            }
+        }
+        if let sub = payload["subagents"], !(sub is NSNull), !(sub is [Any]) {
+            guard let d = StatusLine.numDouble(sub), let n = Int(exactly:d), n >= 0 else { return false }
+        }
+        return true
+    }
+
     static func reduced(_ payload:JSON) -> JSON {
         var minimal:JSON = [:]
-        for key in ["hook_event_name","hookEventName","event","tool_name","conversationId","session_id","conversation_id",
-                    "thread_id","rootConversationId","parentConversationId","agent_id","subagent_id","childId","turnId",
-                    "turn_id","turn_uuid","tool_use_id","toolCallId","request_id","terminationReason","termination_reason",
-                    "notificationType","notification_type","agent_state","agentState","conversation_title","event_id","eventId"] {
+        if !validLifecycle(payload) { minimal["invalidLifecycle"] = true }
+        for key in identifiers + ["hook_event_name","hookEventName","event","tool_name","terminationReason","termination_reason",
+                                  "notificationType","notification_type","agent_state","agentState","conversation_title"] {
             if let s = payload[key] as? String { minimal[key] = clean(s) }
         }
-        for key in ["fullyIdle","task_count","taskCount","tool_confirmation_pending","toolConfirmationPending"] {
+        for key in flags + counts {
             if let n = payload[key] as? NSNumber { minimal[key] = n }
+        }
+        if minimal["subagent_count"] == nil && minimal["subagentCount"] == nil,
+           let count = StatusLine.activeSubagentCount(payload["subagents"]) {
+            minimal["subagent_count"] = count
         }
         if let error = payload["error"], !(error is NSNull) { minimal["error"] = (error as? Bool) ?? true }
         if let call = payload["toolCall"] as? JSON {
             minimal["toolCall"] = ["name":clean(call["name"] as? String ?? ""),"id":clean(call["id"] as? String ?? "")]
+        }
+        let telemetry = StatusLine.telemetry(payload)
+        if !telemetry.model.isEmpty { minimal["model_name"] = telemetry.model }
+        if !telemetry.effort.isEmpty { minimal["model_effort"] = telemetry.effort }
+        if !telemetry.mode.isEmpty { minimal["cycle_mode"] = telemetry.mode }
+        if let ctx = telemetry.contextPct { minimal["context_pct"] = ctx }
+        if let over200k = telemetry.exceeds200k { minimal["exceeds_200k_tokens"] = over200k }
+        if let quota = telemetry.quotaPct { minimal["quota_pct"] = quota }
+        if let resetSec = telemetry.quotaResetSec { minimal["quota_reset_seconds"] = resetSec }
+        if let sandbox = telemetry.sandbox { minimal["sandbox"] = sandbox }
+        if let cost = telemetry.costUsd {
+            minimal["cost_usd"] = cost
+            if telemetry.costEstimated == true { minimal["cost_estimated"] = true }
         }
         return minimal
     }

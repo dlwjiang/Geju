@@ -50,22 +50,47 @@ test('the native CLI resolves the current NVM-style PATH, preserves argv and dro
     assert.match(missing.stderr,/current PATH/)
   } finally {cleanup()}
 })
-test('the scoped stdio CLI advertises its six tools and fails closed without a geju launch',()=>{
+test('the scoped stdio CLI advertises its ten tools and fails closed without a geju launch',()=>{
   const frames=[
     {id:1,method:'initialize',params:{protocolVersion:'2025-06-18'}},
     {method:'notifications/initialized'},
     {id:2,method:'tools/list'},
     {id:3,method:'tools/call',params:{name:'inbox',arguments:{}}},
-    {id:4,method:'tools/call',params:{name:'keys',arguments:{}}},
-    {id:5,method:'ping'}
+    {id:4,method:'tools/call',params:{name:'memory_wake',arguments:{}}},
+    {id:5,method:'tools/call',params:{name:'keys',arguments:{}}},
+    {id:6,method:'ping'}
   ]
   const result=spawnSync(cli,['mcp'],{env:common,encoding:'utf8',input:frames.map(frame=>JSON.stringify({jsonrpc:'2.0',...frame})+'\n').join('')})
   assert.equal(result.status,0,result.stderr)
   const replies=result.stdout.trim().split('\n').map(line=>JSON.parse(line))
-  assert.equal(replies.length,5)
+  assert.equal(replies.length,6)
   assert.equal(replies[0].result.protocolVersion,'2025-06-18')
-  assert.deepEqual(replies[1].result.tools.map((tool:{name:string})=>tool.name),['peers','inbox','send','claim','reply','cancel'])
+  assert.deepEqual(replies[1].result.tools.map((tool:{name:string})=>tool.name),[
+    'peers','inbox','send','claim','reply','cancel',
+    'memory_wake','memory_zoom','memory_recall','memory_note'
+  ])
   assert.equal(replies[2].result.content[0].text,'outside_geju')
-  assert.equal(replies[3].result.content[0].text,'unknown_tool')
-  assert.deepEqual(replies[4].result,{})
+  assert.equal(replies[3].result.content[0].text,'outside_geju')
+  assert.equal(replies[4].result.content[0].text,'unknown_tool')
+  assert.deepEqual(replies[5].result,{})
+})
+test('geju statusline renders the Dark Trench ANSI chip bar immediately even without a live host socket',()=>{
+  const payload=JSON.stringify({
+    model:{display_name:'Gemini Neon (High)',id:'gemini-4-neon-high'},
+    agent_state:'idle',
+    cycle_mode:'auto',
+    sandbox:{enabled:true},
+    vcs:{branch:'main',dirty:false},
+    context_window:{used_percentage:60},
+    quota:{neon:{remaining_fraction:0,reset_in_seconds:338400}},
+    terminal_width:120
+  })
+  const env={...common,GEJU_SOCK:'/tmp/geju-missing-test.sock',GEJU_LAUNCH:'dead-launch',GEJU_SURFACE:'s1'}
+  const result=spawnSync(cli,['statusline'],{env,encoding:'utf8',input:payload})
+  assert.equal(result.status,0,result.stderr)
+  assert.ok(result.stdout.endsWith('\n'))
+  assert.match(result.stdout,/\x1b\[38;2;/)
+  for (const token of ['●','Gemini Neon','▪▪▪','▫','auto','sandbox','main','60%','◔ 0%','3d22h']) {
+    assert.ok(result.stdout.includes(token),`missing ${token} in ${JSON.stringify(result.stdout)}`)
+  }
 })

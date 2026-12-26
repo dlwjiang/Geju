@@ -1,0 +1,1085 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Completion signals · Geju playground</title>
+  <style>
+    * { box-sizing:border-box }
+    :root {
+      color-scheme:dark;
+      --bg:#131314; --line:#333336; --label:#aaa9af; --white:#f3f2ef;
+      --gold:#e4b982; --green:#52d6aa; --orange:#ffb352;
+      --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+      --a:#5ca7ff; --b:#5ca7ff; --stroke:2px; --beat:600ms;
+      font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+      background:var(--bg); color:var(--white); -webkit-font-smoothing:antialiased;
+    }
+    [hidden] { display:none !important }
+    body,h1,p,fieldset,legend { margin:0; padding:0; border:0 }
+    body { min-height:100vh }
+    main { width:min(92%,1460px); margin:auto; padding-bottom:17px }
+    .symbols,.sr { position:absolute; width:1px; height:1px; clip-path:inset(100%); overflow:hidden }
+    svg { display:block; width:16px; height:16px; flex:none; stroke:currentColor; stroke-width:1.7;
+      fill:none; stroke-linejoin:round; stroke-linecap:round }
+    button { font:inherit; font-weight:520; font-size:13px; color:inherit; cursor:pointer; white-space:nowrap;
+      display:inline-flex; align-items:center; justify-content:center; gap:8px; height:36px; padding:0 14px;
+      background:#242426; border:1px solid #404043; border-radius:8px }
+    button:hover:enabled { background:#303033; color:#fff }
+    button:disabled { cursor:default; opacity:.44 }
+    button:active:enabled { background:#222224 }
+    button.quiet { color:var(--label); background:none; border:0; padding:0 8px; border-radius:5px; height:28px }
+    button.primary { color:#161616; background:#efede7; border-color:#efede7; min-width:125px; font-weight:620 }
+    button.primary:hover:enabled { background:#fff; color:#19191b }
+    button.primary:active:enabled { background:#cdcac5 }
+    button.primary svg { width:14px; height:14px }
+    button:focus-visible, input:focus-visible, label:has(input:focus-visible) {
+      outline:2px solid #d2e8ff; outline-offset:3px
+    }
+    .intro,.toolbar,.project,.project span,.actions,.eyebrow,.lights,footer,.summary,.measure,.rack,.colors,.motion,#swatches,.custom {
+      display:flex; align-items:center
+    }
+    .intro,.measure,.rack { justify-content:space-between }
+    header { min-height:64px; border-bottom:1px solid var(--line); display:grid; grid-template-columns:1fr auto 1fr; align-items:center }
+    #reset { justify-self:end }
+    .eyebrow { gap:10px; color:var(--label); font-weight:500; font-size:13px }
+    .eyebrow .logo { height:24px; width:24px; color:var(--gold); stroke-width:3.15; stroke-linecap:square }
+    .eyebrow b { font-size:19px; letter-spacing:-.8px; margin-left:-3px; color:var(--white) }
+    .eyebrow i { font-style:normal; color:#65646a; margin:0 4px }
+    .eyebrow span { font:12px var(--mono) }
+    .segments { display:flex; gap:2px; background:#1d1d1f; border:1px solid #313135; border-radius:9px; padding:3px; clear:both }
+    .segments :is(button,label) { flex:1; position:relative; border-radius:6px; cursor:pointer }
+    .segments :is(button,span) { color:var(--label); border:0; background:transparent; padding:0 13px; height:28px; font-weight:520; font-size:12px; line-height:28px; text-align:center }
+    .segments span { display:block; border-radius:5px }
+    .segments label:hover span,.segments button:hover:enabled { color:#eee; background:#29292c }
+    .segments input:checked+span,.segments button:is([aria-pressed=true], [aria-pressed=true]:hover:enabled) {
+      background:#39393c; color:#fff; box-shadow:inset 0 1px 0 #ffffff0c,0 1px 3px #0003
+    }
+    .segments button svg { height:14px; width:14px }
+    .intro { gap:18px; margin:clamp(20px,3.5vh,38px) 0 22px }
+    h1 { font-size:clamp(28px,2.6vw,39px); font-weight:600; line-height:1.12; letter-spacing:-.046em }
+    p { font-size:13.5px; color:var(--label); margin-top:7px }
+    .actions { gap:9px; flex:none }
+    .rack { gap:12px; margin-bottom:21px; flex-wrap:wrap }
+    .caption,legend { color:#d7d7db; font-weight:550; font-size:13px }
+    .colors,.motion { gap:14px }
+    #swatches { gap:9px }
+    #swatches button {
+      height:22px; width:22px; padding:0; border:none; background:linear-gradient(125deg,var(--a) 12%,var(--b) 86%);
+      border-radius:50%; position:relative; box-shadow:inset 0 0 0 1px #ffffff1a; flex:none;
+    }
+    #swatches button:first-child { margin-right:11px; background:conic-gradient(#fc6c90,#ffb475,#fff27a,#61f8b0,#39a7ff,#ad73ff,#fc6c90) }
+    #swatches button:first-child::after { content:""; position:absolute; width:1px; background:var(--line); top:1px; bottom:1px; right:-11px }
+    #swatches button[aria-pressed=true] { outline:1.5px solid #f6f4f1; outline-offset:3px }
+    #swatches button:focus-visible { outline:2px dashed white; outline-offset:3px }
+    #swatches button:hover { transform:scale(1.1) }
+    .custom { background:#202022; border:1px solid #3b3b40; border-radius:7px; height:31px; padding-right:6px; gap:2px }
+    .custom:focus-within,.custom.picked { border-color:#a3a2ac }
+    .custom label { width:30px; height:29px; display:grid; place-items:center; position:relative; color:#d4d4db }
+    .custom svg { pointer-events:none }
+    .custom input[type=color] { opacity:0; position:absolute; inset:0; padding:0; margin:0; width:100%; height:100%; cursor:pointer }
+    #hex { width:60px; padding:0; background:none; border:0; font:12px var(--mono); color:var(--white); text-transform:uppercase; outline:none }
+    #hex::placeholder { font:12px -apple-system,sans-serif; text-transform:none; color:#b4b3bb }
+    #hex[aria-invalid=true] { color:#ff9988 }
+    #tempo button { padding:0 12px }
+    #gallery { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px }
+    .study { display:flex; flex-direction:column; gap:0; align-items:stretch; min-width:0; overflow:hidden; position:relative;
+      border-radius:11px; padding:0; height:clamp(164px,calc((100vh - 298px) / 3),222px); text-align:left;
+      border:1px solid #39393e; background:#111113; box-shadow:0 4px 12px #0002 }
+    .study:hover:enabled,.study:focus-visible { border-color:var(--lit); background:#111113 }
+    .study .screen { padding:clamp(13px,1.25vw,20px); font:12px/1.65 var(--mono); letter-spacing:-.02em; background:#101012 }
+    .study-title { display:flex; align-items:center; flex:none; height:36px; gap:10px; padding:0 13px;
+      color:#edecf0; font-weight:550; font-size:13px; background:#212124; border-bottom:1px solid #ffffff08 }
+    .study-title small { font:11px var(--mono); color:#95959d }
+    .study-title svg { margin-left:auto; width:15px; height:15px; color:#86868d }
+    .study:hover .study-title svg { color:var(--lit) }
+    .study .content { gap:6px; color:#babac3 }
+    .study .content .command::before { content:"❯ "; color:#81818c }
+    .study .content .output { color:#9999a4 }
+    .study .content .output::before { content:"✓ "; color:#7eab98 }
+    .study .content .prompt { display:flex; align-items:center; gap:6px; color:#85858d; line-height:1.1 }
+    .study .prompt::after { content:""; width:6px; height:12px; background:#777781 }
+
+    .lab { display:grid; grid-template-columns:minmax(0,1fr) 286px; gap:clamp(22px,2.4vw,40px); align-items:start }
+    .workspace { display:flex; flex-direction:column; height:clamp(525px,calc(100vh - 270px),850px);
+      background:#201e1c; overflow:hidden; border:1px solid #4b4742; border-radius:13px;
+      box-shadow:0 18px 45px #0003,0 5px 10px #0002 }
+    .toolbar { height:44px; padding:0 11px 0 15px; background:#2b2825; color:#e4dfd8; flex:none }
+    .lights { gap:7px; margin-right:23px }
+    .lights i { width:11px; height:11px; border-radius:100%; background:#ff625a }
+    .lights i+i { background:#ffbc32 }
+    .lights i+i+i { background:#2dc944 }
+    .project { gap:8px; font-size:13px; font-weight:570 }
+    .project svg { color:#c0b8af }
+    .project span { font:12px var(--mono); margin-left:6px; color:var(--label); gap:5px }
+    .project span svg { width:13px }
+    #next { margin-left:auto; color:var(--lit); font-size:12px; gap:6px }
+    #next:disabled { color:var(--label) }
+    kbd { color:#b9b4ae; padding:1px 5px; border-radius:4px; background:#ffffff0b; font:11px/1.4 -apple-system,sans-serif }
+    .panes { flex:1; min-height:0; display:grid; --n:2; grid-template:repeat(var(--n),minmax(0,1fr))/repeat(var(--n),minmax(0,1fr));
+      gap:5px; background:#080807; border-block:1px solid #090907 }
+    .panes[data-size="1"] { --n:1 }
+    .panes[data-size="9"] { --n:3 }
+    button.pane { min-width:0; width:100%; height:100%; min-height:0; white-space:normal; text-align:left; display:flex;
+      align-items:stretch; flex-direction:column; gap:0; padding:0; overflow:hidden; border-radius:0; border:none;
+      background:#121110; font-weight:400; color:#d5d0c9; box-shadow:none; container-type:inline-size }
+    button.pane:is(:hover,:active):enabled { color:#d5d0c9; background:#121110 }
+    button.pane:focus-visible { outline-offset:-2px; outline:1px dashed var(--gold) }
+    .pane[data-state=running] { --status:var(--orange) }
+    .pane[data-state=done] { --status:var(--lit) }
+    .pane[data-state=ready] { --status:var(--green) }
+    .strip,.tab,.state { display:flex; align-items:center }
+    .strip { flex:none; height:33px; font-size:12px; gap:6px; padding:0 12px; background:#201f1d;
+      border-bottom:1px solid #ffffff0b; justify-content:space-between; color:#b5afa8 }
+    .tab { height:100%; gap:7px; min-width:0; position:relative }
+    .tab svg { width:14px; color:var(--status) }
+    .tab b { font-weight:530; white-space:nowrap; text-overflow:ellipsis; overflow:hidden }
+    .pane[data-active] .tab::before { content:""; position:absolute; bottom:0; left:0; right:0; height:1.5px; background:var(--gold) }
+    .pane[data-active] .tab,.pane:hover .tab { color:#fff }
+    .pane[data-state=done] .tab::after,.state::before,.summary span::before {
+      content:""; flex:none; width:6px; height:6px; border-radius:50%; background:var(--status)
+    }
+    .state { font:11px var(--mono); gap:6px; color:var(--status); flex:none }
+    .screen { position:relative; isolation:isolate; display:flex; flex:1; overflow:hidden; min-height:0; padding:18px;
+      font:12px/1.65 var(--mono); letter-spacing:-.015em; color:#d2cfca }
+    .content { position:relative; z-index:1; display:flex; flex-direction:column; gap:12px; overflow:hidden; width:100% }
+    .content span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+    .content .task { color:#f1eee8; padding:4px 9px; background:#272623; border-radius:4px; flex:none }
+    .content .task::before,.content .input::before { content:"› "; font-weight:650; color:var(--gold) }
+    .content .log { color:#a59e94; flex:none }
+    .content .log b { font-weight:500; color:#c3bad8 }
+    .content .result { color:var(--green); flex:none }
+    .pane[data-state=running] .result { color:var(--orange) }
+    .content .input { color:#aaa59e; margin-top:auto; flex:none }
+    .input i { display:inline-block; height:1.1em; width:.56em; vertical-align:-2px; background:#d6cdbc }
+    footer { height:37px; padding:0 9px 0 14px; flex:none; border-top:1px solid #ffffff08 }
+    footer button.quiet { font-size:12px; gap:5px }
+    footer svg { width:14px }
+    .summary { gap:15px; margin-right:auto; color:#b3ada6; font-size:12px; font-variant-numeric:tabular-nums }
+    .summary span { display:flex; align-items:center; gap:6px }
+    #running { --status:var(--orange) }
+    #ready { --status:var(--green) }
+    aside { min-width:0 }
+    legend { display:block; margin-bottom:12px }
+    #styles { display:grid; grid-template-columns:1fr 1fr; gap:6px }
+    input[type=radio] { position:absolute; margin:0; width:1px; height:1px; opacity:0 }
+    .choice { cursor:pointer; display:flex; gap:8px; align-items:center; border-radius:7px; border:1px solid #303034;
+      background:#1e1e20; min-height:41px; padding:6px 8px; position:relative; font-weight:500; font-size:12px; color:#cbcbd2 }
+    .choice svg { width:20px; height:20px; color:var(--lit) }
+    .choice:hover { background:#29292d }
+    .choice:has(:checked) { color:white; background:color-mix(in srgb,var(--lit) 13%,#18181b); border-color:color-mix(in srgb,var(--lit) 65%,#333) }
+    .section { border-top:1px solid var(--line); margin-top:19px; padding-top:18px }
+    .section legend { float:left; width:100% }
+    .measure { color:#dcd9d3; font-size:13px; font-weight:500 }
+    .measure label { cursor:pointer }
+    output { color:var(--label); font:12px var(--mono) }
+    input[type=range] { accent-color:var(--lit); cursor:pointer; display:block; width:100%; height:15px; margin:12px 0 0 }
+    #style-note { font-size:12px; line-height:1.5; margin:14px 0 0; color:#bdbdc5; min-height:36px }
+    .workspace .content .input { padding-right:2px; margin-bottom:14px }
+    .input .hint { font-style:normal }
+    @container (max-width:435px) {
+      .input .hint { display:none }
+    }
+    .panes[data-size="1"] .screen { padding:26px; font-size:14px }
+    .panes[data-size="9"] .screen { padding:12px; font-size:11px }
+    .panes[data-size="9"] .content { gap:6px }
+    .panes[data-size="9"] .input { display:none }
+    @container (max-width:340px) {
+      .screen { padding:13px; font-size:11px }
+      .strip { padding:0 8px; font-size:11px }
+      .state { font-size:10px }
+    }
+
+    /* The overlays have no input or layout responsibilities. A completed
+       animation leaves its steady state in place until the user reads the pane. */
+    .painted {
+      --lit:color-mix(in srgb,var(--a) 76%,white);
+      --hot:color-mix(in srgb,var(--a) 42%,white);
+      --mist:color-mix(in srgb,var(--a) 18%,transparent);
+      --halo:color-mix(in srgb,var(--a) 50%,transparent);
+      --mist-b:color-mix(in srgb,var(--b) 25%,transparent);
+      --halo-b:color-mix(in srgb,var(--b) 52%,transparent);
+    }
+    .signal { display:none; position:absolute; inset:0; overflow:hidden; container-type:size; pointer-events:none; user-select:none }
+    .study .signal,.pane[data-state=done] .signal { display:block }
+    .signal * { position:absolute }
+    .signal svg { stroke:none; overflow:visible }
+    .signal.arrived { animation:light var(--beat) ease-out }
+    @keyframes light {
+      0% { filter:brightness(.78) }
+      30% { filter:brightness(1.58) saturate(1.2) }
+      100% { filter:brightness(1) }
+    }
+
+    /* 01. A pair of translucent wave fronts fold into the bottom margin. */
+    .aurora { inset:0; overflow:hidden; background:radial-gradient(ellipse 55% 53% at 20% 115%,var(--halo),transparent),
+      radial-gradient(ellipse 62% 42% at 78% 114%,var(--halo-b),transparent) }
+    .aurora svg { bottom:-1px; left:-14%; width:128%; height:clamp(28px,38cqh,76px); transform-origin:bottom }
+    .aurora .near { height:clamp(23px,31cqh,62px) }
+    .arrived .aurora .far { animation:rise-left calc(1.8 * var(--beat)) cubic-bezier(.23,.68,.18,1) }
+    .arrived .aurora .near { animation:rise-right calc(1.65 * var(--beat)) cubic-bezier(.23,.68,.18,1) }
+    @keyframes rise-left { 0% { transform:translateX(9%) scaleY(.04) } 45% { transform:translateX(-6%) scaleY(1.4) } }
+    @keyframes rise-right { 0% { transform:translateX(-9%) scaleY(.05) } 50% { transform:translateX(7%) scaleY(1.45) } }
+
+    /* 02. Radar. A single pass and two echoes around a stationary marker. */
+    .radar { --diameter:min(45cqw,123cqh,260px); width:var(--diameter); height:var(--diameter);
+      top:50%; right:0; transform:translate(19%,-50%); border-radius:50%;
+      background:repeating-radial-gradient(circle closest-side,transparent 0 calc(20% - 1px),var(--mist) calc(20% - 1px) 20%),
+        radial-gradient(circle closest-side,var(--halo),var(--mist) 34%,transparent 99%) }
+    .radar::before,.radar::after,.radar .arm,.radar .echo { content:""; position:absolute; inset:0; border-radius:50% }
+    .radar::before { inset:9%; border:1px dashed var(--halo-b); opacity:.75 }
+    .radar::after { inset:39%; border:1px solid var(--a); box-shadow:0 0 15px var(--halo),inset 0 0 10px var(--mist) }
+    .radar .arm { background:conic-gradient(from 230deg,transparent, var(--mist) 56deg,var(--halo-b) 87deg,var(--lit) 89deg,transparent 90deg) }
+    .radar .dot { width:8%; height:8%; left:46%; top:46%; border-radius:100%; background:var(--hot);
+      box-shadow:0 0 6px var(--a),0 0 21px var(--a) }
+    .radar .dot::before,.radar .dot::after { content:""; position:absolute; width:36%; height:36%; border-radius:50%;
+      background:var(--b); box-shadow:0 0 8px var(--a); top:-184%; left:-215% }
+    .radar .dot::after { top:215%; left:-380%; width:22%; height:22% }
+    .arrived .arm { animation:scan calc(1.65 * var(--beat)) cubic-bezier(.3,.4,.2,1) }
+    .arrived .echo { opacity:0; border:1.5px solid var(--lit); animation:ping calc(1.3 * var(--beat)) ease-out backwards }
+    .arrived .echo.later { animation-delay:calc(.45 * var(--beat)) }
+    @keyframes scan { from { transform:rotate(-360deg) } to { transform:rotate(0) } }
+    @keyframes ping { from { opacity:1; transform:scale(.06) } to { opacity:0; transform:scale(1) } }
+
+    /* 03. A stitched ribbon drops from the tab strip. */
+    .ribbon { right:8%; top:0; width:clamp(22px,min(13cqw,32cqh),58px); height:clamp(38px,min(22cqw,56cqh),94px);
+      filter:drop-shadow(0 4px 7px #0007); transform-origin:top }
+    .ribbon::before,.ribbon::after { content:""; position:absolute; inset:0 }
+    .ribbon::before { background:linear-gradient(#0006,transparent 14%,transparent 88%,#0002),
+      linear-gradient(112deg,var(--lit),var(--a) 46%,var(--b)); clip-path:polygon(0 0,100% 0,100% 100%,50% 80%,0 100%) }
+    .ribbon::after { inset:2% 9% 19%; border-inline:1px dashed #34130055 }
+    .ribbon svg { top:21%; left:18%; width:64%; height:42%; stroke:var(--print); stroke-width:2.7 }
+    .arrived .ribbon { animation:unfold calc(1.25 * var(--beat)) cubic-bezier(.18,.88,.24,1) }
+    @keyframes unfold { 0% { transform:translateY(-100%) } 48% { transform:scaleY(1.18) rotate(-4deg) } 73% { transform:rotate(3deg) } }
+
+    /* 04. Two tapered comets travel once around the actual pane perimeter. */
+    .comet { inset:calc(var(--stroke) / 2 + 3px); border-radius:8px; box-shadow:0 0 0 1px var(--mist),inset 0 0 12px var(--mist) }
+    .comet svg { width:100%; height:100%; stroke-width:var(--stroke) }
+    .comet .trail { stroke:var(--a); filter:drop-shadow(0 0 4px var(--a)) }
+    .comet .trail + .trail { stroke:var(--b); filter:drop-shadow(0 0 4px var(--b)) }
+    .comet .head { stroke:white; stroke-width:calc(var(--stroke) + 1.5px); filter:drop-shadow(0 0 4px var(--hot)) }
+    .arrived .trail rect { animation:orbit calc(2 * var(--beat)) cubic-bezier(.26,.52,.19,1) }
+    @keyframes orbit { from { stroke-dashoffset:100 } to { stroke-dashoffset:0 } }
+
+    /* 06. A tear-off ticket tucks into the margin beside the result. */
+    .ticket { right:0; bottom:13%; color:var(--print); height:clamp(26px,26cqh,44px); display:flex; align-items:center;
+      width:min(40cqw,145px); background:linear-gradient(120deg,var(--lit),var(--a) 40%,var(--b));
+      border-radius:5px 0 0 5px; font:750 clamp(9px,3.7cqw,13px)/1 var(--mono); letter-spacing:.07em;
+      mask:radial-gradient(circle at 0 50%,transparent 0 2px,#000 2.5px) left center / 100% 8px repeat-y }
+    .ticket b,.ticket i,.ticket svg { position:static; flex:none }
+    .ticket b { flex:1; display:flex; gap:5%; justify-content:center; align-items:center; height:100%; border-right:1px dashed currentColor }
+    .ticket i { width:18%; height:63%; margin:0 7% 0 5%;
+      background:repeating-linear-gradient(90deg,currentColor 0 1px,transparent 1px 3px,currentColor 3px 5px,transparent 5px 6px,currentColor 6px 7px, transparent 7px 8px) }
+    .ticket svg { width:1.15em; height:1.15em; stroke:currentColor; stroke-width:3 }
+    .arrived .ticket { animation:printout calc(1.25 * var(--beat)) cubic-bezier(.25,.8,.26,1) }
+    @keyframes printout { 0% { transform:translateX(105%) } 35% { transform:translateX(36%) } 50% { transform:translateX(36%) } }
+
+    /* 05. Several stars resolve into a check mark. */
+    .sky { inset:0; background:radial-gradient(ellipse 36% 80% at 91% 73%,var(--mist-b),transparent) }
+    .sky svg { right:2%; bottom:2%; width:min(40cqw,88cqh,206px); height:auto; aspect-ratio:140 / 114 }
+    .sky .link { stroke:var(--lit); stroke-width:1.15; opacity:.84; filter:drop-shadow(0 0 4px var(--a)) }
+    .sky .stars { fill:var(--hot); filter:drop-shadow(0 0 4px var(--b)) drop-shadow(0 0 8px var(--a)) }
+    .sky .stars path { transform-box:fill-box; transform-origin:center }
+    .arrived .sky .stars path { animation:twinkle var(--beat) ease-out backwards; animation-delay:calc(var(--seq) * var(--beat) * .13) }
+    .arrived .sky .link { stroke-dasharray:100; animation:connect calc(.98 * var(--beat)) ease-out backwards }
+    @keyframes twinkle { 0% { transform:scale(0) rotate(-55deg) } 42% { transform:scale(1.8) rotate(13deg) } }
+    @keyframes connect { from { stroke-dashoffset:100 } to { stroke-dashoffset:0 } }
+
+    /* 07. The last line of the terminal becomes a small level meter. */
+    .bars { inset:auto 0 0; height:min(33cqh,63px); display:flex; align-items:end; gap:2px; padding:0 5px 4px;
+      background:linear-gradient(to top,var(--mist),transparent 68%) }
+    .bars i { position:relative; height:var(--level); flex:1; min-width:0; max-height:90%;
+      border-radius:2px 2px 0 0; background:linear-gradient(to top,var(--mist),var(--tone));
+      border-top:2px solid var(--tone); transform-origin:bottom }
+    .arrived .bars i { animation:level calc(.97 * var(--beat)) cubic-bezier(.2,.6,.2,1) backwards; animation-delay:var(--delay) }
+    @keyframes level { 0% { transform:scaleY(.18) } 34% { transform:scaleY(1.58) } 63% { transform:scaleY(.77) } }
+
+    /* 08. A grazing highlight rises over a curved, dark horizon. */
+    .eclipse { width:min(60cqw,116cqh,252px); aspect-ratio:1; right:0; bottom:0; transform:translate(30%,62%);
+      border-radius:50%; box-shadow:-10px -7px 62px var(--halo-b),-5px -3px 22px var(--halo),-2px -2px 5px var(--a),
+        -1px -1px 1px 1px var(--lit),inset 5px 9px 24px -8px var(--halo-b);
+      background:radial-gradient(ellipse at 5% 90%,var(--mist-b),transparent 84%),#111015 }
+    .eclipse .flare { left:18%; top:10%; width:12%; height:12%; border-radius:50%; transform:translate(-50%,-50%) rotate(-38deg);
+      background:radial-gradient(closest-side,#fff 0%,var(--lit) 24%,var(--halo) 45%, transparent 100%) }
+    .flare::before,.flare::after { content:""; position:absolute; inset:45% -230%;
+      background:linear-gradient(90deg,transparent,var(--a) 33%,white 50%,var(--b) 67%,transparent);
+      clip-path:polygon(0 50%,50% 0,100% 50%,50% 100%) }
+    .flare::after { inset:46% -13%; transform:rotate(90deg) }
+    .arrived .eclipse { animation:dawn calc(1.7 * var(--beat)) cubic-bezier(.2,.74,.22,1) }
+    @keyframes dawn { 0% { transform:translate(41%,106%) rotate(-40deg) } 55% { transform:translate(28%,57%) rotate(7deg) } }
+
+    /* The original frame treatments stay available as controls. */
+    .ring { inset:2px; border-radius:6px; border:var(--stroke) solid var(--a);
+      box-shadow:0 0 3px var(--halo),inset 0 0 3px var(--halo-b) }
+    [data-effect=glow] .ring { border-color:var(--lit); box-shadow:0 0 7px var(--halo),inset 0 0 16px var(--mist-b),inset 0 0 5px var(--a) }
+    [data-effect=corners] .ring {
+      --bar:linear-gradient(#000,#000);
+      mask:var(--bar) left top,var(--bar) right top,var(--bar) left bottom,var(--bar) right bottom;
+      mask-repeat:no-repeat; mask-size:30px 24px; border-width:calc(var(--stroke) + 1px) }
+    /* A masked gradient keeps the pane transparent, including between corners. */
+    @supports (mask-composite:exclude) {
+      [data-pair] .ring { border-color:transparent }
+      [data-pair] .ring::before {
+        content:""; position:absolute; inset:calc(-1 * var(--stroke)); border-radius:inherit;
+        padding:var(--stroke); background:linear-gradient(125deg,var(--a),var(--b));
+        mask:linear-gradient(#000,#000) content-box,linear-gradient(#000,#000);
+        mask-composite:exclude
+      }
+    }
+    .arrived .ring::after { content:""; position:absolute; inset:calc(-1 * var(--stroke)); border-radius:6px;
+      opacity:0; border:var(--stroke) solid var(--hot); box-shadow:inset 0 0 22px var(--halo),0 0 6px var(--a);
+      animation:rim var(--beat) ease-out }
+    @keyframes rim { 0% { opacity:0 } 30% { opacity:1; animation-timing-function:ease-in } 100% { opacity:0 } }
+    .study .tab-only { top:12px; right:14px; font:11px var(--mono); color:var(--lit) }
+    .pane .tab-only { display:none }
+    @media (prefers-reduced-motion:reduce) {
+      .signal,.signal *,.signal *::after { animation:none!important }
+    }
+
+    /* Keep the prompt and native focus cue distinct from unread feedback. */
+    .pane .content { text-shadow:0 1px 3px #121110,0 0 5px #121110 }
+    .pane .ticket { bottom:22%; width:min(32cqw,136px); max-height:clamp(22px,calc(78cqh - 114px),44px) }
+    .panes[data-size="9"] .ticket { bottom:4px; height:clamp(19px,17cqh,30px) }
+    .pane .ribbon { right:4%; width:clamp(18px,9cqw,41px); height:clamp(30px,16cqw,72px) }
+    .pane .sky svg { width:min(31cqw,78cqh,167px) }
+    .panes[data-size="9"] .sky svg { right:1%; bottom:1%; width:min(25cqw,65cqh,134px) }
+    .pane :is(.aurora,.bars,.radar,.eclipse,.sky) { opacity:.85 }
+    .pane .bars { height:min(16cqh,40px) }
+    .pane .aurora { mask-image:linear-gradient(90deg,#0009,#000c 64%,black) }
+    .pane .aurora svg { height:min(19cqh,34px) }
+    .pane .aurora .near { height:min(16cqh,28px) }
+    .pane[data-state=done] .input { color:#ccc6c0 }
+    .pane .eclipse { transform:translate(36%,72%) }
+    .pane .radar { --diameter:min(36cqw,99cqh,212px); top:60%; mask-image:linear-gradient(90deg,transparent,#000 40%) }
+    :is(.workspace[data-effect=ribbon],.workspace[data-effect=radar]) .pane[data-state=done] .task { max-width:87% }
+    @container (max-width:280px) {
+      .pane .ticket { width:min(35cqw,88px); font-size:9px }
+      .pane .eclipse { transform:translate(40%,74%) }
+      .bars { gap:1px }
+    }
+    @container (max-width:240px) {
+      .panes[data-size="9"] .log { display:none }
+      .tab svg { display:none }
+    }
+    @container (max-width:210px) {
+      .pane .ticket { bottom:6px; min-width:44px; height:20px; font-size:8px }
+      .pane .ticket i,.pane .ticket svg { display:none }
+      .pane .ticket b { border:none }
+      .panes[data-size="9"] .sky svg { width:37cqw }
+      .pane .ribbon { top:auto; bottom:0; scale:1 -1; transform-origin:center }
+      .pane .ribbon svg { scale:1 -1 }
+      .pane .radar { --diameter:48cqw; top:80% }
+    }
+    @media (min-width:1580px) {
+      .study .screen { font-size:13px; padding:21px }
+    }
+    @media (max-width:1160px) {
+      main { width:94% }
+      #gallery { grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px }
+      #swatches { gap:7px }
+      .lab { grid-template-columns:minmax(0,1fr) 245px; gap:18px }
+      .choice { padding:6px; gap:6px; font-size:11.5px }
+      .choice svg { width:16px }
+      .lab .segments span { padding-inline:5px }
+    }
+    @media (max-height:800px) {
+      header { min-height:54px }
+      .intro { margin:18px 0 }
+      .rack { margin-bottom:15px }
+      .workspace { height:clamp(495px,calc(100vh - 225px),610px) }
+      .content { gap:9px }
+      .panes[data-size="9"] .log { display:none }
+      .section { margin-top:15px; padding-top:14px }
+      .choice { min-height:36px }
+      .study .screen { padding:13px }
+      #gallery { gap:12px }
+    }
+    @media (max-width:950px) {
+      .colors,.motion { gap:10px }
+      .colors>.caption,.motion>.caption { display:none }
+      #swatches button { width:19px; height:19px }
+      #tempo button { padding:0 10px }
+      .study .screen { font-size:11px }
+      .study .command,.study .output { max-width:64% }
+    }
+    @media (max-width:870px) {
+      .intro { flex-wrap:wrap; gap:14px }
+      .eyebrow { gap:6px }
+      .eyebrow i,.eyebrow span { display:none }
+      .workspace { height:515px }
+      .lab { grid-template-columns:minmax(0,1fr) }
+      #styles { grid-template-columns:repeat(4,minmax(0,1fr)) }
+      aside { display:grid; grid-template-columns:1fr 1fr; column-gap:20px }
+      aside>fieldset:first-child { grid-column:1 / -1 }
+      #style-note { min-height:1em }
+      #gallery { grid-template-columns:repeat(2,minmax(0,1fr)) }
+      .rack { gap:15px }
+    }
+    @media (max-width:750px) {
+      .motion>.caption { display:inline }
+      #swatches { flex-wrap:wrap; gap:12px 9px }
+      #tempo { flex:1 }
+      .motion,.colors { width:100% }
+      .custom { margin-left:auto }
+    }
+    @media (max-width:600px) {
+      main { width:92%; padding-bottom:22px }
+      header { grid-template-columns:auto 1fr auto; min-height:57px; gap:6px }
+      .eyebrow { font-size:0; gap:3px }
+      .eyebrow b { font-size:16px; margin:0 }
+      .eyebrow .logo { width:19px; height:19px }
+      nav.segments { width:fit-content; justify-self:center }
+      nav.segments button { gap:4px; padding:0 8px; font-size:11px }
+      nav.segments svg { display:none }
+      #reset { padding:0; font-size:11px; gap:3px }
+      #reset svg { width:13px }
+      .intro { margin:20px 0 16px }
+      .actions { width:100% }
+      .actions button { flex:1; padding-inline:6px }
+      .colors { flex-wrap:wrap; gap:13px }
+      #swatches { gap:10px; width:100%; justify-content:space-between }
+      #swatches button { height:clamp(15px,4.7vw,22px); width:clamp(15px,4.7vw,22px) }
+      #swatches button:first-child { margin-right:0 }
+      #swatches button:first-child::after { display:none }
+      .rack { display:grid; grid-template-columns:1fr auto; gap:14px; margin-bottom:17px }
+      .colors { display:contents }
+      #swatches { grid-column:1 / -1 }
+      .custom { margin:0; width:101px }
+      .motion .caption { display:none }
+      .motion { grid-row:2; grid-column:2 }
+      #gallery { gap:10px }
+      .study { height:150px }
+      .study-title { font-size:12px; height:31px; padding:0 9px; gap:6px }
+      .study-title small { font-size:10px }
+      .study-title svg { width:12px }
+      .study .screen { font-size:10px; padding:10px 8px }
+      .study .content { gap:4px }
+      .study .command,.study .output { max-width:100% }
+      .study .content .prompt { display:none }
+      .study .radar { top:68%; --diameter:54cqw }
+      .study .ribbon { width:18px; right:6%; height:36px }
+      .study .sky svg { width:48cqw }
+      .study .ticket { bottom:10%; width:61cqw }
+      .study .tab-only { top:auto; bottom:12px; right:12px; font-size:10px }
+      .workspace { height:490px }
+      .workspace:has([data-size="9"]) { height:610px }
+      .lights { gap:4px; margin-right:14px }
+      .lights i { width:9px; height:9px }
+      .project span,kbd,.summary #ready,.tab svg,.content .input,.panes .content .log { display:none }
+      .toolbar { height:36px; padding:0 7px 0 12px }
+      .pane .screen,.panes[data-size="9"] .screen { padding:10px; font-size:11px }
+      .panes .content span { white-space:normal; overflow-wrap:anywhere }
+      .strip { justify-content:center; align-items:start; height:50px; flex-direction:column; gap:2px; padding:6px 8px }
+      .tab { height:auto; max-width:100% }
+      .pane[data-active] .tab::before { bottom:-1px }
+      .panes { gap:3px }
+      .panes[data-size="9"] .content .task { display:none }
+      .panes[data-size="9"] .content { line-height:1.36 }
+      footer { padding:0 5px 0 9px }
+      footer button.quiet { padding:0 6px }
+      aside { display:block }
+      #styles { grid-template-columns:repeat(3,minmax(0,1fr)) }
+      .choice { padding-inline:5px; gap:4px; font-size:11px }
+    }
+    @media (max-width:380px) {
+      #swatches { gap:4px }
+      #styles { grid-template-columns:repeat(2,1fr) }
+      #tempo button { padding-inline:7px }
+      .study-title { letter-spacing:-.02em; padding:0 7px }
+      .study-title small { display:none }
+      nav.segments button { font-size:10px; padding-inline:5px }
+    }
+  </style>
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+    <symbol id="restart" viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 1.7 6M4 4v7h7"/></symbol>
+    <symbol id="terminal" viewBox="0 0 24 24"><path d="m4 6 6 6-6 6m9-1h7"/></symbol>
+    <symbol id="folder" viewBox="0 0 24 24"><path d="M3 18V6q0-2 2-2h5l2 3h7q2 0 2 2v9q0 2-2 2H5q-2 0-2-2zM3 10h18"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path d="M7 4 20 12 7 20Z" fill="currentColor" stroke-width="1.5"/></symbol>
+    <symbol id="branch" viewBox="0 0 24 24"><circle cx="6" cy="18" r="2.5"/><circle cx="17" cy="6" r="2.5"/><path d="M6 3v12m0 0c0-5 11-1 11-6"/></symbol>
+    <symbol id="bell" viewBox="0 0 24 24"><path d="M5 16c2-2 1-5 2-9a5 5 0 0 1 10 0c1 4 0 7 2 9v1H5zm5 4q2 2 4 0"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="bolt" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 10-12h-8z"/></symbol>
+    <symbol id="go" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></symbol>
+    <symbol id="shuffle" viewBox="0 0 24 24"><path d="M3 6h2c6 0 7 12 13 12h3m-3-3 3 3-3 3M3 18h2c2 0 3-1.2 4-3M14 9c1-2 2-3 4-3h3m-3-3 3 3-3 3"/></symbol>
+    <symbol id="collection" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.4"/><rect x="14" y="3" width="7" height="7" rx="1.4"/><rect x="3" y="14" width="7" height="7" rx="1.4"/><rect x="14" y="14" width="7" height="7" rx="1.4"/></symbol>
+    <symbol id="window" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M2 9h20M11 9v11"/></symbol>
+    <symbol id="dropper" viewBox="0 0 24 24"><path d="m12 7 5 5M14 8l4-5a2.12 2.12 0 0 1 3 3l-5 4m-3-2L4 17l-1 4 4-1 9-9"/></symbol>
+  </svg>
+  <main>
+    <header>
+      <div class="eyebrow">
+        <svg viewBox="0 0 24 24" class="logo" aria-hidden="true"><path d="M8 4H4v16h4m8 0h4V4h-4m-6 8h4"/></svg>
+        <b>geju</b><i>/</i> Playground <i>/</i> <span>01</span>
+      </div>
+      <nav class="segments" aria-label="Preview mode">
+        <button type="button" aria-pressed="true" id="compare"><svg><use href="#collection"/></svg>Compare</button>
+        <button type="button" aria-pressed="false" id="simulate"><svg><use href="#window"/></svg>Workspace</button>
+      </nav>
+      <button type="button" id="reset" class="quiet"><svg><use href="#restart"/></svg>Reset</button>
+    </header>
+    <div class="intro">
+      <div>
+        <h1>Completion signals</h1>
+        <p id="instruction">Pick a signal to try it in a workspace. Choose a swatch to recolor every preview.</p>
+      </div>
+      <div class="actions">
+        <button type="button" id="mix"><svg><use href="#shuffle"/></svg>Mix colors</button>
+        <button type="button" id="replay" class="primary"><svg><use href="#play"/></svg>Replay pulse</button>
+        <button type="button" id="finish" class="primary" hidden><svg><use href="#check"/></svg><span>Finish next</span></button>
+      </div>
+    </div>
+    <div class="rack">
+      <div class="colors">
+        <span class="caption" id="palette-label">Color</span>
+        <div id="swatches" role="group" aria-labelledby="palette-label"></div>
+        <div class="custom">
+          <label title="Pick a custom color" aria-label="Pick a custom color">
+            <input type="color" id="custom" aria-label="Custom color" value="#57ddf0">
+            <svg><use href="#dropper"/></svg>
+          </label>
+          <input id="hex" spellcheck="false" aria-label="Custom hex color" placeholder="Custom" maxlength="7" autocomplete="off">
+        </div>
+      </div>
+      <div class="motion">
+        <span id="motion-label" class="caption">Arrival</span>
+        <div class="segments" id="tempo" role="group" aria-labelledby="motion-label">
+          <button type="button" data-tempo="off" aria-pressed="false">Still</button>
+          <button type="button" data-tempo="pulse" aria-pressed="true">Pulse</button>
+          <button type="button" data-tempo="slow" aria-pressed="false">Slow</button>
+        </div>
+      </div>
+    </div>
+    <section id="gallery" aria-label="Compare completion styles"></section>
+    <div class="lab" id="lab" hidden>
+      <section class="workspace" aria-label="Simulated terminal workspace">
+        <div class="toolbar">
+          <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+          <div class="project"><svg><use href="#folder"/></svg>geju <span><svg><use href="#branch"/></svg>main</span></div>
+          <button type="button" id="next" class="quiet" title="Go to the next unread result" aria-keyshortcuts="Meta+Shift+U">
+            <svg><use href="#bell"/></svg><span id="unread">1 unread</span><kbd>⇧⌘U</kbd>
+          </button>
+        </div>
+        <div class="panes" id="panes"></div>
+        <footer>
+          <div class="summary"><span id="running"></span><span id="ready"></span></div>
+          <button type="button" id="all" class="quiet"><svg><use href="#bolt"/></svg>Finish all</button>
+          <button type="button" id="clear" class="quiet"><svg><use href="#check"/></svg>Read all</button>
+        </footer>
+      </section>
+      <aside aria-label="Workspace settings">
+        <fieldset>
+          <legend>Completion style</legend>
+          <div id="styles"></div>
+          <p id="style-note"></p>
+        </fieldset>
+        <fieldset class="section">
+          <legend>Workspace size</legend>
+          <div class="segments">
+            <label><input type="radio" name="size" value="1"><span>1 pane</span></label>
+            <label><input type="radio" name="size" value="4" checked><span>4 panes</span></label>
+            <label><input type="radio" name="size" value="9"><span>9 panes</span></label>
+          </div>
+        </fieldset>
+        <div class="section tuning">
+          <div class="measure"><label for="width">Line width</label><output for="width" id="width-out">2 px</output></div>
+          <input type="range" id="width" min="1" max="4" step="0.5" value="2">
+        </div>
+      </aside>
+    </div>
+    <div role="status" class="sr" id="announce"></div>
+    <noscript>Open this file in a browser with JavaScript enabled to try the signals.</noscript>
+  </main>
+  <template id="pane">
+    <button type="button" class="pane">
+      <span class="strip">
+        <span class="tab"><svg><use href="#terminal"/></svg><b></b></span>
+        <span class="state"></span>
+      </span>
+      <span class="screen">
+        <span class="content" aria-hidden="true"></span>
+        <span class="signal" aria-hidden="true"></span>
+      </span>
+    </button>
+  </template>
+  <script>
+  (() => {
+    'use strict'
+    const tasks = [
+      ['Split resizing', 'Check divider behavior', 'ui/desktop.tsx', 'Testing split layouts…', 'Both resize axes passed', '8 tests passed'],
+      ['Relay reconnect', 'Restore the last session', 'relay/session.ts', 'Checking reconnects…', 'Reconnected all sessions', '12 tests passed'],
+      ['Tab dragging', 'Review tab drop targets', 'ui/pane-drag.ts', 'Mapping drop zones…', 'Verified all drop zones', '6 tests passed'],
+      ['Agent status', 'Replay the worker events', 'Shared/Model.swift', 'Replaying 64 agent turns…', 'Every worker settled', '64 traces passed'],
+      ['Search', 'Index workspace files', 'core/search.ts', 'Indexing files…', 'Index rebuilt', '162 files'],
+      ['Shortcuts', 'Check keyboard shortcuts', 'app/Commands.swift', 'Scanning bindings…', 'No conflicts found', '26 shortcuts'],
+      ['Session history', 'Reopen a saved layout', 'app/Session.swift', 'Loading history…', 'Layout restored', '9 panes'],
+      ['Sidebar', 'Check narrow widths', 'ui/rail.tsx', 'Checking widths…', 'Labels fit', '5 sizes checked'],
+      ['Theme', 'Check text contrast', 'ui/workspace.css', 'Comparing colors…', 'Contrast verified', '3 palettes']
+    ]
+
+    // Color endpoints are independent of signal geometry. Pick a swatch to
+    // apply the same pair everywhere, or mix the set to explore combinations.
+    const colors = {
+      blue:   ['Blue',       '#599fff'],
+      aqua:   ['Turquoise',  '#46e5d1'],
+      lime:   ['Lime',       '#c8f16f'],
+      amber:  ['Apricot',    '#ffb362'],
+      coral:  ['Coral',      '#ff706c'],
+      rose:   ['Pink',       '#ff80ba'],
+      violet: ['Lavender',   '#b39bff'],
+      tide:   ['Lagoon',     '#43f0d0','#5484ff'],
+      dusk:   ['Nightfall',  '#9878ff','#fe79c7'],
+      citrus: ['Citrus',     '#e0f97a','#53df9e'],
+      solar:  ['Sunset',     '#ffcd67','#ff546e']
+    }
+    const designs = [
+      ['aurora','Aurora','tide','Two waves rise along the bottom edge and settle below the output.',
+        'M2 8c7-7 13 7 20 0M2 13c7-7 13 7 20 0M2 18c7-7 13 7 20 0'],
+      ['radar','Radar','citrus','A sweep locks onto a point at the right edge. The small target stays lit.',
+        'M12 3a9 9 0 1 0 9 9M12 8a4 4 0 1 0 4 4M12 12l8-8'],
+      ['ribbon','Ribbon','solar','A checked bookmark drops from the tab and stays attached to the result.',
+        'M6 3h12v18l-6-4-6 4zM9 10l2 2 4-5'],
+      ['comet','Comet','dusk','Two lights travel around the pane once, then rest on opposite edges.',
+        'M4 14V6q0-2 2-2h10m4 6v8q0 2-2 2H8M16 2l2 2-2 2M8 18l-2 2 2 2'],
+      ['sky','Starlight','violet','A constellation draws a check mark in the corner of the terminal.',
+        'M13 3q0 9 8 9-8 0-8 9 0-9-8-9 8 0 8-9M5 3v4M3 5h4'],
+      ['ticket','Ticket','amber','A perforated ticket slides in from the side. Select the pane to clear it.',
+        'M3 6h18v4a2 2 0 0 0 0 4v4H3v-4a2 2 0 0 0 0-4zM14 7v2m0 2v2m0 2v2'],
+      ['bars','Equalizer','rose','A silent wave crosses the bottom of the pane, then the bars hold still.',
+        'M3 10v4M7 5v14M12 8v8M17 3v18M21 9v6'],
+      ['eclipse','Eclipse','blue','A crescent of light rises from the lower corner and stays on the horizon.',
+        'M17 4a9 9 0 1 0 3 12A10 10 0 0 1 17 4M7 5V1M5 3h4'],
+      ['glow','Glow','blue','The original bright pulse settles into a continuous halo around the terminal.',
+        'M3 4h18v16H3zM6 7h12v10H6z'],
+      ['outline','Outline','aqua','A light pulse leaves a thin, continuous line with minimal glow.',
+        'M3 4h18v16H3z'],
+      ['corners','Corners','coral','Four small corner marks leave the middle of each edge clear.',
+        'M8 4H3v5m13-5h5v5M3 15v5h5m13-5v5h-5'],
+      ['tab','Tab only','blue','The existing tab indicator stays visible. The terminal surface stays clear.',
+        'M3 6h11M3 12h18M3 18h18M21 6a1.5 1.5 0 1 0-3 0 1.5 1.5 0 1 0 3 0']
+    ].map(([key,name,color,note,path])=>({key,name,color,note,path}))
+
+    const get = id => document.getElementById(id)
+    const grid = get('panes')
+    const workspace = document.querySelector('.workspace')
+    const motion = matchMedia('(prefers-reduced-motion: reduce)')
+    const samples = new Map()
+    const inputs = new Map()
+    const swatches = new Map()
+    const framed = ['outline','glow','corners','comet']
+    let selected = designs[0]
+    let palette = 'original'
+    let mixed = []
+    let speed = 'pulse'
+    let comparing = true
+    let panes = []
+    let active = 0
+    let serial = 0
+
+
+    // The SVG paint servers live in their own preview. Unique IDs let several
+    // different colors coexist on the same page, including the hidden workspace.
+    function waves(near) {
+      const id='wave-'+(++serial)
+      let body=''
+      for (let k=0;k<=18;k++) {
+        const t=k/18, y=14*t
+        const d=near
+          ? `M0,44 C80,${49+y} 124,${3+y*1.8} 200,${25+y} S319,${51-y*3} 420,${4+y*1.7}`
+          : `M0,42 C76,${-25+4*y} 105,${44-y*2} 185,${29+y} S269,${-5+y*2} 320,${20+y} S390,34 420,10`
+        if (!k) body+=`<path d="${d} V64 H0 Z" opacity=".24" fill="url(#${id})"/>`
+        body+=`<path d="${d}" fill="none" stroke="url(#${id})" stroke-width="${k===0?1.6:.68}" opacity="${k===0?.97:.6-.44*t}"/>`
+      }
+      const a=near?'--b':'--a', b=near?'--a':'--b'
+      return `<svg class="${near?'near':'far'}" viewBox="0 0 420 64" preserveAspectRatio="none">
+        <defs><linearGradient id="${id}"><stop stop-color="var(${a})"/><stop offset=".56" stop-color="var(${b})"/><stop offset="1" stop-color="var(${a})"/></linearGradient></defs>
+        ${body}</svg>`
+    }
+
+    function comets() {
+      const tails=[26,20,15,10,6,3,1].map((length,i)=>
+        `<rect width="100%" height="100%" rx="8" pathLength="100" stroke-dasharray="0 ${28-length} ${length} 72"
+           stroke-linecap="butt" opacity="${[.15,.21,.24,.3,.42,.75,1][i]}" class="${i===6?'head':''}"/>`).join('')
+      return `<svg><g class="trail">${tails}</g><g class="trail" style="transform:rotate(180deg);transform-origin:center">${tails}</g></svg>`
+    }
+
+    function constellation() {
+      const dust=Array.from({length:32},(_,i)=>
+        `<circle cx="${(i*53+7)%137}" cy="${(i*i*7+29)%107}" r="${i%3===0?.95:.55}" fill="var(--a)" opacity="${.36+i%5*.12}"/>`).join('')
+      const stars=[[14,52,5],[33,67,8],[53,86,11],[75,65,5],[96,44,7],[119,20,13],[48,21,4],[113,88,4]]
+      const marks=stars.map(([x,y,r],i)=>
+        `<path style="--seq:${i}" d="M${x},${y-r} q1,${r-1} ${r},${r} q${-r+1},1 ${-r},${r} q-1,${-r+1} ${-r},${-r} q${r-1},-1 ${r},${-r}"/>`).join('')
+      return `<svg viewBox="0 0 140 114">${dust}
+        <path class="link" pathLength="100" d="M14 52 33 67 53 86 75 65 96 44 119 20"/>
+        <g class="stars">${marks}</g></svg>`
+    }
+
+    function meter() {
+      return Array.from({length:56},(_,i)=>{
+        const x=i/55
+        const crest=Math.exp(-Math.pow((x-.26)*12,2))+.74*Math.exp(-Math.pow((x-.73)*7,2))
+        const height=10+Math.abs(Math.sin(i*2.7))*(14+65*crest)
+        return `<i style="--level:${height}%;--tone:color-mix(in srgb,var(--a),var(--b) ${x*100}%);--delay:calc(var(--beat)*${x*.85})"></i>`
+      }).join('')
+    }
+
+    function artwork(key) {
+      const check='<svg viewBox="0 0 24 24"><use href="#check"/></svg>'
+      switch (key) {
+        case 'aurora':return `<i class="aurora">${waves(false)}${waves(true)}</i>`
+        case 'radar':return '<i class="radar"><i class="arm"></i><i class="echo"></i><i class="echo later"></i><i class="dot"></i></i>'
+        case 'ribbon':return `<i class="ribbon">${check}</i>`
+        case 'comet':return `<i class="comet">${comets()}</i>`
+        case 'ticket':return `<span class="ticket"><b>${check}DONE</b><i></i></span>`
+        case 'sky':return `<i class="sky">${constellation()}</i>`
+        case 'bars':return `<i class="bars">${meter()}</i>`
+        case 'eclipse':return '<i class="eclipse"><i class="flare"></i></i>'
+        case 'tab':return '<span class="tab-only">● done</span>'
+        default:return '<i class="ring"></i>'
+      }
+    }
+
+
+    // One preview per signal. Switching shape or color never acknowledges results.
+    function paint(element,design) {
+      const choice=palette==='mixed' ? mixed[designs.indexOf(design)] : palette==='original' ? design.color : palette
+      const [,a,b=a]=colors[choice] ?? ['Custom',choice]
+      const brightness=hex=>[.299,.587,.114].reduce((v,k,i)=>v+parseInt(hex.slice(1+i*2,3+i*2),16)*k,0)
+      const light=brightness(a)
+      const style=element.style
+      element.classList.add('painted')
+      element.toggleAttribute('data-pair',a!==b)
+      style.setProperty('--a',a)
+      style.setProperty('--b',b)
+      style.setProperty('--print',(light*2+brightness(b))/3>128 ? '#181416' : '#ffffff')
+      style.setProperty('--lit',`color-mix(in srgb,var(--a) ${Math.round(Math.min(90,42+light*.2))}%,white)`)
+    }
+
+    function recolor(next) {
+      palette=next
+      for (const [key,button] of swatches) button.setAttribute('aria-pressed',key===palette)
+      const custom=palette.startsWith('#')
+      get('hex').value=custom?palette:''
+      get('hex').removeAttribute('aria-invalid')
+      get('hex').parentElement.classList.toggle('picked',custom)
+      for (const [design,tile] of samples) paint(tile,design)
+      for (const [design,input] of inputs) paint(input.parentElement,design)
+      paint(workspace,selected)
+      paint(get('lab').querySelector('aside'),selected)
+      get('custom').value=workspace.style.getPropertyValue('--a')
+      get('announce').textContent=colors[palette]?.[0] ?? (custom?palette:palette==='mixed'?'Colors mixed':'Original colors')
+    }
+
+    function addSwatch(key,name,a,b=a) {
+      const button=document.createElement('button')
+      button.type='button'
+      button.title=name
+      button.setAttribute('aria-label',name)
+      if(a) {
+        button.style.setProperty('--a',a)
+        button.style.setProperty('--b',b)
+      }
+      button.addEventListener('click',()=>recolor(key))
+      get('swatches').append(button)
+      swatches.set(key,button)
+    }
+
+    function mix() {
+      const names=Object.keys(colors)
+      mixed=Array.from({length:designs.length},(_,i)=>names[i%names.length])
+      for(let i=mixed.length-1;i>0;i--) {
+        const j=Math.floor(Math.random()*(i+1))
+        const tmp=mixed[i]
+        mixed[i]=mixed[j]
+        mixed[j]=tmp
+      }
+      recolor('mixed')
+    }
+
+    function build() {
+      addSwatch('original','Original colors')
+      for (const [key,values] of Object.entries(colors)) addSwatch(key,...values)
+      const runs=[
+        ['test relay','12 passed'],['check types','No errors'],['build app','Built in 4s'],['sync branch','Up to date'],
+        ['review diff','No issues'],['check logs','All clear'],['test resize','8 passed'],['run audit','All clear'],
+        ['check tabs','6 passed'],['lint files','Clean'],['save state','9 panes'],['build cli','Built in 2s']
+      ]
+      designs.forEach((design,index)=>{
+        const tile=document.createElement('button')
+        const [cmd,result]=runs[index]
+        tile.className='study'
+        tile.type='button'
+        tile.title=design.note
+        tile.dataset.effect=design.key
+        tile.setAttribute('aria-label','Try '+design.name+' in workspace')
+        tile.innerHTML=`<span class="study-title"><small>${String(index+1).padStart(2,'0')}</small>${design.name}
+          <svg><use href="#go"/></svg></span>
+          <span class="screen"><span class="content">
+            <span class="command">${cmd}</span><span class="output">${result}</span><span class="prompt">❯</span>
+          </span><span class="signal" aria-hidden="true">${artwork(design.key)}</span></span>`
+        tile.addEventListener('click',()=>show(false,design))
+        samples.set(design,tile)
+        get('gallery').append(tile)
+
+        const label=document.createElement('label')
+        label.className='choice'
+        label.title=design.note
+        label.innerHTML=`<input type="radio" name="effect" value="${design.key}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${design.path}"/></svg>${design.name}`
+        const input=label.firstElementChild
+        input.onchange=()=>{ choose(design); replay() }
+        inputs.set(design,input)
+        get('styles').append(label)
+      })
+    }
+
+    function choose(design) {
+      selected=design
+      inputs.get(design).checked=true
+      workspace.dataset.effect=design.key
+      paint(workspace,design)
+      get('custom').value=workspace.style.getPropertyValue('--a')
+      paint(get('lab').querySelector('aside'),design)
+      get('style-note').textContent=design.note
+      document.querySelector('.tuning').hidden=!framed.includes(design.key)
+      for (const p of panes) updateSignal(p)
+      controls()
+    }
+
+    function updateSignal(p) {
+      const layer=p.element.querySelector('.signal')
+      layer.classList.remove('arrived')
+      if (p.state==='done') {
+        layer.innerHTML=artwork(selected.key)
+      } else {
+        layer.replaceChildren()
+      }
+    }
+
+    function show(gallery,design=selected) {
+      const fromGallery=comparing
+      comparing=gallery
+      get('compare').setAttribute('aria-pressed',gallery)
+      get('simulate').setAttribute('aria-pressed',!gallery)
+      get('lab').hidden=gallery
+      get('gallery').hidden=!gallery
+      get('mix').hidden=!gallery
+      get('finish').hidden=gallery
+      get('replay').classList.toggle('primary',gallery)
+      get('instruction').textContent=gallery
+        ? 'Pick a signal to try it in a workspace. Choose a swatch to recolor every preview.'
+        : 'Finish a run, then select its pane to mark the result as read.'
+      if (!gallery) choose(design)
+      else controls()
+      replay()
+      if (gallery!==fromGallery) {
+        if(gallery) samples.get(selected).focus({preventScroll:true})
+        else get('simulate').focus({preventScroll:true})
+        if (gallery && samples.get(selected).getBoundingClientRect().bottom>innerHeight)
+          samples.get(selected).scrollIntoView({block:'center'})
+        else window.scrollTo(0,0)
+      }
+    }
+
+    function canPulse() {return !motion.matches && speed!=='off'}
+    function unread() {return panes.filter(p=>p.state==='done')}
+
+    function controls() {
+      const count = state => panes.filter(p=>p.state===state).length
+      const running = count('running'), done = count('done'), ready = count('ready')
+      workspace.style.setProperty('--stroke', get('width').value+'px')
+      get('width-out').value = get('width').value+' px'
+      get('running').textContent = running+' running'
+      get('ready').textContent = ready+' ready'
+      get('unread').textContent = done+' unread'
+      get('next').disabled = get('clear').disabled = !done
+      get('all').disabled = !running
+      get('finish').disabled = !running && !ready
+      get('finish').querySelector('span').textContent = running || !ready ? 'Finish next' : 'Run again'
+      get('replay').disabled = !canPulse() || (!comparing && (!done || selected.key==='tab'))
+    }
+
+    function pulse(layers) {
+      for (const layer of layers) layer.classList.remove('arrived')
+      if (!canPulse() || !layers.length) return
+      void document.body.offsetWidth
+      for (const layer of layers) layer.classList.add('arrived')
+    }
+
+    function replay() {
+      if(comparing) pulse([...get('gallery').querySelectorAll('.study:not([data-effect=tab]) .signal')])
+      else if (selected.key!=='tab') pulse(unread().map(p=>p.element.querySelector('.signal')))
+    }
+
+    function tempo(value) {
+      speed=value
+      const current=motion.matches?'off':speed
+      get('motion-label').textContent=motion.matches?'Reduced motion':'Arrival'
+      for (const item of get('tempo').children) {
+        item.disabled=motion.matches && item.dataset.tempo!=='off'
+        item.setAttribute('aria-pressed',item.dataset.tempo===current)
+      }
+      document.documentElement.style.setProperty('--beat',current==='slow'?'1400ms':'600ms')
+      document.querySelectorAll('.arrived').forEach(el=>el.classList.remove('arrived'))
+      controls()
+      replay()
+    }
+
+    function render(p) {
+      const [name,task,file,working,summary,checks] = tasks[p.index]
+      const el = p.element, running = p.state==='running', done = p.state==='done'
+      el.dataset.state = p.state
+      el.setAttribute('aria-label', name+' · '+(done?'Done, unread. Mark result as read':p.state))
+      el.querySelector('.tab b').textContent = name
+      el.querySelector('.state').textContent = p.state
+      updateSignal(p)
+      const content = el.querySelector('.content')
+      content.replaceChildren()
+      const line = (cls,text) => {
+        const span = document.createElement('span')
+        span.className = cls
+        span.textContent = text
+        content.append(span)
+        return span
+      }
+      line('task',task)
+      const log = line('log','  '+file)
+      const verb = document.createElement('b')
+      verb.textContent = running ? 'Reading' : 'Checked'
+      log.prepend(verb)
+      line('result',running ? '✳ '+working : '✓ '+summary)
+      const input = line('input',running ? 'esc to interrupt' : checks+' ')
+      if (!running) {
+        const hint=document.createElement('em')
+        hint.className='hint'
+        hint.textContent='· awaiting input '
+        input.append(hint,document.createElement('i'))
+      }
+    }
+
+    function select(p,focus=false) {
+      panes[active].element.removeAttribute('data-active')
+      active = p.index
+      p.element.toggleAttribute('data-active',true)
+      if (p.state==='done') {
+        p.state='ready'
+        render(p)
+        controls()
+        get('announce').textContent = tasks[p.index][0]+' read. '+unread().length+' unread.'
+      }
+      if (focus) p.element.focus()
+    }
+    function nextUnread() {
+      for (let i=1;i<=panes.length;i++) {
+        const p=panes[(active+i)%panes.length]
+        if (p.state==='done') { select(p,true); break }
+      }
+    }
+    function finish(all) {
+      const running = panes.filter(p=>p.state==='running')
+      if (!running.length) {
+        // Leave unread results in place even if the next run starts.
+        for (const p of panes) if (p.state==='ready') {
+          p.state='running'
+          render(p)
+        }
+        controls()
+        get('announce').textContent='Restarted ready agents.'
+        return
+      }
+      const completed = all ? running : running.slice(0,1)
+      for (const p of completed) {
+        p.state='done'
+        render(p)
+      }
+      controls()
+      if (selected.key!=='tab') pulse(completed.map(p=>p.element.querySelector('.signal')))
+      get('announce').textContent = completed.map(p=>tasks[p.index][0]).join(', ')+' finished. '+unread().length+' unread.'
+    }
+    function sample(size) {
+      active = 0
+      grid.dataset.size = size
+      panes = tasks.slice(0,size).map((_,index)=>{
+        const state = size===1 || index===1 ? 'done' : index%4===2 ? 'ready' : 'running'
+        const element = get('pane').content.firstElementChild.cloneNode(true)
+        const p={element,state,index}
+        render(p)
+        element.toggleAttribute('data-active',index===active)
+        element.addEventListener('click',()=>select(p))
+        return p
+      })
+      grid.replaceChildren(...panes.map(p=>p.element))
+      controls()
+    }
+    get('next').onclick=nextUnread
+    get('finish').onclick=()=>finish(false)
+    get('all').onclick=()=>finish(true)
+    get('clear').onclick=()=>{
+      for (const p of unread()) {
+        p.state='ready'
+        render(p)
+      }
+      controls()
+      get('announce').textContent='All results read.'
+    }
+    get('replay').onclick=replay
+    get('width').oninput=controls
+
+    for (const radio of document.querySelectorAll('[name=size]')) {
+      radio.onchange=()=>{ sample(Number(radio.value)); replay() }
+    }
+    get('compare').onclick=()=>show(true)
+    get('simulate').onclick=()=>show(false)
+    get('mix').onclick=mix
+    get('custom').oninput=e=>recolor(e.target.value)
+    const hex=get('hex')
+    function commitColor() {
+      const val=hex.value.trim().replace(/^#/,'')
+      if (/^([0-9a-f]{3}|[0-9a-f]{6})$/i.test(val)) {
+        recolor('#'+(val.length===3?[...val].map(x=>x+x).join(''):val))
+      } else {
+        hex.value=palette.startsWith('#')?palette:''
+        hex.removeAttribute('aria-invalid')
+      }
+    }
+    hex.onfocus=()=>hex.select()
+    hex.oninput=()=>{
+      const val=hex.value.replace(/^#/,'')
+      if (/^[0-9a-f]{6}$/i.test(val)) recolor('#'+val)
+      else hex.setAttribute('aria-invalid',String(!/^[0-9a-f]{0,6}$/i.test(val)))
+    }
+    hex.onblur=commitColor
+    hex.onkeydown=event=>{
+      if (event.key==='Enter') hex.blur()
+      if (event.key==='Escape') {
+        event.stopPropagation()
+        hex.value=''
+        hex.blur()
+      }
+    }
+    for (const item of get('tempo').children) item.onclick=()=>tempo(item.dataset.tempo)
+    document.addEventListener('keydown',event=>{
+      if (!comparing && (event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase()==='u') {
+        event.preventDefault()
+        nextUnread()
+      } else if (!comparing && event.key==='Escape') show(true)
+    })
+    motion.addEventListener('change',()=>tempo(speed))
+    function reset() {
+      document.querySelector('[name=size][value="4"]').checked=true
+      get('width').value=2
+      selected=designs[0]
+      recolor('original')
+      choose(selected)
+      sample(4)
+      tempo('pulse')
+      get('announce').textContent='Original colors, Aurora and four panes restored.'
+    }
+    get('reset').onclick=reset
+    build()
+    reset()
+  })()
+  </script>
+</body>
+</html>

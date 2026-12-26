@@ -1,0 +1,1182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Geju Playground 07 · Session Labels Within Workspaces</title>
+<style>
+:root {
+  color-scheme: dark;
+  font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+*, *::before, *::after { box-sizing: border-box; min-width: 0; }
+html, body { margin: 0; height: 100%; background: var(--base); color: var(--text); }
+body {
+  --base: #151412; --rail: #2a1f1a; --rail-bg: #191816; --panel: #1d1c1a; --card: #22211f; --raised: #2a2926;
+  --hair: #ffffff11; --line: #ffffff1c; --hover: #ffffff0b; --press: #ffffff16;
+  --bright: #f3f1eb; --text: #d3d1cc; --muted: #a39f98; --subtle: #8b8781; --seam: #0b0908;
+  --focus: #e2b98a; --blue: #5e9eff; --green: #34d399; --amber: #f5a524; --red: #e5484d; --port: #a78bfa; --coral: #e58a72;
+  --primary: #ffffffdf; --secondary: #ffffff99; --tertiary: #ffffff66; --quiet: #ffffff40;
+  --rail-w: 328px;
+  display: flex; flex-direction: column; overflow: hidden;
+  -webkit-user-select: none; user-select: none;
+}
+body[data-theme="stone"] {
+  --base: #131518; --rail: #1a1c20; --rail-bg: #1a1c20; --panel: #202226; --card: #25282e; --raised: #2e323a;
+  --focus: #accbfa; --muted: #9fa6b0; --subtle: #898f99;
+}
+body[data-theme="sage"] {
+  --base: #121613; --rail: #191d1a; --rail-bg: #191d1a; --panel: #1d221f; --card: #242a25; --raised: #2d342f;
+  --focus: #c0dcb2; --muted: #a3ada4; --subtle: #89958c;
+}
+button, input { color: inherit; font: inherit; border: 0; background: none; margin: 0; padding: 0; }
+button { cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px; border-radius: 6px; font-size: 12px; white-space: nowrap; }
+button:focus-visible, input:focus-visible { outline: 1.5px solid var(--focus); outline-offset: -1.5px; }
+input { outline: none; -webkit-user-select: text; user-select: text; }
+.truncate { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grow { flex: 1 1 auto; }
+.mono { font-family: var(--mono); }
+
+/* Status tints matching Geju Dark Trench */
+.approve { --tint: var(--red); }
+.running { --tint: var(--amber); }
+.swarm   { --tint: #facc15; }
+.done    { --tint: var(--blue); }
+.ready   { --tint: var(--green); }
+.serving { --tint: var(--port); }
+.shell   { --tint: var(--quiet); }
+
+/* Label palette (muted Dark Trench tones — text/dot/tint only, never left borders) */
+.tone-neutral { --lt: #c4bfb6; --lbg: #ffffff10; --lbd: #ffffff1a; }
+.tone-blue    { --lt: #8db8ff; --lbg: #5e9eff16; --lbd: #5e9eff33; }
+.tone-green   { --lt: #6ee0b4; --lbg: #34d39914; --lbd: #34d39930; }
+.tone-amber   { --lt: #f0be6e; --lbg: #f5a52414; --lbd: #f5a52430; }
+.tone-violet  { --lt: #c0a8fb; --lbg: #a78bfa16; --lbd: #a78bfa33; }
+.tone-coral   { --lt: #f0a18c; --lbg: #e58a7216; --lbd: #e58a7233; }
+body[data-color="mono"] .tone-neutral,
+body[data-color="mono"] .tone-blue,
+body[data-color="mono"] .tone-green,
+body[data-color="mono"] .tone-amber,
+body[data-color="mono"] .tone-violet,
+body[data-color="mono"] .tone-coral {
+  --lt: #c8c4bc; --lbg: #ffffff0e; --lbd: #ffffff1a;
+}
+
+/* Top Playground Chrome */
+.topbar {
+  flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+  padding: 9px 16px; background: var(--panel); border-bottom: 1px solid var(--seam);
+}
+.brand { display: flex; align-items: center; gap: 8px; margin-right: 4px; }
+.brand-mark {
+  width: 22px; height: 22px; border-radius: 6px; background: var(--raised); border: 1px solid var(--line);
+  display: grid; place-items: center; font: 700 11px var(--mono); color: var(--focus);
+}
+.brand h1 { margin: 0; font-size: 13px; font-weight: 650; color: var(--bright); letter-spacing: -0.01em; }
+.brand span { font-size: 11px; color: var(--subtle); }
+.seg {
+  display: inline-flex; padding: 2px; border-radius: 7px; background: #00000033; border: 1px solid var(--hair); gap: 2px;
+}
+.seg button { height: 24px; padding: 0 9px; font-size: 11.5px; color: var(--muted); border-radius: 5px; }
+.seg button:hover { color: var(--bright); }
+.seg button[aria-pressed="true"] { background: var(--raised); color: var(--bright); box-shadow: 0 1px 2px #0004; }
+.ctl { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--muted); }
+.ctl label { color: var(--subtle); font-size: 11px; }
+.ctl input[type="range"] { width: 92px; accent-color: var(--focus); cursor: pointer; }
+.ctl-btn {
+  height: 26px; padding: 0 9px; font-size: 11.5px; color: var(--text); background: var(--card);
+  border: 1px solid var(--line); border-radius: 6px;
+}
+.ctl-btn:hover { background: var(--raised); color: var(--bright); }
+.ctl-btn[aria-pressed="true"] { border-color: var(--focus); color: var(--focus); }
+.ctl-sep { width: 1px; height: 16px; background: var(--line); }
+
+/* Hint Strip */
+.hintbar {
+  flex: none; display: flex; align-items: center; gap: 12px; padding: 6px 16px;
+  background: #00000024; border-bottom: 1px solid var(--hair); font-size: 11.5px; color: var(--muted);
+}
+.hintbar b { color: var(--bright); font-weight: 560; }
+.hintbar code { font: 10.5px var(--mono); padding: 1px 5px; border-radius: 4px; background: var(--card); color: var(--focus); }
+
+/* Main Viewport */
+.viewport { flex: 1; min-height: 0; overflow: auto; }
+
+/* ====== COMPARE GALLERY ====== */
+.gallery {
+  padding: 20px; display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start;
+  justify-content: flex-start;
+}
+.study {
+  flex: 0 0 auto; width: calc(var(--rail-w) + 28px);
+  display: flex; flex-direction: column; gap: 10px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px 14px;
+}
+.study-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.study-kicker { font: 600 10px var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--focus); }
+.study-title { font-size: 13.5px; font-weight: 650; color: var(--bright); margin: 2px 0 3px; }
+.study-desc { font-size: 11.5px; color: var(--muted); line-height: 1.42; margin: 0; }
+.study-rail-frame {
+  width: var(--rail-w); background: var(--rail); border-radius: 10px; padding: 11px 11px 12px;
+  border: 1px solid var(--seam); box-shadow: inset 0 1px 0 #ffffff0a;
+  container: rail / inline-size;
+}
+.study-foot {
+  display: flex; flex-wrap: wrap; gap: 6px; padding-top: 6px; border-top: 1px solid var(--hair);
+  font-size: 11px; color: var(--subtle);
+}
+.study-foot .pro { color: #7ed9b4; }
+.study-foot .con { color: #d8a77b; }
+.study-pick {
+  height: 22px; padding: 0 8px; font-size: 10.5px; color: var(--muted);
+  background: var(--card); border: 1px solid var(--line); border-radius: 5px;
+}
+.study-pick:hover { color: var(--bright); border-color: var(--focus); }
+
+/* ====== ACTUAL GEJU DARK TRENCH WORKSPACE CARD & FLIGHT STRIPS ====== */
+.workspace {
+  --fill: #ffffff0c; --over: #ffffff14; --outline: #ffffff1c;
+  border-radius: 10px; background: var(--fill); box-shadow: inset 0 0 0 1px var(--outline);
+  padding: 9px 8px 7px 10px; position: relative;
+}
+.workspace + .workspace { margin-top: 8px; }
+.workspace.selected { --fill: #ffffff1c; --over: var(--fill); --outline: #ffffff44; }
+.workspace.attention {
+  --fill: color-mix(in srgb, var(--blue) 8%, transparent);
+  --outline: color-mix(in srgb, var(--blue) 26%, transparent);
+}
+.project { position: relative; padding-bottom: 5px; margin-bottom: 3px; border-bottom: 1px solid #ffffff0a; }
+.project-top { display: flex; align-items: center; gap: 6px; padding-left: 18px; }
+.project-index { position: absolute; left: 0; top: 1px; color: var(--quiet); font: 10px var(--mono); }
+.project-name { font-size: 14px; font-weight: 700; letter-spacing: -0.01em; color: var(--primary); }
+.project-path { padding-left: 18px; margin-top: 1px; font: 9.5px/12px var(--mono); color: var(--quiet); }
+.badge {
+  border-radius: 8px; display: inline-flex; justify-content: center; padding: 1px 5.5px; min-width: 17px;
+  font: 700 10px/12px var(--mono); flex: none;
+}
+.badge.blue { background: var(--blue); color: #151412; }
+.badge.red { background: var(--red); color: #fff; }
+.ws-mini-toggle {
+  height: 18px; padding: 0 5px; border-radius: 4px; font: 500 9.5px var(--mono);
+  color: var(--tertiary); background: #ffffff09; margin-left: auto;
+}
+.ws-mini-toggle:hover { color: var(--primary); background: #ffffff16; }
+.ws-mini-toggle[aria-pressed="true"] { color: var(--focus); background: color-mix(in srgb, var(--focus) 14%, transparent); }
+
+/* Filter chip strip inside Hybrid card */
+.ws-filter-strip {
+  display: flex; flex-wrap: wrap; gap: 3px; padding: 3px 0 5px 4px; margin-bottom: 2px;
+  border-bottom: 1px solid #ffffff08;
+}
+.ws-chip {
+  height: 17px; padding: 0 6px; border-radius: 4px; font: 500 9.5px var(--mono);
+  color: var(--tertiary); background: #ffffff08; gap: 4px;
+}
+.ws-chip:hover { color: var(--primary); background: #ffffff14; }
+.ws-chip[aria-pressed="true"] {
+  color: var(--bright); background: #ffffff1f; box-shadow: inset 0 0 0 1px #ffffff28;
+}
+.ws-chip i.cdot { width: 4.5px; height: 4.5px; border-radius: 50%; background: var(--lt); flex: none; }
+
+/* Flight Strip Group & Row */
+.strip-group { display: flex; flex-direction: column; gap: 1.5px; }
+.strip-group + .strip-group { position: relative; margin-top: 2.5px; padding-top: 2px; }
+.strip-group + .strip-group::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 0.5px; background: #ffffff0d; }
+
+/* Label Group Header (Model B & Hybrid Grouped) */
+.label-group-head {
+  display: flex; align-items: center; gap: 5px; width: 100%; height: 18px; padding: 0 4px;
+  margin-top: 4px; margin-bottom: 1px; border-radius: 4px; text-align: left; justify-content: flex-start;
+  color: var(--tertiary); font: 600 9.5px var(--mono); letter-spacing: 0.06em; text-transform: uppercase;
+}
+.label-group-head:first-child { margin-top: 1px; }
+.label-group-head:hover { background: #ffffff0a; color: var(--primary); }
+.label-group-head .gdot { width: 5px; height: 5px; border-radius: 50%; background: var(--lt); flex: none; }
+.label-group-head .gname { color: var(--lt); }
+.label-group-head.unlabeled .gname { color: var(--quiet); }
+.label-group-head .gcnt { color: var(--quiet); font-weight: 500; }
+.label-group-head .gline { flex: 1; height: 1px; background: #ffffff0a; margin-left: 3px; }
+.label-group-head .gchev { color: var(--quiet); font-size: 9px; }
+
+.strip { position: relative; display: flex; align-items: center; }
+.strip-body {
+  display: flex; align-items: center; width: 100%; height: 21px; gap: 5.5px; padding: 0 2px 0 4px;
+  text-align: left; justify-content: flex-start; border-radius: 5px;
+}
+.strip-body:hover { background: #ffffff09; }
+.strip.current .strip-body { background: #ffffff0d; }
+.led { flex: none; width: 5.5px; height: 5.5px; background: var(--tint); border-radius: 1.5px; }
+.strip.shell .led { background: #ffffff24; }
+.strip.running .led { animation: pulse 2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: 0.42; } }
+
+.strip-name {
+  color: var(--secondary); font: 475 11px/15px -apple-system, BlinkMacSystemFont, sans-serif;
+  flex: 0 1 auto; min-width: 0;
+}
+.strip-name.mono { font: 10px/14px var(--mono); }
+.strip.shell .strip-name { color: var(--quiet); }
+.strip.approve .strip-name, .strip.done .strip-name { color: var(--primary); font-weight: 510; }
+.strip-body:hover .strip-name { color: var(--primary); }
+.strip .grow { flex: 1 0 4px; }
+.strip .pill {
+  flex: none; font: 10px/13px var(--mono); color: var(--tint); border-radius: 4px; padding: 1px 5px;
+}
+.strip:is(.approve, .done, .serving) .pill { font-weight: 600; }
+.strip-body:hover .pill { background: color-mix(in srgb, var(--tint) 16%, transparent); }
+.focus-mark { flex: none; width: 2px; height: 13px; border-radius: 1px; }
+.strip.current .focus-mark { background: var(--tint); }
+.strip.current.shell .focus-mark { background: var(--blue); }
+
+/* Hover Tag Trigger */
+.tag-trigger {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+  width: 18px; height: 17px; border-radius: 4px; background: var(--raised); border: 1px solid var(--line);
+  color: var(--muted); opacity: 0; transition: opacity 0.1s; z-index: 2;
+}
+.strip:hover .tag-trigger, .strip:focus-within .tag-trigger { opacity: 1; }
+.tag-trigger:hover { color: var(--bright); border-color: var(--focus); }
+
+/* --- LABEL RENDER STYLES --- */
+/* 01: Editorial Slash Prefix (zero box chrome) */
+.lbl-slash {
+  flex: none; display: inline-flex; align-items: center; gap: 3px;
+  font: 550 10px/13px var(--mono); color: var(--lt); letter-spacing: -0.01em;
+}
+.lbl-slash .sep { color: var(--quiet); font-weight: 400; }
+
+/* 02: Micro-Pill Prefix */
+.lbl-pill {
+  flex: none; display: inline-flex; align-items: center; gap: 3.5px;
+  height: 14px; padding: 0 4.5px; border-radius: 3.5px;
+  font: 550 9.5px/12px var(--mono); color: var(--lt);
+  background: var(--lbg); box-shadow: inset 0 0 0 0.75px var(--lbd);
+  max-width: 72px;
+}
+.lbl-pill .ldot { width: 4px; height: 4px; border-radius: 50%; background: var(--lt); flex: none; }
+
+/* 04: Right-Aligned Quiet Tag */
+.lbl-right {
+  flex: none; display: inline-flex; align-items: center; gap: 3.5px;
+  font: 500 9.5px/12px var(--mono); color: var(--lt); opacity: 0.85;
+  padding: 1px 4px; border-radius: 3.5px; background: var(--lbg);
+  max-width: 68px;
+}
+.lbl-right .ldot { width: 4px; height: 4px; border-radius: 50%; background: var(--lt); flex: none; }
+
+/* Graceful narrow rail compaction */
+@container rail (max-width: 282px) {
+  .lbl-right { display: none; }
+  .lbl-pill { max-width: 52px; padding: 0 3.5px; }
+  .lbl-pill .ldot { display: none; }
+}
+
+/* ====== FULL RAIL + CHIEF PREVIEW ====== */
+.desktop-sim {
+  display: flex; height: 100%; min-height: 0; background: var(--seam);
+}
+.sim-rail {
+  width: var(--rail-w); flex: none; display: flex; flex-direction: column;
+  background: var(--rail); border-right: 1px solid var(--seam);
+  container: rail / inline-size;
+}
+.sim-rail-top {
+  flex: none; display: flex; align-items: center; gap: 6px; padding: 10px 12px 6px;
+}
+.traffic { display: flex; gap: 6px; margin-right: 6px; }
+.traffic i { width: 10px; height: 10px; border-radius: 50%; background: #ffffff20; }
+.traffic i:nth-child(1) { background: #ff5f57; }
+.traffic i:nth-child(2) { background: #febc2e; }
+.traffic i:nth-child(3) { background: #28c840; }
+.sim-search {
+  display: flex; align-items: center; gap: 6px; margin: 2px 11px 8px; padding: 0 8px; height: 26px;
+  border-radius: 6px; background: #0000002d; border: 1px solid var(--line); color: var(--secondary);
+}
+.sim-search input { font-size: 11.5px; color: var(--bright); width: 100%; }
+.sim-spaces { flex: 1; overflow: auto; padding: 0 11px 14px; }
+
+.chief-pin {
+  width: 100%; text-align: left; display: flex; flex-direction: column; gap: 4px;
+  padding: 8px 9px; border-radius: 9px; background: #ffffff0b; box-shadow: inset 0 0 0 1px #ffffff16;
+  margin-bottom: 8px;
+}
+.chief-pin:hover { background: #ffffff12; }
+.chief-pin-row { display: flex; align-items: center; gap: 6px; width: 100%; }
+.chief-pin b { font-size: 13px; color: var(--bright); }
+.chief-kbd { font: 10px var(--mono); color: var(--quiet); margin-left: auto; }
+.chief-sub { font: 10px var(--mono); color: var(--tertiary); display: flex; width: 100%; gap: 6px; }
+.rail-sep {
+  display: flex; align-items: center; gap: 8px; margin: 6px 2px 7px;
+  font: 600 9.5px var(--mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--quiet);
+}
+.rail-sep::after { content: ""; flex: 1; height: 1px; background: #ffffff0c; }
+
+/* Right Desktop Workspace + Chief Preview */
+.sim-main { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--base); }
+.sim-tabs {
+  flex: none; height: 34px; display: flex; align-items: center; gap: 4px; padding: 0 12px;
+  background: var(--rail-bg); border-bottom: 1px solid var(--seam); overflow-x: auto;
+}
+.sim-tab {
+  height: 24px; padding: 0 9px; border-radius: 6px; font-size: 11.5px; color: var(--muted); gap: 6px;
+}
+.sim-tab:hover { background: var(--hover); color: var(--bright); }
+.sim-tab.active { background: var(--raised); color: var(--bright); box-shadow: inset 0 0 0 1px var(--line); }
+
+.sim-body {
+  flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(300px, 0.85fr);
+  gap: 1px; background: var(--seam);
+}
+.sim-pane { background: var(--base); padding: 18px 20px; overflow: auto; display: flex; flex-direction: column; gap: 14px; }
+.sim-chief { background: var(--panel); padding: 16px 18px; overflow: auto; display: flex; flex-direction: column; gap: 12px; }
+.section-eyebrow { font: 600 10px var(--mono); text-transform: uppercase; letter-spacing: 0.09em; color: var(--subtle); }
+.pane-card {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.pane-card h2 { margin: 0; font-size: 14px; font-weight: 640; color: var(--bright); display: flex; align-items: center; gap: 8px; }
+.pane-meta { display: flex; flex-wrap: wrap; gap: 10px; font: 11px var(--mono); color: var(--muted); }
+.term-box {
+  background: #11100e; border: 1px solid var(--hair); border-radius: 8px; padding: 12px 14px;
+  font: 11.5px/1.55 var(--mono); color: #b8b4ac; white-space: pre-wrap;
+}
+.term-box .dim { color: #6e6a63; }
+.term-box .ok { color: var(--green); }
+.term-box .hi { color: var(--focus); }
+.fleet-row {
+  display: flex; align-items: center; gap: 7px; padding: 6px 8px; border-radius: 7px;
+  background: var(--card); border: 1px solid var(--hair); font-size: 11.5px; cursor: pointer;
+}
+.fleet-row:hover { border-color: var(--line); background: var(--raised); }
+.fleet-row.active { border-color: var(--focus); }
+.chief-prompt-box {
+  background: #141311; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px;
+  font: 11px/1.5 var(--mono); color: var(--text);
+}
+.chief-prompt-box .cmd { color: var(--focus); }
+
+/* ====== LABEL EDITOR POPOVER ====== */
+.popover-backdrop {
+  position: fixed; inset: 0; z-index: 40; display: none;
+}
+.popover-backdrop.open { display: block; }
+.popover {
+  position: fixed; z-index: 41; width: 248px; padding: 10px;
+  background: var(--raised); border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: 0 14px 36px #00000099; display: flex; flex-direction: column; gap: 9px;
+}
+.popover-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.popover-head b { font-size: 11.5px; color: var(--bright); }
+.popover-head span { font: 10px var(--mono); color: var(--subtle); }
+.popover-input {
+  width: 100%; height: 28px; padding: 0 8px; border-radius: 6px;
+  background: #00000038; border: 1px solid var(--line); color: var(--bright);
+  font: 11.5px var(--mono);
+}
+.popover-input:focus { border-color: var(--focus); }
+.preset-grid { display: flex; flex-wrap: wrap; gap: 4px; }
+.preset-btn {
+  height: 21px; padding: 0 7px; border-radius: 5px; font: 500 10.5px var(--mono);
+  color: var(--lt); background: var(--lbg); border: 1px solid var(--lbd); gap: 4px;
+}
+.preset-btn:hover { filter: brightness(1.15); }
+.preset-btn i { width: 5px; height: 5px; border-radius: 50%; background: var(--lt); }
+.tone-row { display: flex; align-items: center; gap: 6px; }
+.tone-swatch {
+  width: 18px; height: 18px; border-radius: 50%; background: var(--lt);
+  border: 2px solid transparent; padding: 0;
+}
+.tone-swatch[aria-pressed="true"] { border-color: var(--bright); transform: scale(1.1); }
+.popover-actions { display: flex; align-items: center; gap: 6px; padding-top: 4px; border-top: 1px solid var(--hair); }
+.btn-primary {
+  height: 25px; padding: 0 10px; background: var(--focus); color: #171513; font-weight: 620; border-radius: 6px;
+}
+.btn-ghost {
+  height: 25px; padding: 0 8px; color: var(--muted); border-radius: 6px;
+}
+.btn-ghost:hover { background: var(--hover); color: var(--bright); }
+.btn-danger { color: #f08b8b; }
+
+@media (max-width: 960px) {
+  .sim-body { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body data-theme="luminance" data-color="tinted">
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark">07</div>
+    <div>
+      <h1>Session Labels</h1>
+      <span>7-surface workspace explorer</span>
+    </div>
+  </div>
+
+  <div class="seg" role="group" aria-label="View mode">
+    <button id="modeCompare" aria-pressed="true">Compare (5)</button>
+    <button id="modeDesktop" aria-pressed="false">Full Rail + Chief</button>
+  </div>
+
+  <div class="ctl-sep"></div>
+
+  <div class="ctl">
+    <label for="widthSlider">Rail width</label>
+    <input id="widthSlider" type="range" min="256" max="420" value="328" />
+    <span id="widthVal" class="mono" style="width:38px;color:var(--bright)">328px</span>
+    <button class="ctl-btn" data-w="268">268</button>
+    <button class="ctl-btn" data-w="328">328</button>
+    <button class="ctl-btn" data-w="392">392</button>
+  </div>
+
+  <div class="ctl-sep"></div>
+
+  <div class="seg" role="group" aria-label="Label density">
+    <button data-density="realistic" aria-pressed="true">5/7 labeled</button>
+    <button data-density="all" aria-pressed="false">7/7 all</button>
+    <button data-density="sparse" aria-pressed="false">2/7 sparse</button>
+  </div>
+
+  <div class="seg" role="group" aria-label="Label color mode">
+    <button data-colormode="tinted" aria-pressed="true">Muted tint</button>
+    <button data-colormode="mono" aria-pressed="false">Mono neutral</button>
+  </div>
+
+  <button id="toggleShellGroups" class="ctl-btn" aria-pressed="true" title="In grouped views, let labeled shells join their workstream group">
+    Shells join groups
+  </button>
+
+  <button id="toggleCount" class="ctl-btn" title="Test scaling to 10 surfaces">
+    +3 surfaces (→10)
+  </button>
+
+  <div class="grow"></div>
+
+  <div class="seg" role="group" aria-label="Theme">
+    <button data-theme-btn="luminance" aria-pressed="true">Luminance</button>
+    <button data-theme-btn="stone" aria-pressed="false">Stone</button>
+    <button data-theme-btn="sage" aria-pressed="false">Sage</button>
+  </div>
+</header>
+
+<div class="hintbar">
+  <span><b>Try it:</b> Right-click any session row (or click the hover <code>#</code> button) to edit/pick/clear its label — all 5 models update live.</span>
+  <span class="grow"></span>
+  <span><b>Model separation:</b> <code>label</code> tags the workstream while keeping the live agent thread title (or custom <code>alias</code>) intact.</span>
+</div>
+
+<main class="viewport" id="viewport"></main>
+
+<div class="popover-backdrop" id="popoverBackdrop"></div>
+<div class="popover" id="popover" style="display:none" role="dialog" aria-label="Edit session label">
+  <div class="popover-head">
+    <b id="popTitle" class="truncate">Session</b>
+    <span>label</span>
+  </div>
+  <input id="popInput" class="popover-input" maxlength="20" placeholder="e.g. ios, infra, bug…" />
+  <div class="preset-grid" id="popPresets"></div>
+  <div class="tone-row" id="popTones"></div>
+  <div class="popover-actions">
+    <button id="popClear" class="btn-ghost btn-danger">Clear</button>
+    <span class="grow"></span>
+    <button id="popCancel" class="btn-ghost">Cancel</button>
+    <button id="popSave" class="btn-primary">Apply</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  const TONES = ['neutral', 'blue', 'green', 'amber', 'violet', 'coral'];
+  const DEFAULT_LABEL_TONES = {
+    ios: 'blue',
+    infra: 'amber',
+    marketing: 'violet',
+    bug: 'coral',
+    release: 'green',
+    chief: 'amber',
+    ui: 'blue',
+    sync: 'green',
+  };
+
+  const BASE_YUBAI_7 = [
+    { id: 'y1', title: 'Yubai iOS Input Bug Audit', agent: 'agy', status: 'running', pill: 'running · 7m', cwd: '~/GitHub/yubai/apps/ios', label: 'ios', tone: 'blue', model: 'Gemini Neon · high', ctx: 62 },
+    { id: 'y2', title: 'iOS Drag And Drop Overlap Bug', agent: 'agy', status: 'done', pill: 'unread', cwd: '~/GitHub/yubai/apps/ios', label: 'ios', tone: 'blue', unread: true, model: 'Gemini Neon · high', ctx: 48 },
+    { id: 'y3', title: 'MCP Implementation Best Practices', agent: 'codex', status: 'ready', pill: 'ready · 10h', cwd: '~/GitHub/yubai', label: 'infra', tone: 'amber', model: 'GPT-6.3-Astra · med', ctx: 34 },
+    { id: 'y4', title: 'Migrate Domain From Squarespace To Cloudflare', agent: 'claude', status: 'ready', pill: 'ready · 32h', cwd: '~/GitHub/yubai/infra', label: 'infra', tone: 'amber', model: 'Claude Opus · high', ctx: 71 },
+    { id: 'y5', title: 'Mobile Marketing View Layout Options', agent: 'agy', status: 'ready', pill: 'ready · 4h', cwd: '~/GitHub/yubai/marketing/site', label: 'marketing', tone: 'violet', model: 'Gemini Carbon · high', ctx: 29 },
+    { id: 'y6', title: 'npm run dev', agent: 'shell', status: 'serving', pill: ':5173', cwd: '~/GitHub/yubai/marketing/site', label: 'marketing', tone: 'violet' },
+    { id: 'y7', title: 'zsh', agent: 'shell', status: 'shell', pill: 'shell', cwd: '~/GitHub/yubai/apps/ios', label: '', tone: 'neutral' },
+  ];
+
+  const EXTRA_YUBAI_3 = [
+    { id: 'y8', title: 'App Store Privacy Manifest Check', agent: 'agy', status: 'approve', pill: 'needs input', cwd: '~/GitHub/yubai/apps/ios', label: 'release', tone: 'green', model: 'Gemini Neon · high', ctx: 55 },
+    { id: 'y9', title: 'Cloudflare Worker Cache Headers', agent: 'codex', status: 'ready', pill: 'ready · 2h', cwd: '~/GitHub/yubai/infra', label: 'infra', tone: 'amber', model: 'GPT-6.3-Astra · med', ctx: 22 },
+    { id: 'y10', title: 'zsh', agent: 'shell', status: 'shell', pill: 'shell', cwd: '~/GitHub/yubai', label: '', tone: 'neutral' },
+  ];
+
+  const OTHER_WORKSPACES = [
+    {
+      id: 'ws-collab', index: 1, name: 'Collab - AI Research', subtitle: '~/GitHub/Collab · main*',
+      panes: [
+        { id: 'c1', title: 'AI Models For Teaching Go', agent: 'agy', status: 'ready', pill: 'ready · 3d', label: 'evals', tone: 'green' },
+        { id: 'c2', title: 'App Design Review And Awards', agent: 'agy', status: 'ready', pill: 'ready · 3d', label: 'design', tone: 'violet' },
+        { id: 'c3', title: 'zsh apps/gobanlens', agent: 'shell', status: 'shell', pill: 'shell', label: '', tone: 'neutral' },
+      ]
+    },
+    {
+      id: 'ws-geju', index: 3, name: 'Geju', subtitle: '~/GitHub/geju · main*',
+      panes: [
+        { id: 'g1', title: 'Global Pinned Chief Command Deck', agent: 'agy', status: 'running', pill: 'running · 3m', label: 'chief', tone: 'amber' },
+        { id: 'g2', title: 'Session Labels Playground', agent: 'agy', status: 'ready', pill: 'ready · 1m', label: 'ui', tone: 'blue' },
+        { id: 'g3', title: 'Fix pane drag cursor and split animation', agent: 'codex', status: 'ready', pill: 'ready · 6h', label: 'ui', tone: 'blue' },
+      ]
+    },
+    {
+      id: 'ws-kanso', index: 4, name: 'Kanso', subtitle: '~/GitHub/RWKV · main*',
+      panes: [
+        { id: 'k1', title: 'Mobile Pull To Sync And MacOS Sidebar', agent: 'agy', status: 'ready', pill: 'ready · 15h', label: 'sync', tone: 'green' },
+        { id: 'k2', title: 'SEO Strategy And Competitor Audit', agent: 'agy', status: 'ready', pill: 'ready · 12m', label: 'growth', tone: 'violet' },
+        { id: 'k3', title: 'npm run dev', agent: 'shell', status: 'serving', pill: ':5173', label: '', tone: 'neutral' },
+      ]
+    }
+  ];
+
+  const MODELS = [
+    {
+      id: 'slash',
+      kicker: '01 · Zero-Box Editorial',
+      title: 'Slash Prefix (ios / Title)',
+      desc: 'No pill chrome, no extra height. A muted monospace prefix + slash keeps the Dark Trench flight strip ultra-clean and readable.',
+      pro: 'Zero vertical bloat · crispest scan',
+      con: 'Mixes indent if only 2/7 rows are labeled',
+    },
+    {
+      id: 'pill',
+      kicker: '02 · Structured Tag',
+      title: 'Micro-Pill Prefix ([ios] Title)',
+      desc: 'Compact 14px mono capsule between the status LED and thread title. Strongest visual separation between workstream and session name.',
+      pro: 'High scannability · instant label recognition',
+      con: 'Uses ~44–60px horizontal width on narrow rails',
+    },
+    {
+      id: 'grouped',
+      kicker: '03 · Spatial Hierarchy',
+      title: 'Collapsible Label Groups',
+      desc: 'Clusters surfaces under quiet uppercase micro-headers inside the workspace card. Click any header to fold a whole workstream.',
+      pro: 'Zero title truncation even at 260px · scales to 10+',
+      con: 'Adds ~18px per group header vertically',
+    },
+    {
+      id: 'right',
+      kicker: '04 · Sparse-Friendly',
+      title: 'Right-Aligned Quiet Tag',
+      desc: 'Keeps every session title aligned on the exact same left rail edge — labels sit quietly before the status pill (auto-hiding under 282px).',
+      pro: 'Perfect when only a few sessions need labels',
+      con: 'Competes slightly with right-side status pills',
+    },
+    {
+      id: 'hybrid',
+      kicker: '05 · Adaptive Hybrid',
+      title: 'Inline + Group Toggle + Filter Chips',
+      desc: 'One simple `label` field per session. Flat slash-prefix by default, with 1-click workstream filter chips and a Flat ↔ Grouped toggle in the card header.',
+      pro: 'Dense when small, organized when 7+ surfaces',
+      con: 'Adds one optional micro-row when labels exist',
+    },
+  ];
+
+  const state = {
+    mode: 'compare',          // 'compare' | 'desktop'
+    desktopModel: 'hybrid',   // active model in Full Rail + Chief mode
+    railWidth: 328,
+    density: 'realistic',
+    colorMode: 'tinted',
+    theme: 'luminance',
+    shellsJoinGroups: true,
+    tenSurfaces: false,
+    activePaneId: 'y1',
+    railFilter: '',
+    collapsedGroups: {},      // `${scope}:${label}` -> bool
+    hybridGrouped: false,
+    hybridFilter: '',
+    desktopChiefFilter: '',
+    yubai: structuredClone(BASE_YUBAI_7),
+    others: structuredClone(OTHER_WORKSPACES),
+  };
+
+  function applyDensity(kind) {
+    state.density = kind;
+    const base = structuredClone(state.tenSurfaces ? [...BASE_YUBAI_7, ...EXTRA_YUBAI_3] : BASE_YUBAI_7);
+    if (kind === 'all') {
+      base.forEach(p => {
+        if (!p.label) {
+          p.label = p.cwd.includes('ios') ? 'ios' : 'infra';
+          p.tone = DEFAULT_LABEL_TONES[p.label] || 'neutral';
+        }
+      });
+    } else if (kind === 'sparse') {
+      base.forEach((p, idx) => {
+        if (idx > 1) { p.label = ''; p.tone = 'neutral'; }
+      });
+    }
+    state.yubai = base;
+    state.hybridFilter = '';
+    state.desktopChiefFilter = '';
+  }
+
+  function esc(str) {
+    return String(str ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+  }
+
+  function tagSvg() {
+    return `<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 8.2V3.5a1 1 0 0 1 1-1h4.7l5.3 5.3a1.2 1.2 0 0 1 0 1.7l-4 4a1.2 1.2 0 0 1-1.7 0L2.5 8.2Z"/><circle cx="5.8" cy="5.8" r="0.9" fill="currentColor" stroke="none"/></svg>`;
+  }
+
+  function renderLabelMarkup(p, style) {
+    if (!p.label) return '';
+    const tone = `tone-${p.tone || 'neutral'}`;
+    if (style === 'slash') {
+      return `<span class="lbl-slash ${tone}"><span>${esc(p.label)}</span><span class="sep">/</span></span>`;
+    }
+    if (style === 'pill') {
+      return `<span class="lbl-pill ${tone}"><i class="ldot"></i><span class="truncate">${esc(p.label)}</span></span>`;
+    }
+    if (style === 'right') {
+      return `<span class="lbl-right ${tone}"><i class="ldot"></i><span class="truncate">${esc(p.label)}</span></span>`;
+    }
+    return '';
+  }
+
+  function renderStrip(p, modelId, ctxId) {
+    const isCurrent = p.id === state.activePaneId;
+    const isShell = p.agent === 'shell';
+    const showPrefix = modelId === 'slash' || modelId === 'pill' || (modelId === 'hybrid' && !state.hybridGrouped);
+    const prefixStyle = modelId === 'pill' ? 'pill' : 'slash';
+    const showRight = modelId === 'right';
+    return `
+      <div class="strip ${p.status}${isCurrent ? ' current' : ''}" data-pane="${p.id}" data-ctx="${ctxId}">
+        <button class="strip-body" data-select="${p.id}" title="${esc(p.title)}${p.label ? '\nlabel: #' + esc(p.label) : ''}${p.cwd ? '\n' + esc(p.cwd) : ''}">
+          <i class="led"></i>
+          ${showPrefix ? renderLabelMarkup(p, prefixStyle) : ''}
+          <span class="strip-name truncate${isShell ? ' mono' : ''}">${esc(p.title)}</span>
+          <span class="grow"></span>
+          ${showRight ? renderLabelMarkup(p, 'right') : ''}
+          <span class="pill">${esc(p.pill)}</span>
+          <i class="focus-mark"></i>
+        </button>
+        <button class="tag-trigger" data-edit-label="${p.id}" title="Set label (or right-click)">${tagSvg()}</button>
+      </div>
+    `;
+  }
+
+  function renderGroupedBody(panes, scopeKey) {
+    const agents = panes.filter(p => p.agent !== 'shell');
+    const shells = panes.filter(p => p.agent === 'shell');
+    const primaryPool = state.shellsJoinGroups ? panes : agents;
+
+    const buckets = new Map();
+    const unlabeled = [];
+    for (const p of primaryPool) {
+      if (p.label) {
+        if (!buckets.has(p.label)) buckets.set(p.label, { label: p.label, tone: p.tone || 'neutral', items: [] });
+        buckets.get(p.label).items.push(p);
+      } else {
+        unlabeled.push(p);
+      }
+    }
+
+    let html = '';
+    for (const group of buckets.values()) {
+      const gKey = `${scopeKey}:${group.label}`;
+      const folded = !!state.collapsedGroups[gKey];
+      html += `
+        <button class="label-group-head tone-${group.tone}" data-toggle-group="${esc(gKey)}" aria-expanded="${!folded}">
+          <span class="gchev">${folded ? '▸' : '▾'}</span>
+          <i class="gdot"></i>
+          <span class="gname">${esc(group.label)}</span>
+          <span class="gcnt">${group.items.length}</span>
+          <span class="gline"></span>
+        </button>
+      `;
+      if (!folded) {
+        html += `<div class="strip-group">${group.items.map(p => renderStrip(p, 'grouped', scopeKey)).join('')}</div>`;
+      }
+    }
+
+    if (unlabeled.length) {
+      if (buckets.size > 0) {
+        const gKey = `${scopeKey}:__unlabeled`;
+        const folded = !!state.collapsedGroups[gKey];
+        html += `
+          <button class="label-group-head unlabeled" data-toggle-group="${esc(gKey)}" aria-expanded="${!folded}">
+            <span class="gchev">${folded ? '▸' : '▾'}</span>
+            <span class="gname">${state.shellsJoinGroups ? 'unlabeled' : 'unlabeled agents'}</span>
+            <span class="gcnt">${unlabeled.length}</span>
+            <span class="gline"></span>
+          </button>
+        `;
+        if (!folded) {
+          html += `<div class="strip-group">${unlabeled.map(p => renderStrip(p, 'grouped', scopeKey)).join('')}</div>`;
+        }
+      } else {
+        html += `<div class="strip-group">${unlabeled.map(p => renderStrip(p, 'grouped', scopeKey)).join('')}</div>`;
+      }
+    }
+
+    if (!state.shellsJoinGroups && shells.length) {
+      const gKey = `${scopeKey}:__shells`;
+      const folded = !!state.collapsedGroups[gKey];
+      html += `
+        <button class="label-group-head unlabeled" data-toggle-group="${esc(gKey)}" aria-expanded="${!folded}">
+          <span class="gchev">${folded ? '▸' : '▾'}</span>
+          <span class="gname">shells</span>
+          <span class="gcnt">${shells.length}</span>
+          <span class="gline"></span>
+        </button>
+      `;
+      if (!folded) {
+        html += `<div class="strip-group">${shells.map(p => renderStrip(p, 'slash', scopeKey)).join('')}</div>`;
+      }
+    }
+
+    return html;
+  }
+
+  function renderWorkspaceCard(ws, modelId, selected) {
+    const unreadCount = ws.panes.filter(p => p.unread).length;
+    const blockedCount = ws.panes.filter(p => p.status === 'approve').length;
+    const labelsMap = new Map();
+    ws.panes.forEach(p => {
+      if (p.label) {
+        if (!labelsMap.has(p.label)) labelsMap.set(p.label, { label: p.label, tone: p.tone || 'neutral', count: 0 });
+        labelsMap.get(p.label).count += 1;
+      }
+    });
+    const labels = [...labelsMap.values()];
+
+    const isHybrid = modelId === 'hybrid' && ws.id === 'ws-yubai';
+    let visiblePanes = ws.panes;
+    if (isHybrid && state.hybridFilter) {
+      visiblePanes = ws.panes.filter(p => p.label === state.hybridFilter);
+    }
+
+    let bodyHtml = '';
+    if (modelId === 'grouped' || (isHybrid && state.hybridGrouped)) {
+      bodyHtml = renderGroupedBody(visiblePanes, `${modelId}:${ws.id}`);
+    } else {
+      const agents = visiblePanes.filter(p => p.agent !== 'shell');
+      const shells = visiblePanes.filter(p => p.agent === 'shell');
+      if (agents.length) bodyHtml += `<div class="strip-group">${agents.map(p => renderStrip(p, modelId, ws.id)).join('')}</div>`;
+      if (shells.length) bodyHtml += `<div class="strip-group">${shells.map(p => renderStrip(p, modelId, ws.id)).join('')}</div>`;
+    }
+
+    const filterChips = isHybrid && labels.length > 0 ? `
+      <div class="ws-filter-strip">
+        <button class="ws-chip" data-hybrid-filter="" aria-pressed="${state.hybridFilter === ''}">All ${ws.panes.length}</button>
+        ${labels.map(l => `
+          <button class="ws-chip tone-${l.tone}" data-hybrid-filter="${esc(l.label)}" aria-pressed="${state.hybridFilter === l.label}">
+            <i class="cdot"></i>${esc(l.label)} <span style="opacity:.6">${l.count}</span>
+          </button>
+        `).join('')}
+      </div>
+    ` : '';
+
+    return `
+      <section class="workspace${selected ? ' selected' : unreadCount ? ' attention' : ''}">
+        <div class="project">
+          <div class="project-top">
+            <span class="project-index">${ws.index}</span>
+            <b class="project-name truncate">${esc(ws.name)}</b>
+            ${blockedCount ? `<span class="badge red">${blockedCount}</span>` : unreadCount ? `<span class="badge blue">${unreadCount}</span>` : ''}
+            ${isHybrid ? `<button class="ws-mini-toggle" data-toggle-hybrid-group aria-pressed="${state.hybridGrouped}" title="Toggle Flat vs Grouped view">${state.hybridGrouped ? 'Grouped' : 'Flat'}</button>` : ''}
+          </div>
+          <div class="project-path truncate">${esc(ws.subtitle)}</div>
+        </div>
+        ${filterChips}
+        ${bodyHtml}
+      </section>
+    `;
+  }
+
+  function yubaiWorkspace() {
+    return {
+      id: 'ws-yubai',
+      index: 2,
+      name: 'Yubai & Cloudflare Migration',
+      subtitle: `~/GitHub/yubai · main* · ${state.yubai.length} surfaces`,
+      panes: state.yubai,
+    };
+  }
+
+  function renderCompare() {
+    const yubai = yubaiWorkspace();
+    return `
+      <div class="gallery">
+        ${MODELS.map(m => `
+          <article class="study">
+            <div class="study-head">
+              <div>
+                <div class="study-kicker">${m.kicker}</div>
+                <div class="study-title">${m.title}</div>
+              </div>
+              <button class="study-pick" data-open-desktop="${m.id}">Try in Rail →</button>
+            </div>
+            <p class="study-desc">${m.desc}</p>
+            <div class="study-rail-frame">
+              ${renderWorkspaceCard(yubai, m.id, true)}
+            </div>
+            <div class="study-foot">
+              <span class="pro">+ ${m.pro}</span>
+              <span class="con">− ${m.con}</span>
+            </div>
+          </article>
+        `).join('')}
+      </div>
+    `;
+  }
+
+  function allWorkspaces() {
+    return [state.others[0], yubaiWorkspace(), state.others[1], state.others[2]];
+  }
+
+  function findPane(paneId) {
+    for (const ws of allWorkspaces()) {
+      const p = ws.panes.find(x => x.id === paneId);
+      if (p) return { ws, p };
+    }
+    return { ws: yubaiWorkspace(), p: state.yubai[0] };
+  }
+
+  function renderDesktop() {
+    const spaces = allWorkspaces();
+    const q = state.railFilter.trim().toLowerCase();
+    const filteredSpaces = spaces.map(ws => {
+      if (!q) return ws;
+      const wsHit = ws.name.toLowerCase().includes(q);
+      const panes = ws.panes.filter(p =>
+        wsHit ||
+        p.title.toLowerCase().includes(q) ||
+        (p.label && (p.label.toLowerCase().includes(q) || ('#' + p.label.toLowerCase()).includes(q) || ('label:' + p.label.toLowerCase()).includes(q)))
+      );
+      return panes.length ? { ...ws, panes } : null;
+    }).filter(Boolean);
+
+    const active = findPane(state.activePaneId);
+    const yubai = yubaiWorkspace();
+    const yubaiLabels = [...new Map(yubai.panes.filter(p => p.label).map(p => [p.label, p.tone || 'neutral'])).entries()];
+    const chiefList = state.desktopChiefFilter
+      ? yubai.panes.filter(p => p.label === state.desktopChiefFilter)
+      : yubai.panes;
+
+    return `
+      <div class="desktop-sim">
+        <aside class="sim-rail">
+          <div class="sim-rail-top">
+            <div class="traffic"><i></i><i></i><i></i></div>
+            <div class="grow"></div>
+            <div class="seg">
+              ${MODELS.map(m => `<button data-desktop-model="${m.id}" aria-pressed="${state.desktopModel === m.id}" title="${m.title}">${m.id === 'slash' ? '01' : m.id === 'pill' ? '02' : m.id === 'grouped' ? '03' : m.id === 'right' ? '04' : '05'}</button>`).join('')}
+            </div>
+          </div>
+          <div class="sim-search">
+            <span style="opacity:.6">⌕</span>
+            <input id="railFilterInput" placeholder="Filter workspaces, sessions, or #ios…" value="${esc(state.railFilter)}" />
+            ${state.railFilter ? `<button id="clearRailFilter" style="color:var(--muted);padding:0 3px">✕</button>` : ''}
+          </div>
+          <div class="sim-spaces">
+            <button class="chief-pin" title="Global Chief Command Deck (⌘0)">
+              <div class="chief-pin-row">
+                <span style="color:var(--focus);font:700 11px var(--mono)">◆</span>
+                <b>Chief</b>
+                <span class="chief-kbd">⌘0</span>
+              </div>
+              <div class="chief-sub">
+                <span>agy · ~</span>
+                <span class="grow"></span>
+                <span>staged</span>
+              </div>
+            </button>
+            <div class="rail-sep"><span>Workspaces</span></div>
+            ${filteredSpaces.length ? filteredSpaces.map(ws => renderWorkspaceCard(ws, state.desktopModel, ws.id === active.ws.id)).join('') : `<div style="text-align:center;color:var(--subtle);padding:24px 8px;font-size:12px">No surfaces match “${esc(state.railFilter)}”</div>`}
+          </div>
+        </aside>
+
+        <section class="sim-main">
+          <div class="sim-tabs">
+            ${active.ws.panes.map(p => `
+              <button class="sim-tab${p.id === active.p.id ? ' active' : ''}" data-select="${p.id}">
+                <i class="led ${p.status}"></i>
+                ${p.label ? `<span class="lbl-pill tone-${p.tone || 'neutral'}">${esc(p.label)}</span>` : ''}
+                <span class="truncate" style="max-width:170px">${esc(p.title)}</span>
+              </button>
+            `).join('')}
+          </div>
+
+          <div class="sim-body">
+            <div class="sim-pane">
+              <div class="section-eyebrow">Active Terminal Surface · ${esc(active.ws.name)}</div>
+              <div class="pane-card">
+                <h2>
+                  <i class="led ${active.p.status}" style="width:7px;height:7px"></i>
+                  ${active.p.label ? `<span class="lbl-pill tone-${active.p.tone || 'neutral'}"><i class="ldot"></i>${esc(active.p.label)}</span>` : ''}
+                  <span>${esc(active.p.title)}</span>
+                  <span class="grow"></span>
+                  <button class="ctl-btn" data-edit-label="${active.p.id}">${tagSvg()} ${active.p.label ? 'Edit label' : 'Add label'}</button>
+                </h2>
+                <div class="pane-meta">
+                  <span>agent: ${esc(active.p.agent)}</span>
+                  ${active.p.model ? `<span>model: ${esc(active.p.model)}</span>` : ''}
+                  ${active.p.ctx ? `<span>context: ${active.p.ctx}%</span>` : ''}
+                  <span>status: ${esc(active.p.pill)}</span>
+                </div>
+                <div class="term-box"><span class="dim">$</span> <span class="hi">${active.p.agent === 'shell' ? esc(active.p.title) : esc(active.p.agent)}</span>
+<span class="ok">●</span> Session stays named by its live thread title — your <b>label</b> adds orthogonal workstream metadata without overwriting conversation context.
+<span class="dim">cwd:</span> ${esc(active.p.cwd || '~/GitHub/yubai')}
+<span class="dim">label:</span> ${active.p.label ? '#' + esc(active.p.label) : '(none)'}</div>
+              </div>
+
+              <div class="section-eyebrow">How Labels Work With Rename (Alias)</div>
+              <div class="pane-card" style="font-size:12px;color:var(--muted);line-height:1.5">
+                <div><b style="color:var(--bright)">Label</b> = workstream tag (<code>ios</code>, <code>infra</code>, <code>marketing</code>) — shared across multiple panes, filterable in the rail &amp; visible to Chief.</div>
+                <div><b style="color:var(--bright)">Rename (alias)</b> = individual pane override (double-click / <code>⇧⌘R</code>) — replaces the thread title for a single pane.</div>
+                <div><b style="color:var(--bright)">Persistence</b> = stored right alongside <code>layout.names</code> in <code>layout.labels[surfaceId]</code> (survives restarts &amp; restores cleanly).</div>
+              </div>
+            </div>
+
+            <aside class="sim-chief">
+              <div class="section-eyebrow">Chief &amp; Manifold Integration · Yubai</div>
+              <div style="display:flex;flex-wrap:wrap;gap:4px">
+                <button class="ws-chip" data-chief-filter="" aria-pressed="${state.desktopChiefFilter === ''}">All (${yubai.panes.length})</button>
+                ${yubaiLabels.map(([lbl, tone]) => `
+                  <button class="ws-chip tone-${tone}" data-chief-filter="${esc(lbl)}" aria-pressed="${state.desktopChiefFilter === lbl}">
+                    <i class="cdot"></i>${esc(lbl)}
+                  </button>
+                `).join('')}
+              </div>
+
+              <div style="display:flex;flex-direction:column;gap:5px">
+                ${chiefList.map(p => `
+                  <div class="fleet-row${p.id === state.activePaneId ? ' active' : ''}" data-select="${p.id}">
+                    <i class="led ${p.status}"></i>
+                    ${p.label ? `<span class="lbl-pill tone-${p.tone || 'neutral'}">${esc(p.label)}</span>` : ''}
+                    <span class="truncate" style="color:var(--bright);flex:1">${esc(p.title)}</span>
+                    <span class="mono" style="font-size:10px;color:var(--muted)">${esc(p.pill)}</span>
+                  </div>
+                `).join('')}
+              </div>
+
+              <div class="section-eyebrow" style="margin-top:4px">What Chief Sees via geju fleet</div>
+              <div class="chief-prompt-box"><span class="cmd">$ geju fleet${state.desktopChiefFilter ? ` --label ${esc(state.desktopChiefFilter)}` : ''}</span>
+${chiefList.map(p => `${p.id}  ${(p.label ? '[' + p.label + ']' : '[—]').padEnd(12)} ${p.status.padEnd(8)} ${p.title}`).join('\n')}
+
+<span style="color:var(--subtle)">// Founder → Chief:</span>
+“Check all <span class="cmd">${esc(state.desktopChiefFilter || 'ios')}</span> sessions in Yubai and tell me which one is blocking release.”</div>
+            </aside>
+          </div>
+        </section>
+      </div>
+    `;
+  }
+
+  function render() {
+    document.body.style.setProperty('--rail-w', state.railWidth + 'px');
+    document.body.dataset.theme = state.theme;
+    document.body.dataset.color = state.colorMode;
+    document.getElementById('widthSlider').value = String(state.railWidth);
+    document.getElementById('widthVal').textContent = state.railWidth + 'px';
+    document.getElementById('modeCompare').setAttribute('aria-pressed', String(state.mode === 'compare'));
+    document.getElementById('modeDesktop').setAttribute('aria-pressed', String(state.mode === 'desktop'));
+    document.getElementById('toggleShellGroups').setAttribute('aria-pressed', String(state.shellsJoinGroups));
+    document.getElementById('toggleCount').textContent = state.tenSurfaces ? 'Reset 7 surfaces' : '+3 surfaces (→10)';
+
+    document.querySelectorAll('[data-density]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.density === state.density)));
+    document.querySelectorAll('[data-colormode]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.colormode === state.colorMode)));
+    document.querySelectorAll('[data-theme-btn]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.themeBtn === state.theme)));
+
+    const vp = document.getElementById('viewport');
+    const prevScroll = vp.scrollTop;
+    vp.innerHTML = state.mode === 'compare' ? renderCompare() : renderDesktop();
+    if (state.mode === 'compare') vp.scrollTop = prevScroll;
+
+    const filterInput = document.getElementById('railFilterInput');
+    if (filterInput && document.activeElement?.id === 'railFilterInput') {
+      filterInput.focus();
+    }
+  }
+
+  // ---- Label Popover ----
+  let editingPaneId = null;
+  let editingTone = 'neutral';
+  const pop = document.getElementById('popover');
+  const backdrop = document.getElementById('popoverBackdrop');
+  const popInput = document.getElementById('popInput');
+  const popPresets = document.getElementById('popPresets');
+  const popTones = document.getElementById('popTones');
+
+  function openPopover(paneId, x, y) {
+    const { ws, p } = findPane(paneId);
+    editingPaneId = paneId;
+    editingTone = p.tone || DEFAULT_LABEL_TONES[p.label] || 'blue';
+    document.getElementById('popTitle').textContent = p.title;
+    popInput.value = p.label || '';
+
+    const suggestions = new Map([
+      ['ios', 'blue'], ['infra', 'amber'], ['marketing', 'violet'], ['bug', 'coral'], ['release', 'green']
+    ]);
+    ws.panes.forEach(item => { if (item.label) suggestions.set(item.label, item.tone || 'neutral'); });
+
+    popPresets.innerHTML = [...suggestions.entries()].map(([lbl, tone]) => `
+      <button class="preset-btn tone-${tone}" data-preset="${esc(lbl)}" data-ptone="${tone}">
+        <i></i>${esc(lbl)}
+      </button>
+    `).join('');
+
+    renderTones();
+    backdrop.classList.add('open');
+    pop.style.display = 'flex';
+
+    const left = Math.max(10, Math.min(x, window.innerWidth - 260));
+    const top = Math.max(10, Math.min(y, window.innerHeight - 210));
+    pop.style.left = left + 'px';
+    pop.style.top = top + 'px';
+    popInput.focus();
+    popInput.select();
+  }
+
+  function renderTones() {
+    popTones.innerHTML = `<span style="font-size:10.5px;color:var(--subtle);margin-right:2px">Tone</span>` +
+      TONES.map(t => `<button class="tone-swatch tone-${t}" data-tone="${t}" aria-pressed="${editingTone === t}" title="${t}"></button>`).join('');
+  }
+
+  function closePopover() {
+    editingPaneId = null;
+    pop.style.display = 'none';
+    backdrop.classList.remove('open');
+  }
+
+  function savePopover(labelValue, toneValue) {
+    if (!editingPaneId) return;
+    const { p } = findPane(editingPaneId);
+    const clean = labelValue.trim().toLowerCase().replace(/\s+/g, '-').slice(0, 20);
+    p.label = clean;
+    p.tone = clean ? (toneValue || editingTone || DEFAULT_LABEL_TONES[clean] || 'neutral') : 'neutral';
+    closePopover();
+    render();
+  }
+
+  // ---- Events ----
+  document.getElementById('modeCompare').onclick = () => { state.mode = 'compare'; render(); };
+  document.getElementById('modeDesktop').onclick = () => { state.mode = 'desktop'; render(); };
+  document.getElementById('widthSlider').oninput = e => { state.railWidth = Number(e.target.value); render(); };
+  document.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { state.railWidth = Number(b.dataset.w); render(); });
+  document.querySelectorAll('[data-density]').forEach(b => b.onclick = () => { applyDensity(b.dataset.density); render(); });
+  document.querySelectorAll('[data-colormode]').forEach(b => b.onclick = () => { state.colorMode = b.dataset.colormode; render(); });
+  document.querySelectorAll('[data-theme-btn]').forEach(b => b.onclick = () => { state.theme = b.dataset.themeBtn; render(); });
+  document.getElementById('toggleShellGroups').onclick = () => { state.shellsJoinGroups = !state.shellsJoinGroups; render(); };
+  document.getElementById('toggleCount').onclick = () => {
+    state.tenSurfaces = !state.tenSurfaces;
+    applyDensity(state.density);
+    render();
+  };
+
+  document.getElementById('viewport').addEventListener('click', e => {
+    const editBtn = e.target.closest('[data-edit-label]');
+    if (editBtn) {
+      e.stopPropagation();
+      const rect = editBtn.getBoundingClientRect();
+      openPopover(editBtn.dataset.editLabel, rect.left - 190, rect.bottom + 6);
+      return;
+    }
+    const toggleGroup = e.target.closest('[data-toggle-group]');
+    if (toggleGroup) {
+      const k = toggleGroup.dataset.toggleGroup;
+      state.collapsedGroups[k] = !state.collapsedGroups[k];
+      render();
+      return;
+    }
+    const hybridToggle = e.target.closest('[data-toggle-hybrid-group]');
+    if (hybridToggle) {
+      state.hybridGrouped = !state.hybridGrouped;
+      render();
+      return;
+    }
+    const hybridFilter = e.target.closest('[data-hybrid-filter]');
+    if (hybridFilter) {
+      state.hybridFilter = hybridFilter.dataset.hybridFilter;
+      render();
+      return;
+    }
+    const chiefFilter = e.target.closest('[data-chief-filter]');
+    if (chiefFilter) {
+      state.desktopChiefFilter = chiefFilter.dataset.chiefFilter;
+      render();
+      return;
+    }
+    const openDesktop = e.target.closest('[data-open-desktop]');
+    if (openDesktop) {
+      state.desktopModel = openDesktop.dataset.openDesktop;
+      state.mode = 'desktop';
+      render();
+      return;
+    }
+    const desktopModel = e.target.closest('[data-desktop-model]');
+    if (desktopModel) {
+      state.desktopModel = desktopModel.dataset.desktopModel;
+      render();
+      return;
+    }
+    if (e.target.id === 'clearRailFilter') {
+      state.railFilter = '';
+      render();
+      return;
+    }
+    const sel = e.target.closest('[data-select]');
+    if (sel) {
+      state.activePaneId = sel.dataset.select;
+      render();
+    }
+  });
+
+  document.getElementById('viewport').addEventListener('contextmenu', e => {
+    const strip = e.target.closest('[data-pane]');
+    if (!strip) return;
+    e.preventDefault();
+    openPopover(strip.dataset.pane, e.clientX, e.clientY);
+  });
+
+  document.getElementById('viewport').addEventListener('input', e => {
+    if (e.target.id === 'railFilterInput') {
+      state.railFilter = e.target.value;
+      const pos = e.target.selectionStart;
+      render();
+      const el = document.getElementById('railFilterInput');
+      if (el) { el.focus(); el.setSelectionRange(pos, pos); }
+    }
+  });
+
+  backdrop.onclick = closePopover;
+  document.getElementById('popCancel').onclick = closePopover;
+  document.getElementById('popClear').onclick = () => savePopover('', 'neutral');
+  document.getElementById('popSave').onclick = () => savePopover(popInput.value, editingTone);
+  popInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); savePopover(popInput.value, editingTone); }
+    if (e.key === 'Escape') { e.preventDefault(); closePopover(); }
+  });
+  popPresets.addEventListener('click', e => {
+    const btn = e.target.closest('[data-preset]');
+    if (!btn) return;
+    savePopover(btn.dataset.preset, btn.dataset.ptone);
+  });
+  popTones.addEventListener('click', e => {
+    const btn = e.target.closest('[data-tone]');
+    if (!btn) return;
+    editingTone = btn.dataset.tone;
+    renderTones();
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

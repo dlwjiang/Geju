@@ -1,5 +1,5 @@
 import { createConnection } from 'node:net'
-import type { Snapshot } from '../../protocol/types.ts'
+import type { ActivityEvent, Snapshot } from '../../protocol/types.ts'
 import { type Fields, record, requireFact, checkSnapshot, u64, Rejected } from './domain.ts'
 
 export interface RelayPolicy {
@@ -67,7 +67,10 @@ export class HostLink implements Transport {
   async call(op:string,data:Fields={}):Promise<Packet> {
     const {socket,token,epoch,gen}=this.boot
     const request=Buffer.from(JSON.stringify({...data,v:1,op,role:'core',token,epoch,gen})+'\n')
-    requireFact(request.length<=frameLimit && this.inflight<12,'busy')
+    requireFact(request.length<=frameLimit,'oversized_frame')
+    // Reserve slots for heartbeat, mirror, publication and bus replies.
+    const control=['ping','ready','snapshot','activity','replay','reply','project'].includes(op)
+    requireFact(this.inflight<(control?20:12),'busy')
     this.inflight++
     try {
       return await new Promise<Packet>((resolve,reject)=>{
@@ -75,7 +78,12 @@ export class HostLink implements Transport {
         const response=new ReplyDecoder()
         const timeout=setTimeout(()=>stream.destroy(new Rejected('outcome_unknown')),1900)
         stream.once('connect',()=>stream.write(request))
-        stream.once('error',reject)
+        stream.once('error',(error:NodeJS.ErrnoException)=>{
+          // A disconnected stream can lose the acknowledgement after commit.
+          // Do not restart the controller or repeat the operation.
+          reject(['ECONNRESET','EPIPE','ECONNABORTED'].includes(error.code??'')
+            ?new Rejected('outcome_unknown'):error)
+        })
         stream.once('close',()=>{clearTimeout(timeout);reject(new Rejected('outcome_unknown'))})
         stream.on('data',(data:Buffer)=>{
           try {
@@ -93,16 +101,32 @@ export class HostLink implements Transport {
 export class Mirror {
   private link:Transport
   private epoch:string
-  private apply:(s:Snapshot)=>void
+  private apply:(s:Snapshot,events:ActivityEvent[])=>void
   value?:Snapshot
   synced=false
   gaps=0
-  constructor(link:Transport,epoch:string,apply:(s:Snapshot)=>void){this.link=link;this.epoch=epoch;this.apply=apply}
-  async open(){this.install(await this.link.call('ready'))}
-  private install(raw:unknown) {
+  constructor(link:Transport,epoch:string,apply:(s:Snapshot,events:ActivityEvent[])=>void){this.link=link;this.epoch=epoch;this.apply=apply}
+  async open(){await this.install(await this.link.call('ready'))}
+  private async install(raw:unknown) {
     const value=checkSnapshot(raw,this.epoch)
     requireFact(!this.value || u64(value.seq)>=u64(this.value.seq),'stale')
-    this.apply(value)
+    const events:ActivityEvent[]=[]
+    let cursor=u64(this.value?.activityHead??'0')
+    const through=u64(value.activityHead??'0')
+    requireFact(cursor<=through,'stale')
+    while(cursor<through) {
+      const page=await this.link.call('activity',{after:String(cursor),through:String(through)})
+      const end=u64(page.after)
+      requireFact(end>cursor && end<=through && Array.isArray(page.events) && page.events.length<=48,'bad_activity')
+      if(page.gap) cursor=end-BigInt(page.events.length)
+      for(const entry of page.events) {
+        requireFact(u64(entry.seq)===++cursor && typeof entry.workspace==='string' && typeof entry.surface==='string' &&
+          typeof entry.status==='string' && typeof entry.agent==='string' && Number.isSafeInteger(entry.at),'bad_activity')
+        events.push(entry)
+      }
+      requireFact(cursor===end && events.length<=1024,'bad_activity')
+    }
+    this.apply(value,events)
     this.value=value
     this.synced=true
   }
@@ -120,6 +144,6 @@ export class Mirror {
         if(gap || n>u64(raw.seq)) this.gaps++
       } else this.gaps++
     }
-    this.install(await this.link.call('snapshot'))
+    await this.install(await this.link.call('snapshot'))
   }
 }

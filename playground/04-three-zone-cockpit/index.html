@@ -1,0 +1,1472 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Three-Zone Cockpit · Provider Identity &amp; Overdrive · Geju playground</title>
+  <style>
+    * { box-sizing:border-box; min-width:0 }
+    :root {
+      color-scheme:dark;
+      --bg:#131211; --surface:#1a1917; --card:#201f1d; --raised:#282623; --term:#0e0d0c;
+      --hair:#ffffff0f; --line:#ffffff1a; --line-strong:#ffffff2b;
+      --bright:#f2efe9; --text:#d6d2cb; --muted:#9a958d; --subtle:#6f6a63; --faint:#4d4943;
+      --gold:#e2b98a; --ember:#e58b52; --crimson:#e3686f; --sage:#6fb89c;
+      --gem:#7b9cf6; --oai:#5cc89d; --cld:#df8b66;
+      --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+      --sans:-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;
+      font:13.5px/1.5 var(--sans);
+      background:var(--bg); color:var(--text); -webkit-font-smoothing:antialiased;
+    }
+    [hidden] { display:none !important }
+    body,h1,h2,h3,p,pre,figure { margin:0; padding:0 }
+    body { min-height:100vh; background:var(--bg) }
+    button,input,select { font:inherit; color:inherit; background:none; border:0; margin:0; padding:0 }
+    button {
+      display:inline-flex; align-items:center; justify-content:center; gap:6px;
+      cursor:pointer; white-space:nowrap; border-radius:7px; height:31px; padding:0 11px;
+      font-size:12px; font-weight:530; background:var(--card); border:1px solid var(--line);
+      color:var(--text); transition:background-color .12s ease, border-color .12s ease, color .12s ease;
+    }
+    button:hover:enabled { background:var(--raised); border-color:var(--line-strong); color:var(--bright) }
+    button[aria-pressed=true] { background:#312e29; border-color:#ffffff33; color:var(--bright) }
+    button.quiet { background:transparent; border-color:transparent; color:var(--muted); height:27px; padding:0 8px }
+    button.quiet:hover:enabled { background:#ffffff0c; color:var(--bright) }
+    button:focus-visible,input:focus-visible,select:focus-visible { outline:2px solid var(--gold); outline-offset:2px }
+    select,input[type=text] {
+      height:30px; padding:0 9px; border-radius:7px; background:var(--term);
+      border:1px solid var(--line); color:var(--bright); font-size:12px;
+    }
+    select { padding-right:22px }
+    input[type=range] { accent-color:var(--gold); cursor:pointer; width:100% }
+    code { font:11.5px var(--mono); color:var(--bright) }
+
+    .wrap { width:min(94%,1480px); margin:0 auto; padding-bottom:44px }
+    header {
+      min-height:62px; border-bottom:1px solid var(--hair);
+      display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:14px;
+    }
+    .brand { display:flex; align-items:center; gap:9px; color:var(--muted); font-size:12.5px }
+    .brand svg { width:20px; height:20px; color:var(--gold); flex:none }
+    .brand b { color:var(--bright); font-size:16px; letter-spacing:-.03em; font-weight:650 }
+    .brand span { font:11.5px var(--mono); color:var(--subtle) }
+    .nav-tabs {
+      display:flex; gap:2px; padding:3px; border-radius:9px;
+      background:var(--surface); border:1px solid var(--line);
+    }
+    .nav-tabs button { border:0; background:transparent; height:27px; padding:0 13px; border-radius:6px; color:var(--muted) }
+    .nav-tabs button[aria-pressed=true] { background:var(--raised); color:var(--bright); box-shadow:0 1px 2px #0004 }
+    .header-right { justify-self:end; display:flex; align-items:center; gap:8px }
+    .mode-switch { display:flex; gap:3px; padding:3px; background:var(--surface); border:1px solid var(--line); border-radius:8px }
+    .mode-switch button { height:25px; border:0; background:transparent; padding:0 10px; font-size:11.5px; color:var(--muted) }
+    .mode-switch button[aria-pressed=true] { background:var(--raised); color:var(--bright) }
+
+    .intro {
+      display:flex; align-items:flex-end; justify-content:space-between; gap:20px; flex-wrap:wrap;
+      margin:24px 0 18px;
+    }
+    h1 { font-size:clamp(24px,2.2vw,32px); font-weight:620; letter-spacing:-.04em; color:var(--bright); line-height:1.15 }
+    .intro p { max-width:790px; margin-top:6px; color:var(--muted); font-size:13px }
+
+    /* Control Deck */
+    .deck {
+      background:var(--surface); border:1px solid var(--line); border-radius:12px;
+      padding:14px 16px; margin-bottom:20px; display:flex; flex-direction:column; gap:13px;
+    }
+    .deck-top { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
+    .eyebrow {
+      font:620 10px/1 var(--sans); text-transform:uppercase; letter-spacing:.09em; color:var(--subtle);
+    }
+    .preset-row { display:flex; gap:6px; flex-wrap:wrap; align-items:center; flex:1 }
+    .preset-btn { height:27px; padding:0 10px; font-size:11.5px; background:var(--card); border-color:var(--hair) }
+    .preset-btn .pip { width:6px; height:6px; border-radius:50%; flex:none }
+    .preset-btn.is-extra { border-color:#ffffff22 }
+    .signal-summary {
+      display:flex; align-items:center; gap:8px; padding:4px 10px; border-radius:7px;
+      background:var(--term); border:1px solid var(--hair); font:11px var(--mono); color:var(--muted);
+    }
+    .signal-tag { padding:1px 6px; border-radius:4px; font:600 10px/1.4 var(--mono) }
+    .controls-grid {
+      display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:10px;
+      padding-top:11px; border-top:1px solid var(--hair);
+    }
+    .ctrl { display:flex; flex-direction:column; gap:5px }
+    .ctrl label { display:flex; justify-content:space-between; align-items:center; font-size:11px; color:var(--muted) }
+    .ctrl label span { font:11px var(--mono); color:var(--bright) }
+    .toggle-row { display:flex; gap:5px; flex-wrap:wrap }
+    .toggle-row button { flex:1; height:30px; padding:0 7px; font-size:11px }
+
+    /* Compare Grid */
+    .compare-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px }
+    .study-card {
+      background:var(--surface); border:1px solid var(--line); border-radius:12px;
+      overflow:hidden; display:flex; flex-direction:column; transition:border-color .14s ease;
+    }
+    .study-card:hover { border-color:var(--line-strong) }
+    .study-card.picked { border-color:var(--gold) }
+    .study-head {
+      display:flex; align-items:flex-start; justify-content:space-between; gap:10px;
+      padding:13px 15px 11px; background:var(--card); border-bottom:1px solid var(--hair);
+    }
+    .study-head h2 { font-size:14px; font-weight:600; color:var(--bright); letter-spacing:-.015em; display:flex; align-items:center; gap:8px }
+    .study-num { font:600 11px var(--mono); color:var(--subtle) }
+    .study-head p { margin-top:3px; font-size:12px; color:var(--muted); line-height:1.45 }
+    .tag {
+      font:10px/1.3 var(--mono); padding:2px 6px; border-radius:4px;
+      background:var(--term); border:1px solid var(--hair); color:var(--muted); flex:none;
+    }
+    .tag.ansi { color:var(--sage) }
+    .tag.chrome { color:var(--gold) }
+
+    /* Terminal Preview Frame */
+    .term-frame {
+      background:var(--term); padding:13px 15px 12px; display:flex; flex-direction:column; gap:10px;
+      font-family:var(--mono); flex:1; justify-content:space-between;
+    }
+    .term-log { font-size:11.5px; line-height:1.55; color:#77726b; user-select:none }
+    .term-log .cmd { color:#a8a299 }
+    .term-log .ok { color:#679f89 }
+    .term-log .prompt-line {
+      margin-top:6px; padding-top:6px; border-top:1px solid #ffffff12;
+      color:#c9c4bc; display:flex; align-items:center; gap:6px;
+    }
+    .cursor { display:inline-block; width:6.5px; height:12px; background:#8c877f; vertical-align:-1px }
+    .bar-stage {
+      border-top:1px solid #ffffff12; padding-top:9px;
+      display:flex; flex-direction:column; gap:6px;
+    }
+    .bar-width-box { overflow:hidden; border-radius:6px; transition:width .18s ease }
+    .study-foot {
+      display:flex; align-items:center; justify-content:space-between; gap:10px;
+      padding:8px 15px; background:var(--surface); border-top:1px solid var(--hair);
+      font-size:11.5px; color:var(--subtle);
+    }
+    .study-foot span strong { color:var(--muted); font-weight:550 }
+
+    /* ============================================================
+       THREE-ZONE COCKPIT CORE
+       ============================================================ */
+    .cockpit {
+      position:relative;
+      font:11.5px/1.35 var(--mono); letter-spacing:-.01em;
+      display:grid; grid-template-columns:minmax(0,1.25fr) auto auto; gap:10px; align-items:center;
+      min-height:28px; padding:4px 9px; border-radius:6px;
+      background:#151412; border:1px solid #ffffff10;
+      white-space:nowrap; overflow:hidden; color:#b8b3aa;
+    }
+    .z-left { display:flex; align-items:center; gap:7px; min-width:0; overflow:hidden }
+    .z-mid  { display:flex; align-items:center; gap:6px; justify-content:center; flex:none }
+    .z-right { display:flex; align-items:center; gap:7px; justify-content:flex-end; flex:none }
+    .sep { color:#45413c }
+    .faint { color:#5d5953 }
+    .muted { color:#88837b }
+    .track { color:#3d3a35 }
+    .prov-glyph { font-size:11.5px; line-height:1; flex:none }
+    .model-name { overflow:hidden; text-overflow:ellipsis; font-weight:540 }
+    .eff-label { font-size:11px; flex:none }
+
+    .pill {
+      display:inline-flex; align-items:center; gap:5px; padding:1px 7px; border-radius:4px;
+      line-height:1.35; flex:none; font-size:11px;
+    }
+    .pill-plan { background:#1d2838; color:#86b3ee }
+    .pill-edit { background:#1c2c25; color:#77c4a1 }
+    .pill-auto { background:#3b2024; color:#eb8086 }
+    .pill-warn { background:#3a281d; color:#e9a768 }
+    .pill-task { background:#1c2b2e; color:#76c4c6 }
+
+    /* ANSI mode flattens borders/shadows to cell-faithful Ghostty rendering */
+    .is-ansi .cockpit {
+      border-radius:2px !important; border-color:transparent !important;
+      box-shadow:none !important; background:#141312; padding:3px 6px;
+    }
+    .is-ansi .cockpit::before, .is-ansi .cockpit::after { display:none !important }
+    .is-ansi .pill, .is-ansi .cap-extra { border-radius:2px !important; box-shadow:none !important }
+
+    /* ============================================================
+       OVERDRIVE / EXTRA TREATMENTS (ONLY FOR xhigh / max / ultra)
+       high stays calm, balanced, and still.
+       ============================================================ */
+    @keyframes prism-flow {
+      0%   { background-position:0% 50% }
+      50%  { background-position:100% 50% }
+      100% { background-position:0% 50% }
+    }
+    @keyframes sheen-sweep {
+      0%, 58%  { transform:translateX(-140%) skewX(-20deg); opacity:0 }
+      70%      { opacity:.7 }
+      100%     { transform:translateX(260%) skewX(-20deg); opacity:0 }
+    }
+    @keyframes rim-breathe {
+      0%, 100% { border-color:rgba(226,185,138,0.22); box-shadow:inset 0 0 0 1px rgba(226,185,138,0.06) }
+      50%      { border-color:rgba(232,126,138,0.58); box-shadow:inset 0 0 18px rgba(232,126,138,0.12) }
+    }
+    @keyframes orbit-spin {
+      0%   { transform:rotate(0deg) }
+      100% { transform:rotate(360deg) }
+    }
+    @keyframes spark-pulse {
+      0%, 100% { opacity:.45; transform:scale(.92) }
+      50%      { opacity:1; transform:scale(1.1) }
+    }
+    .prov-glyph.is-live { animation:spark-pulse 2s ease-in-out infinite }
+    @keyframes plasma-shift {
+      0%   { filter:hue-rotate(0deg) }
+      100% { filter:hue-rotate(360deg) }
+    }
+
+    /* 01 · Prismatic Iridescence (muted opal rainbow — never harsh neon) */
+    .prism-text {
+      background:linear-gradient(90deg, #e89ca8, #e6c286, #7dd1b5, #84b4f5, #b69ef6, #e89ca8);
+      background-size:240% 100%;
+      -webkit-background-clip:text; background-clip:text; color:transparent;
+      font-weight:700;
+      animation:prism-flow 4.2s linear infinite;
+    }
+    .prism-pill {
+      position:relative; padding:1px 7px; border-radius:4px; font-weight:650;
+      background:linear-gradient(90deg, rgba(232,156,168,0.16), rgba(230,194,134,0.15), rgba(125,209,181,0.15), rgba(132,180,245,0.16), rgba(182,158,246,0.16));
+      background-size:240% 100%;
+      border:1px solid rgba(255,255,255,0.22);
+      animation:prism-flow 5s linear infinite;
+    }
+
+    /* 02 · Specular Foil Shimmer */
+    .shimmer-cap {
+      position:relative; overflow:hidden; display:inline-flex; align-items:center; gap:6px;
+      padding:1px 8px; border-radius:4px;
+      background:linear-gradient(110deg, #252220, #2b2624);
+      border:1px solid rgba(255,255,255,0.2);
+    }
+    .shimmer-cap::after {
+      content:""; position:absolute; inset:0; width:46%;
+      background:linear-gradient(90deg, transparent, rgba(255,238,210,0.26), rgba(164,210,255,0.22), transparent);
+      animation:sheen-sweep 3.1s ease-in-out infinite;
+      pointer-events:none;
+    }
+
+    /* 03 · Plasma Ribbon */
+    .plasma-wave {
+      display:inline-flex; gap:1px; letter-spacing:0; font-size:11px;
+      animation:plasma-shift 6s linear infinite;
+    }
+
+    /* 04 · Breathing Ember Rim */
+    .cockpit.is-breathe {
+      animation:rim-breathe 2.8s ease-in-out infinite;
+      background:linear-gradient(90deg, rgba(232,138,146,0.08), #151412 50%);
+    }
+
+    /* 05 · Chromatic Horizon Top Hairline (top edge, NEVER a left border!) */
+    .cockpit.is-horizon {
+      padding-top:6px;
+      background:linear-gradient(180deg, rgba(255,255,255,0.03), #151412 60%);
+    }
+    .cockpit.is-horizon::before {
+      content:""; position:absolute; top:0; left:0; right:0; height:2px;
+      background:linear-gradient(90deg, #e88e9c, #e5be7e, #76cea9, #7eaef5, #b299f4, #e88e9c);
+      background-size:220% 100%;
+      animation:prism-flow 4s linear infinite;
+    }
+
+    /* 06 · Elapsed Overdrive Clock */
+    .clock-pill {
+      display:inline-flex; align-items:center; gap:5px; padding:1px 7px; border-radius:4px;
+      border:1px solid rgba(255,255,255,0.18);
+      background:linear-gradient(90deg, rgba(230,194,134,0.14), rgba(232,126,138,0.14));
+    }
+    .clock-dot {
+      width:5px; height:5px; border-radius:50%; background:#eb9578;
+      animation:spark-pulse 1.6s ease-in-out infinite;
+    }
+
+    /* 07 · Kinetic Orbit Glyph */
+    .orbit-icon {
+      display:inline-flex; align-items:center; justify-content:center;
+      width:14px; height:14px; flex:none;
+      animation:orbit-spin 4.4s linear infinite;
+    }
+    .orbit-icon svg { width:13px; height:13px }
+
+    /* 08 · Holographic Foil Stamp */
+    .foil-stamp {
+      position:relative; overflow:hidden; display:inline-flex; align-items:center; gap:5px;
+      padding:1px 7px; border-radius:4px; font-weight:650; letter-spacing:.03em;
+      background:linear-gradient(120deg, rgba(123,156,246,0.16), rgba(125,209,181,0.14), rgba(226,185,138,0.18), rgba(232,138,156,0.18));
+      background-size:240% 240%;
+      border:1px solid rgba(255,255,255,0.24);
+      animation:prism-flow 5.4s ease infinite;
+    }
+    .foil-stamp::after {
+      content:""; position:absolute; inset:0; width:40%;
+      background:linear-gradient(90deg, transparent, rgba(255,255,255,0.22), transparent);
+      animation:sheen-sweep 3.8s ease-in-out infinite;
+      pointer-events:none;
+    }
+
+    /* Reduced motion / manual pause */
+    body.motion-paused *,
+    body.motion-paused *::before,
+    body.motion-paused *::after {
+      animation-play-state:paused !important;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation:none !important }
+    }
+
+    /* Fleet View */
+    .fleet-bar {
+      display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;
+      margin-bottom:14px;
+    }
+    .design-strip { display:flex; gap:5px; flex-wrap:wrap }
+    .design-strip button { height:28px; padding:0 10px; font-size:11.5px }
+    .fleet-window {
+      background:#1b1a18; border:1px solid var(--line-strong); border-radius:13px; overflow:hidden;
+      box-shadow:0 20px 48px #0005;
+    }
+    .win-chrome {
+      height:38px; padding:0 14px; background:#23211e; border-bottom:1px solid #080706;
+      display:flex; align-items:center; gap:10px; font-size:12px; color:var(--muted);
+    }
+    .traffic { display:flex; gap:6px; margin-right:6px }
+    .traffic i { width:10px; height:10px; border-radius:50%; background:#504c47 }
+    .traffic i:first-child { background:#d4635c }
+    .traffic i:nth-child(2) { background:#d8a346 }
+    .traffic i:nth-child(3) { background:#59ad69 }
+    .fleet-grid {
+      display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px;
+      background:#090807; padding:4px;
+    }
+    .fleet-pane {
+      background:var(--term); display:flex; flex-direction:column; min-height:212px;
+      border:1px solid #ffffff0a;
+    }
+    .fleet-pane.is-blocked { border-color:#e3686f44 }
+    .pane-head {
+      height:29px; padding:0 10px; background:#1c1b19; border-bottom:1px solid #ffffff0a;
+      display:flex; align-items:center; gap:7px; font-size:11.5px; color:var(--muted);
+    }
+    .pane-head b { color:var(--bright); font-weight:560; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+    .pane-dot { width:6px; height:6px; border-radius:50%; flex:none }
+    .pane-meta { margin-left:auto; font:10.5px var(--mono); color:var(--subtle) }
+    .pane-body {
+      flex:1; padding:10px 11px; font:11px/1.55 var(--mono); color:#7d7870;
+      display:flex; flex-direction:column; justify-content:space-between; gap:8px;
+    }
+    .pane-lines { display:flex; flex-direction:column; gap:3px }
+    .pane-lines .hi { color:#c3beb6 }
+    .pane-lines .ask { color:#eab980 }
+    .pane-foot { padding:6px 8px 7px; border-top:1px solid #ffffff10; background:#11100e }
+    .win-footer {
+      height:27px; padding:0 14px; background:#191816; border-top:1px solid #080706;
+      display:flex; align-items:center; justify-content:space-between; gap:12px;
+      font:11px var(--mono); color:var(--subtle);
+    }
+
+    /* Palette & Implementation View */
+    .impl-grid { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); gap:16px; align-items:start }
+    .panel-box {
+      background:var(--surface); border:1px solid var(--line); border-radius:12px;
+      padding:16px 18px; display:flex; flex-direction:column; gap:14px;
+    }
+    .panel-box h2 { font-size:15px; font-weight:600; color:var(--bright); letter-spacing:-.02em }
+    .panel-box > p { font-size:12.5px; color:var(--muted); line-height:1.55 }
+    .prov-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px }
+    .prov-card {
+      background:var(--card); border:1px solid var(--hair); border-radius:9px;
+      padding:11px 12px; display:flex; flex-direction:column; gap:8px;
+    }
+    .prov-card-head { display:flex; align-items:center; justify-content:space-between; gap:6px; padding-bottom:6px; border-bottom:1px solid var(--hair) }
+    .prov-card-head b { font-size:12.5px; color:var(--bright) }
+    .prov-card-head small { font:10.5px var(--mono); color:var(--subtle) }
+    .swatch-row { display:flex; align-items:center; justify-content:space-between; gap:8px; font:11px var(--mono) }
+    .swatch-left { display:flex; align-items:center; gap:7px; color:var(--text) }
+    .swatch-chip { width:12px; height:12px; border-radius:3px; flex:none; border:1px solid #ffffff20 }
+    .swatch-hex { color:var(--subtle); font-size:10.5px }
+    pre.code-block {
+      background:var(--term); border:1px solid var(--hair); border-radius:9px;
+      padding:12px 14px; font:11px/1.55 var(--mono); color:#cfc9bf; overflow-x:auto;
+    }
+    table { width:100%; border-collapse:collapse; font-size:12px }
+    th {
+      text-align:left; font:600 10px var(--sans); text-transform:uppercase; letter-spacing:.08em;
+      color:var(--subtle); padding:0 8px 8px 0; border-bottom:1px solid var(--line);
+    }
+    td { padding:8px 8px 8px 0; border-bottom:1px solid var(--hair); vertical-align:top; color:var(--text) }
+    td.mono { font:11px var(--mono); color:var(--muted) }
+    tr:last-child td { border-bottom:0 }
+
+    @media (max-width:1100px) {
+      .controls-grid { grid-template-columns:repeat(3,minmax(0,1fr)) }
+      .compare-grid, .impl-grid, .prov-grid { grid-template-columns:minmax(0,1fr) }
+      .fleet-grid { grid-template-columns:repeat(2,minmax(0,1fr)) }
+    }
+    @media (max-width:720px) {
+      header { grid-template-columns:1fr; padding:12px 0 }
+      .header-right { justify-self:start }
+      .controls-grid { grid-template-columns:repeat(2,minmax(0,1fr)) }
+      .fleet-grid { grid-template-columns:minmax(0,1fr) }
+    }
+
+    /* Interactive per-section hover tooltips (mirrors native StatusTooltipView) */
+    .tip-hit {
+      display:inline-flex; align-items:center; gap:5px; padding:1px 5px; margin:-1px -2px;
+      border-radius:4px; cursor:default; transition:background .12s ease;
+    }
+    .tip-hit:hover { background:rgba(255,255,255,0.08) }
+    #cockpit-tip {
+      position:fixed; z-index:999; pointer-events:none;
+      width:266px; background:rgba(27,26,24,0.97);
+      border:1px solid rgba(255,255,255,0.12); border-radius:9px;
+      box-shadow:0 12px 32px rgba(0,0,0,0.58);
+      padding:10px 12px; color:#d3d1cc; overflow:hidden;
+      opacity:0; transform:translateY(4px);
+      transition:opacity .11s ease, transform .11s ease;
+    }
+    #cockpit-tip.is-open { opacity:1; transform:translateY(0) }
+    #cockpit-tip.is-prism { padding-top:12px; border-color:rgba(255,255,255,0.16) }
+    #cockpit-tip.is-prism::before {
+      content:""; position:absolute; top:0; left:0; right:0; height:2px;
+      background:linear-gradient(90deg, #d49080, #e0c078, #6ed0ae, #7cb4f4, #b89cf8, #e098b8, #d49080);
+      background-size:200% 100%; animation:prism-flow 5.5s linear infinite;
+    }
+    .ct-head { display:flex; align-items:center; gap:6px; margin-bottom:8px }
+    .ct-title { font-size:11.5px; font-weight:620; color:#f3f1eb; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+    .ct-badge {
+      margin-left:auto; flex:none; font:500 10px var(--mono);
+      padding:1.5px 6px; border-radius:4px;
+    }
+    .ct-bar { height:3.5px; border-radius:2px; background:rgba(255,255,255,0.09); overflow:hidden; margin-bottom:8px }
+    .ct-bar i { display:block; height:100%; border-radius:2px }
+    .ct-rows { display:flex; flex-direction:column; gap:4px }
+    .ct-row { display:flex; align-items:baseline; justify-content:space-between; gap:10px; font-size:10.5px }
+    .ct-row span:first-child { color:#9c9790 }
+    .ct-row span:last-child { font-family:var(--mono); color:#e6e3dc; text-align:right; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+    .ct-foot {
+      margin-top:8px; padding-top:7px; border-top:1px solid rgba(255,255,255,0.07);
+      font-size:10px; line-height:1.45; color:#8b8781;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3 2 8l10 5 10-5zM2 12l10 5 10-5M2 16l10 5 10-5"/>
+        </svg>
+        <b>Geju</b>
+        <span>04 · Three-Zone Cockpit</span>
+      </div>
+      <nav class="nav-tabs" aria-label="Playground views">
+        <button id="tab-compare" aria-pressed="true">Overdrive Studies (8)</button>
+        <button id="tab-fleet" aria-pressed="false">Fleet Cockpit (6 panes)</button>
+        <button id="tab-palette" aria-pressed="false">Provider Palette &amp; Implementation</button>
+      </nav>
+      <div class="header-right">
+        <div class="mode-switch" role="group" aria-label="Rendering medium">
+          <button id="med-chrome" aria-pressed="true" title="Native Geju pane chrome (full 60fps animations &amp; gradients)">Native Chrome</button>
+          <button id="med-ansi" aria-pressed="false" title="Ghostty ANSI truecolor approximation from geju statusline">Ghostty ANSI</button>
+        </div>
+        <button id="btn-motion" aria-pressed="false" class="quiet" title="Pause or resume overdrive animations">Pause motion</button>
+        <button id="btn-reset" class="quiet">Reset</button>
+      </div>
+    </header>
+
+    <section class="intro">
+      <div>
+        <h1>Three-Zone Cockpit · Provider Color &amp; Overdrive</h1>
+        <p><strong>Color = Provider identity</strong> (Google Gemini in sapphire/iris, OpenAI in emerald/jade, Anthropic Claude in terracotta/copper). <strong><code>high</code> is your calm daily default</strong>—still and grounded. Only rare <strong><code>xhigh</code> / <code>max</code> / <code>ultra</code></strong> modes break stillness with an unmistakable "extra" treatment so you never accidentally leave them running for hours.</p>
+      </div>
+    </section>
+
+    <!-- Scenario Control Deck -->
+    <section id="control-deck" class="deck" aria-label="Live cockpit scenario">
+      <div class="deck-top">
+        <span class="eyebrow">Quick compare</span>
+        <div class="preset-row" id="presets"></div>
+        <div class="signal-summary" id="signal-summary"></div>
+      </div>
+      <div class="controls-grid">
+        <div class="ctrl">
+          <label for="sel-model">Provider &amp; Model <span id="lbl-provider"></span></label>
+          <select id="sel-model"></select>
+        </div>
+        <div class="ctrl">
+          <label for="sel-effort">Reasoning effort <span id="lbl-effort"></span></label>
+          <select id="sel-effort">
+            <option value="low">low (quiet)</option>
+            <option value="med">med (quiet)</option>
+            <option value="high">high (daily default)</option>
+            <option value="xhigh">xhigh ★ extra</option>
+            <option value="max">max ★ extra</option>
+            <option value="ultra">ultra ★ extra</option>
+          </select>
+        </div>
+        <div class="ctrl">
+          <label for="rng-ctx">Context window <span id="lbl-ctx"></span></label>
+          <input id="rng-ctx" type="range" min="0" max="100" step="1">
+        </div>
+        <div class="ctrl">
+          <label for="rng-elapsed">Time in xhigh/max <span id="lbl-elapsed"></span></label>
+          <input id="rng-elapsed" type="range" min="1" max="45" step="1">
+        </div>
+        <div class="ctrl">
+          <label for="sel-posture">Autonomy &amp; state</label>
+          <div class="toggle-row">
+            <select id="sel-posture" style="flex:1">
+              <option value="">default</option>
+              <option value="plan">plan</option>
+              <option value="accept-edits">edits</option>
+              <option value="auto">auto</option>
+            </select>
+            <select id="sel-state" style="flex:1">
+              <option value="idle">idle</option>
+              <option value="running">thinking</option>
+              <option value="blocked">blocked</option>
+            </select>
+          </div>
+        </div>
+        <div class="ctrl">
+          <label>Flags &amp; width <span id="lbl-width"></span></label>
+          <div class="toggle-row">
+            <button id="tog-glyphs" aria-pressed="true" title="Show provider glyphs (✦ Gemini, ◎ OpenAI, ✳ Claude)">icons</button>
+            <button id="tog-200k" aria-pressed="false" title="Toggle >200k long-context pricing cliff">200k+</button>
+            <button id="tog-width" title="Cycle terminal width: 120 / 88 / 64 cols">120c</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 1: 8 OVERDRIVE STUDIES -->
+    <section id="view-compare">
+      <div class="compare-grid" id="compare-grid"></div>
+    </section>
+
+    <!-- VIEW 2: 6-PANE FLEET COCKPIT -->
+    <section id="view-fleet" hidden>
+      <div class="fleet-bar">
+        <div>
+          <div class="eyebrow">2 Gemini · 2 OpenAI · 2 Claude</div>
+          <p style="font-size:12.5px;color:var(--muted);margin-top:4px">Four panes sit on calm daily <code>high</code> / <code>med</code> (differentiated purely by provider color). Two panes have <code>xhigh</code> / <code>max</code> armed—watch how fast your eye catches them without cluttering the other four.</p>
+        </div>
+        <div class="design-strip" id="fleet-design-strip"></div>
+      </div>
+      <div class="fleet-window">
+        <div class="win-chrome">
+          <div class="traffic"><i></i><i></i><i></i></div>
+          <b style="color:var(--bright)">geju</b>
+          <span>·</span>
+          <span>6 live panes · 3 providers</span>
+          <span style="margin-left:auto;font:11px var(--mono);color:var(--subtle)" id="fleet-active-label"></span>
+        </div>
+        <div class="fleet-grid" id="fleet-grid"></div>
+        <div class="win-footer">
+          <span>Blue/Iris = Google Gemini · Emerald/Jade = OpenAI · Terracotta/Copper = Claude</span>
+          <span>Still = daily high/med · Animated/Iridescent = rare xhigh/max/ultra</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: PROVIDER PALETTE & IMPLEMENTATION -->
+    <section id="view-palette" hidden>
+      <div class="impl-grid">
+        <div class="panel-box">
+          <h2>1. Provider Color Identity (Dark Trench Calibrated)</h2>
+          <p>Each provider owns a distinct hue family on <code>#0e0d0c</code>, intentionally separated from status amber (<code>#e2a85b</code>) and critical crimson (<code>#e3686f</code>). Within a provider, lighter models read cooler/airier and flagship models read deeper/richer:</p>
+          <div class="prov-grid" id="provider-swatches"></div>
+
+          <h2 style="margin-top:6px">2. Why <code>high</code> Stays Still While <code>xhigh+</code> Goes Extra</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>Effort</th>
+                <th>Expected Use</th>
+                <th>Visual Behavior</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="mono">low / med</td>
+                <td>Fast lookups, routine tests</td>
+                <td>Muted provider tint, unboxed, zero motion</td>
+              </tr>
+              <tr>
+                <td class="mono"><strong>high</strong> (default)</td>
+                <td>Normal daily engineering</td>
+                <td>Full crisp provider color, balanced &amp; completely still</td>
+              </tr>
+              <tr>
+                <td class="mono"><strong>xhigh / max / ultra</strong></td>
+                <td>Rare architecture / deep bugs — easy to forget on</td>
+                <td>Iridescent prism, foil shimmer, kinetic glyph, or live elapsed timer (`xhigh · 14m`) so you drop back to `high` when done</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="panel-box">
+          <h2>3. Ghostty ANSI vs Native Geju Chrome</h2>
+          <p>Toggle <strong>Native Chrome</strong> vs <strong>Ghostty ANSI</strong> in the top right to see both environments. Here is what each can implement cleanly:</p>
+          <table>
+            <thead>
+              <tr>
+                <th>Treatment</th>
+                <th>Ghostty ANSI (<code>StatusLine.swift</code>)</th>
+                <th>Native Geju Pane Chrome</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Prismatic Rainbow Text</strong></td>
+                <td>Per-character 24-bit truecolor gradient (<code>\x1b[38;2;...m</code>) — works today, shifts phase on each refresh tick</td>
+                <td>Smooth 60fps CSS / CoreAnimation <code>LinearGradient</code></td>
+              </tr>
+              <tr>
+                <td><strong>Plasma / Kinetic Glyph</strong></td>
+                <td>Unicode wave (<code>░▒▓█▓▒░</code>) or rotating star (<code>◐◓◑◒</code>) stepped by wall-clock phase per refresh</td>
+                <td>Silky SVG orbit / shimmer sweep</td>
+              </tr>
+              <tr>
+                <td><strong>Elapsed <code>xhigh</code> Clock</strong></td>
+                <td>Fully native: store first-seen timestamp per session in <code>/tmp/geju-overdrive</code> and print <code>xhigh · 14m</code></td>
+                <td>Live ticking timer in pane footer + gentle color shift &gt;15m</td>
+              </tr>
+              <tr>
+                <td><strong>Specular Shimmer / Horizon Rim</strong></td>
+                <td>Flat tinted plate + prismatic text fallback</td>
+                <td>2px top prism hairline or slow specular sheen sweep</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <h2>4. Swift Truecolor Prism Helper (for ANSI)</h2>
+          <pre class="code-block">// StatusLine.swift — per-character muted opal prism for xhigh/max/ultra
+let prismStops: [(Int, Int, Int)] = [
+  (232, 156, 168), // opal rose
+  (230, 194, 134), // warm champagne
+  (125, 209, 181), // soft mint
+  (132, 180, 245), // prism sky
+  (182, 158, 246), // iris violet
+]
+// Phase shifts gently with Int(Date().timeIntervalSince1970 / 2)
+// so each CLI statusline tick subtly shimmers without a daemon loop.</pre>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+  (function () {
+    'use strict';
+
+    var PROVIDERS = {
+      google:    { name: 'Google Gemini', glyph: '✦', base: '#7b9cf6', dim: '#5e76b8' },
+      openai:    { name: 'OpenAI',        glyph: '◎', base: '#5cc89d', dim: '#4b9376' },
+      anthropic: { name: 'Anthropic Claude', glyph: '✳', base: '#df8b66', dim: '#a4694f' }
+    };
+
+    var MODELS = [
+      // Google Gemini — Glacier -> Azure -> Sapphire -> Iris -> Royal Indigo
+      { id: 'Gemini Helium',     short: 'Helium',        provider: 'google',    fg: '#76b9e8', bg: '#1a2733', role: 'fast / light' },
+      { id: 'Gemini Hydrogen',   short: 'Hydrogen',      provider: 'google',    fg: '#6ea8f0', bg: '#1b2636', role: 'light general' },
+      { id: 'Gemini Neon',       short: 'Gemini Neon',   provider: 'google',    fg: '#7f9df8', bg: '#1e2438', role: 'daily workhorse' },
+      { id: 'Gemini Argon',      short: 'Gemini Argon',  provider: 'google',    fg: '#9f90f6', bg: '#242138', role: 'heavy reasoning' },
+      { id: 'Gemini Carbon',     short: 'Gemini Carbon', provider: 'google',    fg: '#b89cf8', bg: '#28223a', role: 'flagship' },
+      // OpenAI — Sage -> Emerald -> Jade -> Bright Mint-Teal
+      { id: 'GPT-6.2-Sol',       short: 'GPT-6.2-Sol',   provider: 'openai',    fg: '#74bf9a', bg: '#1b2b24', role: 'daily coding' },
+      { id: 'OpenAI o4-mini',    short: 'o4-mini',       provider: 'openai',    fg: '#5ec9a4', bg: '#192c27', role: 'fast reasoning' },
+      { id: 'GPT-6.3-Astra',     short: 'GPT-6.3-Astra', provider: 'openai',    fg: '#4cd6b7', bg: '#172e2a', role: 'flagship' },
+      // Anthropic Claude — Sandstone -> Terracotta -> Burnished Copper
+      { id: 'Claude Haiku 4.5',  short: 'Haiku 4.5',     provider: 'anthropic', fg: '#c89e84', bg: '#2a221d', role: 'fast / light' },
+      { id: 'Claude Sonnet 4.6', short: 'Sonnet 4.6',    provider: 'anthropic', fg: '#df8f6b', bg: '#2f231d', role: 'daily workhorse' },
+      { id: 'Claude Opus 4.6',   short: 'Opus 4.6',      provider: 'anthropic', fg: '#ec7c58', bg: '#33211b', role: 'flagship' }
+    ];
+
+    var PRESETS = [
+      {
+        id: 'gem-high', label: 'Gemini Neon · high', dot: '#7f9df8', extra: false,
+        state: { model: 'Gemini Neon', effort: 'high', ctx: 44, quota: 74, elapsed: 4, posture: 'accept-edits', run: 'running', sandbox: true, over200k: false, tasks: 0, branch: 'feat/manifold', dirty: true, cost: 0.42, reset: '' }
+      },
+      {
+        id: 'oai-high', label: 'GPT-6.2-Sol · high', dot: '#74bf9a', extra: false,
+        state: { model: 'GPT-6.2-Sol', effort: 'high', ctx: 31, quota: 86, elapsed: 3, posture: 'accept-edits', run: 'idle', sandbox: true, over200k: false, tasks: 0, branch: 'main', dirty: false, cost: 0.18, reset: '' }
+      },
+      {
+        id: 'cld-high', label: 'Sonnet 4.6 · high', dot: '#df8f6b', extra: false,
+        state: { model: 'Claude Sonnet 4.6', effort: 'high', ctx: 52, quota: 62, elapsed: 6, posture: 'plan', run: 'running', sandbox: true, over200k: false, tasks: 1, branch: 'feat/chief', dirty: true, cost: 0.65, reset: '' }
+      },
+      {
+        id: 'gem-max', label: 'Gemini Carbon · max ★', dot: '#b89cf8', extra: true,
+        state: { model: 'Gemini Carbon', effort: 'max', ctx: 68, quota: 29, elapsed: 14, posture: 'auto', run: 'running', sandbox: true, over200k: false, tasks: 2, branch: 'feat/manifold', dirty: true, cost: 2.85, reset: '4h10m' }
+      },
+      {
+        id: 'oai-xhigh', label: 'GPT-6.3-Astra · xhigh ★', dot: '#4cd6b7', extra: true,
+        state: { model: 'GPT-6.3-Astra', effort: 'xhigh', ctx: 81, quota: 16, elapsed: 22, posture: 'auto', run: 'running', sandbox: false, over200k: true, tasks: 2, branch: 'audit/taint', dirty: true, cost: 4.40, reset: '3d22h' }
+      },
+      {
+        id: 'cld-ultra', label: 'Opus 4.6 · ultra ★', dot: '#ec7c58', extra: true,
+        state: { model: 'Claude Opus 4.6', effort: 'ultra', ctx: 76, quota: 21, elapsed: 18, posture: 'plan', run: 'blocked', sandbox: true, over200k: true, tasks: 1, branch: 'main', dirty: true, cost: 3.90, reset: '2h15m' }
+      }
+    ];
+
+    var FLEET_PANES = [
+      {
+        title: 'Chief · architecture audit',
+        log: ['❯ audit taint invariants across store.ts', '◈ deep reasoning across 14 files (xhigh)...'],
+        telemetry: { model: 'GPT-6.3-Astra', effort: 'xhigh', ctx: 81, quota: 16, elapsed: 22, posture: 'auto', run: 'running', sandbox: false, over200k: true, tasks: 2, branch: 'main', dirty: true, cost: 4.40, reset: '3d22h' }
+      },
+      {
+        title: 'Manifold UI refactor',
+        log: ['❯ implement dyadic memory disclosure tree', '◈ editing ui/panels.tsx (+210 lines)...'],
+        telemetry: { model: 'Gemini Carbon', effort: 'max', ctx: 68, quota: 29, elapsed: 14, posture: 'accept-edits', run: 'running', sandbox: true, over200k: false, tasks: 0, branch: 'feat/manifold', dirty: true, cost: 2.85, reset: '4h10m' }
+      },
+      {
+        title: 'Security review',
+        log: ['❯ verify SQLite WAL & CAS bounds', '⚠ Allow running `swift test` outside sandbox?'],
+        telemetry: { model: 'Claude Opus 4.6', effort: 'high', ctx: 62, quota: 58, elapsed: 5, posture: 'plan', run: 'blocked', sandbox: true, over200k: false, tasks: 1, branch: 'main', dirty: true, cost: 1.25, reset: '' }
+      },
+      {
+        title: 'StatusLine ANSI layout',
+        log: ['❯ tighten priority shedding at 80 cols', '✓ 52/52 tests passed · waiting for input'],
+        telemetry: { model: 'Gemini Neon', effort: 'high', ctx: 44, quota: 74, elapsed: 4, posture: 'accept-edits', run: 'idle', sandbox: true, over200k: false, tasks: 0, branch: 'main', dirty: false, cost: 0.42, reset: '' }
+      },
+      {
+        title: 'Relay tests & fixtures',
+        log: ['❯ add regression suite for memoryAblate', '✓ 16/16 relay tests green'],
+        telemetry: { model: 'GPT-6.2-Sol', effort: 'high', ctx: 31, quota: 86, elapsed: 3, posture: 'accept-edits', run: 'idle', sandbox: true, over200k: false, tasks: 0, branch: 'feat/manifold', dirty: false, cost: 0.18, reset: '' }
+      },
+      {
+        title: 'Copy & docs polish',
+        log: ['❯ tighten README & keyboard shortcut table', '✓ Ready'],
+        telemetry: { model: 'Claude Sonnet 4.6', effort: 'med', ctx: 24, quota: 81, elapsed: 2, posture: 'accept-edits', run: 'idle', sandbox: true, over200k: false, tasks: 0, branch: 'main', dirty: false, cost: 0.14, reset: '' }
+      }
+    ];
+
+    var PRISM_STOPS = ['#e89ca8', '#e6c286', '#7dd1b5', '#84b4f5', '#b69ef6'];
+    var ansiTick = 0;
+
+    function esc(s) {
+      return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function getModelInfo(id) {
+      for (var i = 0; i < MODELS.length; i++) {
+        if (MODELS[i].id === id) return MODELS[i];
+      }
+      return MODELS[2];
+    }
+
+    function isExtra(effort) {
+      return effort === 'xhigh' || effort === 'max' || effort === 'ultra';
+    }
+
+    function isQuiet(effort) {
+      return effort === 'low' || effort === 'med';
+    }
+
+    // Per-character truecolor gradient string (exact ANSI-compatible technique!)
+    function ansiRainbowText(text, phase) {
+      var out = '';
+      for (var i = 0; i < text.length; i++) {
+        var col = PRISM_STOPS[(i + phase) % PRISM_STOPS.length];
+        out += '<span style="color:' + col + ';font-weight:700">' + esc(text[i]) + '</span>';
+      }
+      return out;
+    }
+
+    function leadGlyph(s, m, showGlyphs) {
+      var p = PROVIDERS[m.provider];
+      var glyph = showGlyphs ? p.glyph : '●';
+      var col = s.run === 'blocked' ? '#e5484d' : m.fg;
+      var cls = 'prov-glyph' + (s.run === 'running' ? ' is-live' : '');
+      var opacity = s.run === 'idle' && isQuiet(s.effort) ? ';opacity:.68' : '';
+      return '<span class="' + cls + '" style="color:' + col + opacity + '" title="' + esc(p.name) + '">' + glyph + '</span>';
+    }
+
+    function ctxColor(pct) {
+      if (pct >= 80) return '#e3686f';
+      if (pct >= 55) return '#e2a85b';
+      return '#6fb89c';
+    }
+
+    function quotaGlyph(pct) {
+      if (pct <= 15) return { g: '◔', c: '#e3686f' };
+      if (pct <= 35) return { g: '◑', c: '#e2a85b' };
+      if (pct <= 70) return { g: '◕', c: '#8d8880' };
+      return { g: '●', c: '#6fb89c' };
+    }
+
+    function makeBar(pct, width, col) {
+      var n = Math.round((pct / 100) * width);
+      if (pct > 0 && n === 0) n = 1;
+      return '<span style="color:' + col + '">' + '━'.repeat(n) + '</span><span class="track">' + '─'.repeat(Math.max(0, width - n)) + '</span>';
+    }
+
+    function fmtCost(cost) {
+      if (!cost || cost <= 0) return '';
+      return '$' + (cost < 0.01 ? cost.toFixed(3) : cost.toFixed(2));
+    }
+
+    // Shared Zone 2 (Center: Posture & Safety) and Zone 3 (Right: Context, Quota, Branch)
+    function renderCenterZone(s, widthCols, src) {
+      var compact = widthCols <= 68;
+      var mid = widthCols <= 90;
+      var inner = '';
+      if (compact) {
+        if (s.run === 'blocked') inner = '<span class="pill pill-warn">input</span>';
+        else if (s.posture === 'auto') inner = '<span class="pill pill-auto">auto</span>';
+        else if (!s.sandbox) inner = '<span class="pill pill-warn">!sbx</span>';
+      } else {
+        var parts = [];
+        if (s.run === 'blocked') parts.push('<span class="pill pill-warn">approval</span>');
+        if (s.posture === 'auto') parts.push('<span class="pill pill-auto">auto' + (!s.sandbox ? ' · no-sbx' : '') + '</span>');
+        else if (s.posture === 'plan') parts.push('<span class="pill pill-plan">plan</span>');
+        else if (s.posture === 'accept-edits') parts.push('<span style="color:#72a990">edits</span>');
+        if (!s.sandbox && s.posture !== 'auto') parts.push('<span class="pill pill-warn">no-sandbox</span>');
+        if (s.tasks > 0 && !mid) parts.push('<span style="color:#72c5c0">' + s.tasks + 't</span>');
+        inner = parts.join('<span class="sep">·</span>');
+      }
+      if (!inner) return '';
+      return '<span class="tip-hit" data-tip="posture" data-src="' + esc(src || 'scenario') + '">' + inner + '</span>';
+    }
+
+    function renderRightZone(s, widthCols, src) {
+      var compact = widthCols <= 68;
+      var mid = widthCols <= 90;
+      var key = esc(src || 'scenario');
+      var parts = [];
+      var cc = ctxColor(s.ctx);
+      var ctxHtml = !compact
+        ? makeBar(s.ctx, mid ? 4 : 6, cc) + ' <span style="color:' + (s.ctx >= 55 ? cc : '#9b968e') + '">' + s.ctx + '%</span>' + (s.over200k ? ' <span style="color:#e2a85b">200k+</span>' : '')
+        : '<span style="color:' + (s.ctx >= 55 ? cc : '#9b968e') + '">' + s.ctx + '%</span>' + (s.over200k ? '<span style="color:#e2a85b">↑</span>' : '');
+      parts.push('<span class="tip-hit" data-tip="context" data-src="' + key + '">' + ctxHtml + '</span>');
+
+      var q = quotaGlyph(s.quota);
+      if (s.quota <= 35) {
+        parts.push('<span class="tip-hit" data-tip="quota" data-src="' + key + '" style="color:' + q.c + '">' + q.g + ' ' + s.quota + '%' + (!compact && s.reset ? '<span class="faint">·' + s.reset + '</span>' : '') + '</span>');
+      } else if (!compact) {
+        parts.push('<span class="tip-hit faint" data-tip="quota" data-src="' + key + '">' + q.g + ' ' + s.quota + '%</span>');
+      }
+      if (!mid && s.cost > 0) {
+        parts.push('<span class="tip-hit" data-tip="cost" data-src="' + key + '" style="color:#d8b98c">' + fmtCost(s.cost) + '</span>');
+      }
+      if (!mid && s.branch) {
+        parts.push('<span class="tip-hit faint" data-tip="branch" data-src="' + key + '">' + esc(s.branch) + (s.dirty ? '<span style="color:#e2a85b">*</span>' : '') + '</span>');
+      }
+      return parts.join('<span class="sep">·</span>');
+    }
+
+    function wrapCockpit(extraCls, leftHtml, s, widthCols, src) {
+      var key = esc(src || 'scenario');
+      return '<div class="cockpit' + (extraCls ? ' ' + extraCls : '') + '">' +
+        '<div class="z-left"><span class="tip-hit" data-tip="model" data-src="' + key + '">' + leftHtml + '</span></div>' +
+        '<div class="z-mid">' + renderCenterZone(s, widthCols, src) + '</div>' +
+        '<div class="z-right">' + renderRightZone(s, widthCols, src) + '</div>' +
+      '</div>';
+    }
+
+    // Standard calm left zone when effort is low / med / high
+    function renderCalmLeft(s, m, showGlyphs) {
+      var quiet = isQuiet(s.effort);
+      var nameCol = quiet ? '#aba69e' : '#eeeae3';
+      var effCol = quiet ? '#6e6a63' : m.fg;
+      return leadGlyph(s, m, showGlyphs) +
+        '<span class="model-name" style="color:' + nameCol + '">' + esc(m.short) + '</span>' +
+        '<span class="eff-label" style="color:' + effCol + ';opacity:' + (quiet ? '0.8' : '0.92') + '">' + esc(s.effort) + '</span>';
+    }
+
+    // 8 Distinct Overdrive Treatments on top of the Three-Zone Cockpit
+    var DESIGNS = [
+      {
+        id: 'prismatic-iridescence',
+        num: '01',
+        name: 'Prismatic Iridescence',
+        medium: 'ansi',
+        mediumLabel: 'ANSI + Chrome',
+        pitch: 'Daily high stays grounded in provider color. xhigh / max / ultra switches into a slowly flowing muted-opal rainbow pill—truecolor character gradient in ANSI, smooth gradient flow in Chrome.',
+        note: 'Unmistakably "extra" without feeling like an error alert',
+        render: function (s, m, widthCols, opts) {
+          var extra = isExtra(s.effort);
+          var left;
+          if (!extra) {
+            left = renderCalmLeft(s, m, opts.glyphs);
+          } else {
+            var label = opts.ansi ? ansiRainbowText(s.effort.toUpperCase(), ansiTick) : '<span class="prism-text">' + esc(s.effort.toUpperCase()) + '</span>';
+            left = leadGlyph(s, m, opts.glyphs) +
+              '<span class="model-name" style="color:' + m.fg + ';font-weight:640">' + esc(m.short) + '</span>' +
+              '<span class="prism-pill cap-extra">' + label + '</span>';
+          }
+          return wrapCockpit('', left, s, widthCols, opts.src);
+        }
+      },
+      {
+        id: 'specular-foil',
+        num: '02',
+        name: 'Specular Foil Shimmer',
+        medium: 'chrome',
+        mediumLabel: 'Native Chrome',
+        pitch: 'On xhigh/max/ultra, the model+effort capsule gains a brushed metallic sheen that sweeps across every 3 seconds—like holographic foil—while high stays completely matte and still.',
+        note: 'High-craft luxury hardware feel; zero constant strobing',
+        render: function (s, m, widthCols, opts) {
+          var extra = isExtra(s.effort);
+          var left;
+          if (!extra) {
+            left = renderCalmLeft(s, m, opts.glyphs);
+          } else {
+            var effHtml = opts.ansi ? ansiRainbowText(s.effort, ansiTick) : '<span class="prism-text">' + esc(s.effort) + '</span>';
+            left = '<span class="shimmer-cap cap-extra" style="border-color:' + m.fg + '55">' +
+              leadGlyph(s, m, opts.glyphs) +
+              '<span class="model-name" style="color:#f5f1ea;font-weight:640">' + esc(m.short) + '</span>' +
+              '<span class="sep">·</span>' + effHtml +
+            '</span>';
+          }
+          return wrapCockpit('', left, s, widthCols, opts.src);
+        }
+      },
+      {
+        id: 'plasma-ribbon',
+        num: '03',
+        name: 'Chromatic Plasma Wave',
+        medium: 'ansi',
+        mediumLabel: 'ANSI + Chrome',
+        pitch: 'Instead of adding another box, xhigh/max/ultra appends a living prismatic Unicode ribbon (░▒▓█▓▒░) that ripples in color beside the effort name—works in both Ghostty ANSI and Native Chrome.',
+        note: 'Immediately readable in peripheral vision across 6 panes',
+        render: function (s, m, widthCols, opts) {
+          var extra = isExtra(s.effort);
+          var left;
+          if (!extra) {
+            left = renderCalmLeft(s, m, opts.glyphs);
+          } else {
+            var waveChars = ['░', '▒', '▓', '█', '▓', '▒', '░'];
+            var wave = '';
+            for (var i = 0; i < waveChars.length; i++) {
+              var col = PRISM_STOPS[(i + ansiTick) % PRISM_STOPS.length];
+              wave += '<span style="color:' + col + '">' + waveChars[(i + ansiTick) % waveChars.length] + '</span>';
+            }
+            left = leadGlyph(s, m, opts.glyphs) +
+              '<span class="model-name" style="color:' + m.fg + ';font-weight:640">' + esc(m.short) + '</span>' +
+              '<span class="eff-label" style="color:#f4efe7;font-weight:650">' + esc(s.effort) + '</span>' +
+              '<span class="plasma-wave" title="Overdrive active">' + wave + '</span>';
+          }
+          return wrapCockpit('', left, s, widthCols, opts.src);
+        }
+      },
+      {
+        id: 'horizon-prism',
+        num: '04',
+        name: 'Chromatic Top Hairline',
+        medium: 'chrome',
+        mediumLabel: 'Native Chrome',
+        pitch: 'A razor-thin 2px iridescent prism hairline runs along the top edge of the cockpit bar ONLY when xhigh/max/ultra is armed. All three zones stay uncluttered while the bar itself quietly signals overdrive.',
+        note: 'Cleanest interior typography; top hairline catches the eye fast',
+        render: function (s, m, widthCols, opts) {
+          var extra = isExtra(s.effort);
+          var left = !extra ? renderCalmLeft(s, m, opts.glyphs) : (
+            leadGlyph(s, m, opts.glyphs) +
+            '<span class="model-name" style="color:' + m.fg + ';font-weight:640">' + esc(m.short) + '</span>' +
+            '<span class="eff-label">' + (opts.ansi ? ansiRainbowText(s.effort.toUpperCase(), ansiTick) : '<span class="prism-text">' + esc(s.effort.toUpperCase()) + '</span>') + '</span>'
+          );
+          return wrapCockpit(extra ? 'is-horizon' : '', left, s, widthCols, opts.src);
+        }
+      },
+      {
+        id: 'overdrive-clock',
+        num: '05',
+        name: 'Prismatic Elapsed Clock',
+        medium: 'ansi',
+        mediumLabel: 'ANSI + Chrome',
+        pitch: 'Directly prevents forgetting xhigh/max on: pairs prismatic lettering with a live pulsing elapsed timer (xhigh · 22m) that warms up as duration climbs past 10m and 20m.',
+        note: 'Most practical anti-burn guard — shows how long you left it armed',
+        render: function (s, m, widthCols, opts) {
+          var extra = isExtra(s.effort);
+          var left;
+          if (!extra) {
+            left = renderCalmLeft(s, m, opts.glyphs);
+          } else {
+            var timeCol = s.elapsed >= 20 ? '#ee7c7c' : s.elapsed >= 10 ? '#e6b873' : '#cfc9bf';
+            var label = opts.ansi ? ansiRainbowText(s.effort, ansiTick) : '<span class="prism-text">' + esc(s.effort) + '</span>';
+            left = leadGlyph(s, m, opts.glyphs) +
+              '<span class="model-name" style="color:' + m.fg + ';font-weight:640">' + esc(m.short) + '</span>' +
+              '<span class="clock-pill cap-extra">' +
+                '<i class="clock-dot" style="background:' + timeCol + '"></i>' +
+                label +
+                '<span style="color:' + timeCol + '">' + s.elapsed + 'm</span>' +
+              '</span>';
+          }
+          return wrapCockpit('', left, s, widthCols, opts.src);
+        }
+      },
+      {
+        id: 'breathing-rim',
+        num: '06',
+        name: 'Breathing Ember Rim',
+        medium: 'chrome',
+        mediumLabel: 'Native Chrome',
+        pitch: 'The cockpit strip holds a slow, calm 2.8s inhale/exhale glow around its hairline frame when xhigh/max/ultra is armed—no fast motion, just a steady ambient reminder to step back down to high.',
+        note: 'Calmest animation; feels like an instrument standby light',
+        render: function (s, m, widthCols, opts) {
+          var extra = isExtra(s.effort);
+          var left = !extra ? renderCalmLeft(s, m, opts.glyphs) : (
+            leadGlyph(s, m, opts.glyphs) +
+            '<span class="model-name" style="color:' + m.fg + ';font-weight:640">' + esc(m.short) + '</span>' +
+            '<span class="eff-label" style="color:#f0c38e;font-weight:650">✦ ' + esc(s.effort.toUpperCase()) + '</span>'
+          );
+          return wrapCockpit(extra ? 'is-breathe' : '', left, s, widthCols, opts.src);
+        }
+      },
+      {
+        id: 'kinetic-orbit',
+        num: '07',
+        name: 'Kinetic Prism Star',
+        medium: 'ansi',
+        mediumLabel: 'ANSI + Chrome',
+        pitch: 'Replaces static effort markers with a rotating chromatic 4-point star (and ANSI spinner frames ✦✧✶✸) beside iridescent xhigh/max lettering, keeping the provider color crystal clear on the model name.',
+        note: 'Tiny kinetic beacon that never widens the bar',
+        render: function (s, m, widthCols, opts) {
+          var extra = isExtra(s.effort);
+          var left;
+          if (!extra) {
+            left = renderCalmLeft(s, m, opts.glyphs);
+          } else {
+            var spinFrames = ['✦', '✶', '✸', '✧'];
+            var star = opts.ansi
+              ? '<span style="color:' + PRISM_STOPS[ansiTick % PRISM_STOPS.length] + '">' + spinFrames[ansiTick % spinFrames.length] + '</span>'
+              : '<span class="orbit-icon"><svg viewBox="0 0 16 16" fill="none"><defs><linearGradient id="pg" x1="0" y1="0" x2="16" y2="16"><stop offset="0%" stop-color="#e89ca8"/><stop offset="50%" stop-color="#7dd1b5"/><stop offset="100%" stop-color="#84b4f5"/></linearGradient></defs><path d="M8 1l1.7 5.3L15 8l-5.3 1.7L8 15l-1.7-5.3L1 8l5.3-1.7z" fill="url(#pg)"/></svg></span>';
+            var effTxt = opts.ansi ? ansiRainbowText(s.effort, ansiTick) : '<span class="prism-text">' + esc(s.effort) + '</span>';
+            left = leadGlyph(s, m, opts.glyphs) +
+              '<span class="model-name" style="color:' + m.fg + ';font-weight:640">' + esc(m.short) + '</span>' +
+              star + effTxt;
+          }
+          return wrapCockpit('', left, s, widthCols, opts.src);
+        }
+      },
+      {
+        id: 'foil-stamp',
+        num: '08',
+        name: 'Holographic Foil Badge',
+        medium: 'ansi',
+        mediumLabel: 'ANSI + Chrome',
+        pitch: 'Combines prismatic border shimmer, chevrons (⟪ XHIGH ⟫), and elapsed time into a single collectible holographic badge—making xhigh/max/ultra feel distinctly special and impossible to overlook.',
+        note: 'Combines prism identity + specular sheen + time awareness',
+        render: function (s, m, widthCols, opts) {
+          var extra = isExtra(s.effort);
+          var left;
+          if (!extra) {
+            left = renderCalmLeft(s, m, opts.glyphs);
+          } else {
+            var inner = opts.ansi
+              ? ansiRainbowText('⟪ ' + s.effort.toUpperCase() + ' ⟫', ansiTick)
+              : '<span class="prism-text">⟪ ' + esc(s.effort.toUpperCase()) + ' ⟫</span>';
+            left = leadGlyph(s, m, opts.glyphs) +
+              '<span class="model-name" style="color:' + m.fg + ';font-weight:640">' + esc(m.short) + '</span>' +
+              '<span class="foil-stamp cap-extra">' + inner +
+                (widthCols > 68 ? '<span style="color:#d6d0c7;font-weight:500">' + s.elapsed + 'm</span>' : '') +
+              '</span>';
+          }
+          return wrapCockpit('', left, s, widthCols, opts.src);
+        }
+      }
+    ];
+
+    var app = {
+      view: 'compare',
+      medium: 'chrome',
+      paused: false,
+      glyphs: true,
+      activePreset: 'oai-xhigh',
+      fleetDesign: 'horizon-prism',
+      widthCols: 120,
+      scenario: Object.assign({}, PRESETS[4].state)
+    };
+
+    var $ = function (id) { return document.getElementById(id); };
+
+    function initControls() {
+      var sel = $('sel-model');
+      var groups = [
+        { key: 'google', label: 'Google Gemini (Sapphire / Iris)' },
+        { key: 'openai', label: 'OpenAI (Emerald / Jade)' },
+        { key: 'anthropic', label: 'Anthropic Claude (Terracotta / Copper)' }
+      ];
+      groups.forEach(function (g) {
+        var og = document.createElement('optgroup');
+        og.label = g.label;
+        MODELS.filter(function (m) { return m.provider === g.key; }).forEach(function (m) {
+          var opt = document.createElement('option');
+          opt.value = m.id;
+          opt.textContent = m.id;
+          og.appendChild(opt);
+        });
+        sel.appendChild(og);
+      });
+
+      var pWrap = $('presets');
+      PRESETS.forEach(function (p) {
+        var btn = document.createElement('button');
+        btn.className = 'preset-btn' + (p.extra ? ' is-extra' : '');
+        btn.dataset.preset = p.id;
+        btn.innerHTML = '<i class="pip" style="background:' + p.dot + '"></i>' + esc(p.label);
+        btn.addEventListener('click', function () {
+          app.activePreset = p.id;
+          app.scenario = Object.assign({}, p.state);
+          syncInputs();
+          renderAll();
+        });
+        pWrap.appendChild(btn);
+      });
+
+      var fStrip = $('fleet-design-strip');
+      DESIGNS.forEach(function (d) {
+        var btn = document.createElement('button');
+        btn.dataset.design = d.id;
+        btn.textContent = d.num + ' · ' + d.name;
+        btn.addEventListener('click', function () {
+          app.fleetDesign = d.id;
+          renderFleet();
+        });
+        fStrip.appendChild(btn);
+      });
+
+      ['compare', 'fleet', 'palette'].forEach(function (v) {
+        $('tab-' + v).addEventListener('click', function () {
+          app.view = v;
+          renderAll();
+        });
+      });
+
+      $('med-chrome').addEventListener('click', function () { app.medium = 'chrome'; renderAll(); });
+      $('med-ansi').addEventListener('click', function () { app.medium = 'ansi'; renderAll(); });
+      $('btn-motion').addEventListener('click', function () {
+        app.paused = !app.paused;
+        document.body.classList.toggle('motion-paused', app.paused);
+        $('btn-motion').setAttribute('aria-pressed', String(app.paused));
+        $('btn-motion').textContent = app.paused ? 'Resume motion' : 'Pause motion';
+      });
+      $('btn-reset').addEventListener('click', function () {
+        app.medium = 'chrome';
+        app.paused = false;
+        app.glyphs = true;
+        app.widthCols = 120;
+        app.activePreset = 'oai-xhigh';
+        app.scenario = Object.assign({}, PRESETS[4].state);
+        app.fleetDesign = 'horizon-prism';
+        document.body.classList.remove('motion-paused');
+        $('btn-motion').setAttribute('aria-pressed', 'false');
+        $('btn-motion').textContent = 'Pause motion';
+        syncInputs();
+        renderAll();
+      });
+
+      function onCustom() { app.activePreset = ''; renderAll(); }
+      $('sel-model').addEventListener('change', function (e) { app.scenario.model = e.target.value; onCustom(); });
+      $('sel-effort').addEventListener('change', function (e) { app.scenario.effort = e.target.value; onCustom(); });
+      $('rng-ctx').addEventListener('input', function (e) { app.scenario.ctx = Number(e.target.value); onCustom(); });
+      $('rng-elapsed').addEventListener('input', function (e) { app.scenario.elapsed = Number(e.target.value); onCustom(); });
+      $('sel-posture').addEventListener('change', function (e) { app.scenario.posture = e.target.value; onCustom(); });
+      $('sel-state').addEventListener('change', function (e) { app.scenario.run = e.target.value; onCustom(); });
+      $('tog-glyphs').addEventListener('click', function () { app.glyphs = !app.glyphs; renderAll(); });
+      $('tog-200k').addEventListener('click', function () { app.scenario.over200k = !app.scenario.over200k; onCustom(); });
+      $('tog-width').addEventListener('click', function () {
+        app.widthCols = app.widthCols === 120 ? 88 : app.widthCols === 88 ? 64 : 120;
+        renderAll();
+      });
+
+      // Gentle ANSI refresh tick (simulates StatusLine.swift redrawing on CLI ticks)
+      setInterval(function () {
+        if (app.paused) return;
+        ansiTick = (ansiTick + 1) % 60;
+        if (app.medium === 'ansi') {
+          if (app.view === 'compare') renderCompare();
+          else if (app.view === 'fleet') renderFleet();
+        }
+      }, 900);
+    }
+
+    function syncInputs() {
+      $('sel-model').value = app.scenario.model;
+      $('sel-effort').value = app.scenario.effort;
+      $('rng-ctx').value = String(app.scenario.ctx);
+      $('rng-elapsed').value = String(app.scenario.elapsed);
+      $('sel-posture').value = app.scenario.posture;
+      $('sel-state').value = app.scenario.run;
+    }
+
+    function renderDeck() {
+      var m = getModelInfo(app.scenario.model);
+      var prov = PROVIDERS[m.provider];
+      var extra = isExtra(app.scenario.effort);
+
+      $('presets').querySelectorAll('button').forEach(function (b) {
+        b.setAttribute('aria-pressed', String(b.dataset.preset === app.activePreset));
+      });
+      $('lbl-provider').textContent = prov.glyph + ' ' + prov.name;
+      $('lbl-provider').style.color = m.fg;
+      $('lbl-effort').textContent = extra ? 'overdrive' : app.scenario.effort === 'high' ? 'daily default' : 'quiet';
+      $('lbl-ctx').textContent = app.scenario.ctx + '%' + (app.scenario.over200k ? ' · 200k+' : '');
+      $('lbl-elapsed').textContent = extra ? app.scenario.elapsed + 'm armed' : 'n/a (still)';
+      $('lbl-width').textContent = app.widthCols + ' cols';
+      $('tog-glyphs').setAttribute('aria-pressed', String(app.glyphs));
+      $('tog-200k').setAttribute('aria-pressed', String(app.scenario.over200k));
+      $('tog-width').textContent = app.widthCols + 'c';
+
+      var sum = [];
+      sum.push('<span class="signal-tag" style="background:' + m.bg + ';color:' + m.fg + '">' + prov.glyph + ' ' + esc(prov.name) + '</span>');
+      if (extra) {
+        sum.push('<span class="prism-text">' + esc(app.scenario.effort.toUpperCase()) + ' · ' + app.scenario.elapsed + 'm</span>');
+      } else {
+        sum.push('<span>' + esc(app.scenario.effort) + ' · still</span>');
+      }
+      $('signal-summary').innerHTML = sum.join('');
+    }
+
+    function renderCompare() {
+      var m = getModelInfo(app.scenario.model);
+      var grid = $('compare-grid');
+      var widthPct = app.widthCols === 120 ? '100%' : app.widthCols === 88 ? '78%' : '56%';
+      var opts = { ansi: app.medium === 'ansi', glyphs: app.glyphs };
+      var html = '';
+      DESIGNS.forEach(function (d) {
+        var picked = d.id === app.fleetDesign;
+        html += '<article class="study-card' + (picked ? ' picked' : '') + '">' +
+          '<div class="study-head">' +
+            '<div><h2><span class="study-num">' + d.num + '</span>' + esc(d.name) + '</h2><p>' + esc(d.pitch) + '</p></div>' +
+            '<span class="tag ' + d.medium + '">' + esc(d.mediumLabel) + '</span>' +
+          '</div>' +
+          '<div class="term-frame">' +
+            '<div class="term-log">' +
+              '<div class="cmd">❯ inspect core/src/memory.ts &amp; verify dyadic compaction</div>' +
+              '<div class="ok">✓ 52/52 tests passed · waiting for next directive</div>' +
+              '<div class="prompt-line"><span>&gt;</span><span class="cursor"></span></div>' +
+            '</div>' +
+            '<div class="bar-stage">' +
+              '<div class="bar-width-box" style="width:' + widthPct + '">' +
+                d.render(app.scenario, m, app.widthCols, opts) +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="study-foot">' +
+            '<span><strong>Takeaway:</strong> ' + esc(d.note) + '</span>' +
+            '<button class="quiet" data-open-fleet="' + d.id + '">Test in 6-pane cockpit →</button>' +
+          '</div>' +
+        '</article>';
+      });
+      grid.innerHTML = html;
+      grid.querySelectorAll('[data-open-fleet]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          app.fleetDesign = btn.dataset.openFleet;
+          app.view = 'fleet';
+          renderAll();
+        });
+      });
+    }
+
+    function renderFleet() {
+      var design = DESIGNS.find(function (d) { return d.id === app.fleetDesign; }) || DESIGNS[0];
+      var opts = { ansi: app.medium === 'ansi', glyphs: app.glyphs };
+      $('fleet-active-label').textContent = design.num + ' · ' + design.name + ' (' + (app.medium === 'ansi' ? 'Ghostty ANSI' : 'Native Chrome') + ')';
+      $('fleet-design-strip').querySelectorAll('button').forEach(function (b) {
+        b.setAttribute('aria-pressed', String(b.dataset.design === design.id));
+      });
+      var html = '';
+      FLEET_PANES.forEach(function (pane, idx) {
+        var t = pane.telemetry;
+        var m = getModelInfo(t.model);
+        var prov = PROVIDERS[m.provider];
+        var dotCol = t.run === 'blocked' ? '#e3686f' : m.fg;
+        var cls = 'fleet-pane' + (t.run === 'blocked' ? ' is-blocked' : '');
+        var meta = t.run === 'blocked' ? '<span style="color:#eab980">needs approval</span>' :
+                   isExtra(t.effort) ? '<span style="color:#e6b873">' + t.elapsed + 'm in ' + esc(t.effort) + '</span>' :
+                   '<span style="color:' + m.fg + ';opacity:.75">' + prov.glyph + ' ' + esc(prov.name.split(' ')[0]) + '</span>';
+        html += '<div class="' + cls + '">' +
+          '<div class="pane-head">' +
+            '<i class="pane-dot" style="background:' + dotCol + '"></i>' +
+            '<b>' + esc(pane.title) + '</b>' +
+            '<span class="pane-meta">' + meta + '</span>' +
+          '</div>' +
+          '<div class="pane-body">' +
+            '<div class="pane-lines">' +
+              '<div class="hi">' + esc(pane.log[0]) + '</div>' +
+              '<div class="' + (t.run === 'blocked' ? 'ask' : '') + '">' + esc(pane.log[1]) + '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="pane-foot">' + design.render(t, m, 88, { ansi: opts.ansi, glyphs: opts.glyphs, src: 'fleet:' + idx }) + '</div>' +
+        '</div>';
+      });
+      $('fleet-grid').innerHTML = html;
+    }
+
+    function renderPalette() {
+      var wrap = $('provider-swatches');
+      var order = ['google', 'openai', 'anthropic'];
+      var html = '';
+      order.forEach(function (key) {
+        var prov = PROVIDERS[key];
+        var rows = MODELS.filter(function (m) { return m.provider === key; }).map(function (m) {
+          return '<div class="swatch-row">' +
+            '<div class="swatch-left"><i class="swatch-chip" style="background:' + m.fg + '"></i><span>' + esc(m.short) + '</span></div>' +
+            '<span class="swatch-hex">' + m.fg + '</span>' +
+          '</div>';
+        }).join('');
+        html += '<div class="prov-card">' +
+          '<div class="prov-card-head"><b style="color:' + prov.base + '">' + prov.glyph + ' ' + esc(prov.name) + '</b><small>' + key + '</small></div>' +
+          rows +
+        '</div>';
+      });
+      wrap.innerHTML = html;
+    }
+
+    function renderAll() {
+      document.body.classList.toggle('is-ansi', app.medium === 'ansi');
+      $('med-chrome').setAttribute('aria-pressed', String(app.medium === 'chrome'));
+      $('med-ansi').setAttribute('aria-pressed', String(app.medium === 'ansi'));
+      ['compare', 'fleet', 'palette'].forEach(function (v) {
+        $('tab-' + v).setAttribute('aria-pressed', String(app.view === v));
+        $('view-' + v).hidden = app.view !== v;
+      });
+      $('control-deck').hidden = app.view === 'palette';
+
+      renderDeck();
+      if (app.view === 'compare') renderCompare();
+      if (app.view === 'fleet') renderFleet();
+      if (app.view === 'palette') renderPalette();
+    }
+
+    var tipEl = document.createElement('div');
+    tipEl.id = 'cockpit-tip';
+    document.body.appendChild(tipEl);
+
+    function scenarioForSource(src) {
+      if (src && src.indexOf('fleet:') === 0) {
+        var idx = Number(src.slice(6));
+        if (FLEET_PANES[idx]) return FLEET_PANES[idx].telemetry;
+      }
+      return app.scenario;
+    }
+
+    function buildSectionTip(kind, s) {
+      var m = getModelInfo(s.model);
+      var prov = PROVIDERS[m.provider];
+      var extra = isExtra(s.effort);
+      if (kind === 'model') {
+        var rows = [
+          ['Provider', prov.name, m.fg],
+          ['Reasoning', s.effort, extra ? '#e0c078' : m.fg],
+          ['State', s.run === 'blocked' ? 'Needs input' : s.run === 'running' ? 'Working' : 'Ready']
+        ];
+        if (extra) rows.splice(2, 0, ['Overdrive armed', s.elapsed + 'm', '#e0c078']);
+        return {
+          glyph: prov.glyph, title: m.id, accent: m.fg, prism: extra,
+          badge: extra ? s.effort.toUpperCase() + ' OVERDRIVE' : s.effort,
+          rows: rows,
+          foot: extra
+            ? 'Chromatic top hairline stays lit while rare overdrive effort is armed. Drop back to high after deep passes.'
+            : 'Direct CLI telemetry. High stays calm in provider hue; overdrive animates the top hairline.'
+        };
+      }
+      if (kind === 'posture') {
+        var rows2 = [
+          ['Approval', s.posture || 'default', s.run === 'blocked' ? '#e5484d' : undefined],
+          ['Sandbox', s.sandbox ? 'Enabled' : 'Disabled (host)', s.sandbox ? '#6dc99a' : '#f5a524'],
+          ['Execution', s.run]
+        ];
+        if (s.tasks > 0) rows2.push(['Sub-agents', s.tasks + ' active', '#facc15']);
+        return {
+          glyph: s.run === 'blocked' ? '◉' : '◈', title: 'Autonomy & Posture',
+          badge: s.run === 'blocked' ? 'NEEDS INPUT' : (s.posture || 'default'),
+          accent: s.run === 'blocked' ? '#e5484d' : !s.sandbox ? '#f5a524' : '#6dc99a',
+          rows: rows2,
+          foot: !s.sandbox ? 'Commands run directly on the host without sandbox isolation.' : 'Live permission and execution posture from session hooks.'
+        };
+      }
+      if (kind === 'context') {
+        var cc = ctxColor(s.ctx);
+        var rows3 = [
+          ['Used', s.ctx + '%', cc],
+          ['Headroom', Math.max(0, 100 - s.ctx) + '%'],
+          ['200k threshold', s.over200k ? 'Exceeded (200k+)' : 'Under 200k', s.over200k ? '#f5a524' : undefined]
+        ];
+        return {
+          glyph: '▤', title: 'Context Window', badge: s.ctx + '%',
+          accent: cc, barPct: s.ctx, barColor: cc, rows: rows3,
+          foot: s.ctx >= 80 ? 'Context is running high — compact or start a fresh turn soon.' : 'Reported directly from the active CLI context window.'
+        };
+      }
+      if (kind === 'quota') {
+        var q = quotaGlyph(s.quota);
+        var rows4 = [['Remaining', s.quota + '%', q.c], ['Model', m.short]];
+        if (s.reset) rows4.splice(1, 0, ['Resets in', s.reset]);
+        return {
+          glyph: q.g, title: 'Provider Quota', badge: s.quota + '% left',
+          accent: q.c, barPct: s.quota, barColor: q.c, rows: rows4,
+          foot: 'Direct remaining fraction from the CLI quota feed.'
+        };
+      }
+      if (kind === 'cost') {
+        return {
+          glyph: '$', title: 'Session Spend', badge: fmtCost(s.cost), accent: '#d8b98c',
+          rows: [['Total', fmtCost(s.cost), '#f3f1eb'], ['Source', 'Metered API total'], ['Model', m.short]],
+          foot: 'Displayed only when the CLI reports real session cost. No synthetic multipliers.'
+        };
+      }
+      return {
+        glyph: '⎇', title: 'Workspace & Git', badge: s.branch || 'workspace', accent: '#a39f98',
+        rows: [['Git branch', (s.branch || 'main') + (s.dirty ? ' (dirty)' : '')], ['Repository', '~/Documents/GitHub/geju']],
+        foot: 'Current working directory and git branch.'
+      };
+    }
+
+    function showSectionTip(el) {
+      var kind = el.getAttribute('data-tip');
+      if (!kind) return;
+      var s = scenarioForSource(el.getAttribute('data-src'));
+      var t = buildSectionTip(kind, s);
+      var badgeCol = t.prism ? '#e0c078' : t.accent;
+      var html = '<div class="ct-head">' +
+        '<span style="color:' + t.accent + ';font-size:11.5px">' + esc(t.glyph) + '</span>' +
+        '<span class="ct-title">' + esc(t.title) + '</span>' +
+        '<span class="ct-badge" style="color:' + badgeCol + ';background:' + badgeCol + '24">' + esc(t.badge) + '</span>' +
+      '</div>';
+      if (typeof t.barPct === 'number') {
+        html += '<div class="ct-bar"><i style="width:' + Math.min(100, Math.max(0, t.barPct)) + '%;background:' + t.barColor + '"></i></div>';
+      }
+      html += '<div class="ct-rows">' + t.rows.map(function (r) {
+        return '<div class="ct-row"><span>' + esc(r[0]) + '</span><span' + (r[2] ? ' style="color:' + r[2] + '"' : '') + '>' + esc(r[1]) + '</span></div>';
+      }).join('') + '</div>';
+      if (t.foot) html += '<div class="ct-foot">' + esc(t.foot) + '</div>';
+      tipEl.innerHTML = html;
+      tipEl.classList.toggle('is-prism', !!t.prism);
+      tipEl.classList.add('is-open');
+      var r = el.getBoundingClientRect();
+      var tw = tipEl.offsetWidth || 266;
+      var th = tipEl.offsetHeight || 120;
+      var left = Math.min(Math.max(10, r.left + r.width / 2 - tw / 2), window.innerWidth - tw - 10);
+      var top = r.top - th - 8;
+      if (top < 10) top = r.bottom + 8;
+      tipEl.style.left = Math.round(left) + 'px';
+      tipEl.style.top = Math.round(top) + 'px';
+    }
+
+    function hideSectionTip() { tipEl.classList.remove('is-open'); }
+
+    document.addEventListener('mouseover', function (e) {
+      var hit = e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
+      if (hit) showSectionTip(hit);
+    });
+    document.addEventListener('mouseout', function (e) {
+      var hit = e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
+      if (!hit) return;
+      var next = e.relatedTarget && e.relatedTarget.closest ? e.relatedTarget.closest('[data-tip]') : null;
+      if (!next) hideSectionTip();
+    });
+    window.addEventListener('scroll', hideSectionTip, { passive: true });
+
+    initControls();
+    syncInputs();
+    renderAll();
+  })();
+  </script>
+</body>
+</html>

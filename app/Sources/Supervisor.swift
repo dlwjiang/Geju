@@ -24,7 +24,10 @@ final class Supervisor {
     private var queuedBytes = 0
     private var queuedCount = 0
     private var failures:[UInt64] = []
-    private var currentRevision:String?
+    private var currentRevision = ""
+    private var lastReady = ""
+    private var previousReady = ""
+    private var rejectedRevision:String?
     private(set) var revision = ""
     private var heartbeat = mono()
     private var retry:DispatchWorkItem?
@@ -42,12 +45,13 @@ final class Supervisor {
         description = text
         onChange()
     }
-    func start() {
+    func start(_ initial:String? = nil) {
         guard !stopping, process == nil else { return }
         retry?.cancel()
         guard let node = profile.node else { change(.failed,"Install Node 22.18 or newer and rebuild to enable the board."); return }
         generation += 1
-        revision = currentRevision ?? profile.revision("core")
+        if let initial { currentRevision = initial }
+        revision = currentRevision
         let root = profile.assets("core",revision:revision)
         let proc = Process(), input = Pipe()
         token = id()+id()
@@ -76,7 +80,7 @@ final class Supervisor {
             if let output { fixture?.receive(output,proc.processIdentifier,generation) }
             #endif
             change(.starting)
-            guard send(["type":"boot","v":1,"socket":profile.socket.path,"database":profile.root.appendingPathComponent("store.sqlite").path,
+            guard send(["type":"boot","v":1,"socket":profile.controllerSocket.path,"database":profile.root.appendingPathComponent("store.sqlite").path,
                         "token":token,"epoch":epoch,"gen":String(generation),"port":profile.port,"relay":relay],boot:true)
             else { stopChild(); return }
         } catch {
@@ -84,11 +88,28 @@ final class Supervisor {
         }
     }
 
+    func follow(_ rev:String) {
+        guard !rev.isEmpty, rev != rejectedRevision else { return }
+        if rev == currentRevision {
+            // Reverting a failed edit can put the already running fallback
+            // back in the manifest. Clear the warning without another restart.
+            if rejectedRevision != nil {
+                rejectedRevision = nil
+                if phase == .ready { change(.ready) }
+            }
+            return
+        }
+        restart(rev)
+    }
+
     func restart(_ rev:String? = nil) {
         guard !stopping else { return }
         retry?.cancel()
         startTime = mono()
-        currentRevision = rev
+        if let rev {
+            rejectedRevision = nil
+            currentRevision = rev
+        }
         failures = []
         if process == nil { start() }
         else { restartRequested = true; stopChild() }
@@ -98,7 +119,7 @@ final class Supervisor {
         guard !token.isEmpty, process?.processIdentifier == pid,
               fields["token"] as? String == token, fields["epoch"] as? String == epoch,
               fields["gen"] as? String == String(generation),
-              phase == .ready || (phase == .starting && ["ready","project"].contains(fields["op"] as? String ?? "")) else {
+              phase == .ready || (phase == .starting && ["ready","activity","project"].contains(fields["op"] as? String ?? "")) else {
             throw LocalRejection("fenced")
         }
         heartbeat = mono()
@@ -109,7 +130,11 @@ final class Supervisor {
         startupMs = Int((mono()-startTime)/1_000_000)
         startTime = 0
         pendingFeed = false
-        change(.ready)
+        if lastReady != revision {
+            previousReady = lastReady
+            lastReady = revision
+        }
+        change(.ready,rejectedRevision == nil ? "" : "Controller edit failed. Using the previous version until the next edit.")
     }
 
     private func stopChild() {
@@ -138,6 +163,17 @@ final class Supervisor {
         let t = mono()
         failures = failures.filter { t - $0 < 60_000_000_000 }
         failures.append(t)
+        // A runtime import error can survive type checking. Roll back only
+        // the child code. Keep the database, terminals and their owners alive.
+        if profile.dev, !revision.isEmpty, rejectedRevision == nil,
+           revision != lastReady || failures.count >= 2 {
+            rejectedRevision = revision
+            currentRevision = revision == lastReady ? previousReady : lastReady
+            failures = []
+            change(.retrying,"The controller edit failed. Restoring the last working version…")
+            start()
+            return
+        }
         if failures.count >= 5 { change(.failed,"Controller stopped repeatedly. Terminals are still available."); return }
         change(.retrying,"Reconnecting to the controller…")
         let work = DispatchWorkItem { [weak self] in self?.start() }
@@ -187,7 +223,9 @@ final class Supervisor {
 
     func call(_ request:JSON, completion:@escaping (JSON)->Void) {
         let key = id()
-        guard replies.count < 32, send(["type":"call","id":key,"body":request]) else {
+        guard replies.count < 32 else { completion(["error":"busy"]); return }
+        // Let the controller reject queued writes before our 1.4 s receipt timeout.
+        guard send(["type":"call","id":key,"body":request,"deadline":nowMs()+1250]) else {
             completion(["error":"controller_offline"]); return
         }
         replies[key] = completion

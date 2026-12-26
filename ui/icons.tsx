@@ -33,11 +33,14 @@ const paths = {
   pencil:'M4 16 16 4a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4',
   copy:'M5 15H3V3h12v2M8 8h13v13H8z',
   retry:'M4 10A8 8 0 1 1 6 17M4 4v6h6',
+  dropper:'M12 7l5 5m-3-3 4-5a2.12 2.12 0 0 1 3 3l-5 4m-3-2L4 17l-1 4 4-1 9-9',
   clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',
   alert:'M12 4 2 20h20zM12 10v4m0 2.5v.25',
   stop:'M7 7h10v10H7z',
   pop:'M6 18 18 6M7 6h11v11',
   bolt:'M14 2 4 14h7l-1 8 10-12h-7z',
+  trash:'M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5',
+  layers:'M12 3 2 8l10 5 10-5zM2 12l10 5 10-5M2 16l10 5 10-5',
 }
 export type SymbolName = keyof typeof paths
 export function Icon({ name, size=16 }:{ name:SymbolName; size?:number }) {

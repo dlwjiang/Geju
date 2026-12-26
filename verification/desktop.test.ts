@@ -1,23 +1,48 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import type { Tree } from '../protocol/types.ts'
-import { clamp, gap, limits, sizeTree } from '../ui/layout.ts'
-import { card, shortPath, statusLabel, stripName, workspaceRoot } from '../ui/strips.ts'
+import type { ActivityMark, Tree } from '../protocol/types.ts'
+import { buildBars } from '../ui/activity.ts'
+import { clamp, gap, limits, paneZone, sizeTree } from '../ui/layout.ts'
+import { actionable, attentionSummary, card, paneLabel, paneSignal, quietActivity, shortPath, statusLabel, stripName, workspaceRoot } from '../ui/strips.ts'
 import { pane, workspace } from './fake.ts'
 
 const leaf=(key:string):Tree=>({key,tabs:[key],tab:0})
 const split=(key:string,axis:'x'|'y',a:Tree,b:Tree,ratio=.5):Tree=>({key,axis,children:[a,b],ratio})
+
+test('pane drops use relative edge bands, prefer the nearest edge and reject off-pane releases',()=>{
+  assert.equal(paneZone(.5,.5),'center')
+  assert.equal(paneZone(.25,.75),'center')
+  assert.equal(paneZone(.15,.5),'left')
+  assert.equal(paneZone(.93,.1),'right')
+  assert.equal(paneZone(.85,.02),'top')
+  assert.equal(paneZone(.03,.98),'bottom')
+  for (const [x,y] of [[-.01,.5],[.1,-1],[1.001,0],[0,2],[NaN,.2],[.5,Infinity]]) {
+    assert.equal(paneZone(x,y),null)
+  }
+})
+
+test('edge hints measure the final tree, including the room reclaimed by removing a source pane',()=>{
+  const pair={key:'pair',tabs:['a','extra'],tab:0}
+  const tree=split('root','x',pair,leaf('b'))
+  const move={source:'a',destination:'b',whole:false,axis:'x' as const}
+  assert.deepEqual(sizeTree(tree,move).minimum,{x:442,y:106})
+  assert.deepEqual(sizeTree(tree,{...move,whole:true}).minimum,{x:294,y:106})
+  assert.deepEqual(sizeTree(tree,{...move,axis:'y',whole:true}).minimum,{x:146,y:214})
+  assert.deepEqual(sizeTree(tree,{...move,destination:'a',axis:'y'}).minimum,{x:294,y:214})
+  assert.deepEqual(sizeTree(tree,{...move,source:'b',destination:'a'}).minimum,{x:294,y:106})
+  assert.deepEqual(sizeTree(tree).minimum,{x:294,y:106})
+})
 
 test('nested first-child constraints use the correct direction and preserve the other axis',()=>{
   const lower=split('lower','x',leaf('c'),leaf('d'))
   const left=split('left','y',leaf('a'),lower)
   const root=split('root','x',left,leaf('b'))
   const {tracks,minimum}=sizeTree(root)
-  assert.deepEqual(minimum,{x:454,y:220})
+  assert.deepEqual(minimum,{x:442,y:214})
   assert.deepEqual(tracks.get('left'),{min:106,end:106})
-  assert.deepEqual(tracks.get('root'),{min:300,end:146})
+  assert.deepEqual(tracks.get('root'),{min:294,end:146})
   const range=limits(tracks.get('root'),800)
-  assert.equal(clamp(0,range)*800-gap/2,300)
+  assert.equal(clamp(0,range)*800-gap/2,294)
   assert.equal(800-clamp(1,range)*800-gap/2,146)
   assert.equal(clamp(.6,range),.6)
   assert.deepEqual(limits(tracks.get('root'),4096),{min:.1,max:.9})
@@ -106,4 +131,71 @@ test('blocked agents, workers, ready sessions and serving shells have stable pri
   assert.equal(statusLabel(m.agents[3],now-1),'ready')
   assert.equal(statusLabel(m.agents[2],now-1),'running · 59s')
   assert.deepEqual(plain.ports,[49152,51373,51430])
+})
+
+test('agent activity and worker counts never create unread badges or reorder peers',()=>{
+  const a=pane('a'), b=pane('b')
+  a.status=b.status='swarm'
+  a.workers=2
+  b.workers=7
+  b.attentionReason='activity'
+  b.activityUnread=true
+  const w=workspace('w',[a,b])
+  for(const count of [7,1,10]) {
+    b.workers=count
+    const m=card(w)
+    assert.deepEqual(m.agents.map(row=>row.p.id),['a','b'])
+    assert.equal(m.unread,0)
+    assert.equal(m.badge,undefined)
+    assert.equal(actionable(b),false)
+    assert.equal(quietActivity(b),true)
+    assert.equal(paneLabel(b),count===1?'1 worker':count+' workers')
+  }
+  b.status='running'
+  b.workers=0
+  assert.equal(paneLabel(b),'Working')
+  assert.equal(statusLabel(card(w).agents[1],b.changedAt+60_000),'running · 1m')
+})
+
+test('unread priority is independent of lasting input and failure status',()=>{
+  const input=pane('a'), failed=pane('b'), result=pane('c'), shell=pane('d','shell')
+  const panes=[input,failed,result,shell]
+  for(const p of panes) p.unread=true
+  input.status='approve'
+  input.attentionReason='input'
+  failed.outcome=failed.attentionReason='failure'
+  result.attentionReason='result'
+  result.activityUnread=true
+  result.status='done'
+  shell.attentionReason='manual'
+  shell.status='done'
+  assert.deepEqual(panes.map(paneLabel),['Needs input','Failed','Result ready','Unread'])
+  assert.equal(quietActivity(result),false)
+  for(const p of panes) {
+    assert.equal(attentionSummary(panes).badge,p.attentionReason)
+    p.attentionReason=''
+    p.unread=false
+  }
+  assert.deepEqual(panes.map(paneSignal),['input','failure',undefined,undefined])
+  assert.equal(quietActivity(result),true)
+  const summary=attentionSummary(panes)
+  assert.equal(summary.unread,0)
+  assert.equal(summary.badge,undefined)
+  assert.equal(summary.summary,'1 needs input · 1 failed')
+  const legacy=pane('old')
+  legacy.unread=true
+  legacy.status='done'
+  assert.equal(statusLabel(card(workspace('w',[legacy])).agents[0],legacy.changedAt+60_000),'done · 1m')
+})
+
+test('timeline distinguishes a real result, failure, input, manual unread and activity during work',()=>{
+  const base={workspace:'w',surface:'a',agent:'codex',title:'Task',note:''} as const
+  const marks:ActivityMark[]=[
+    {...base,id:1,at:10,status:'running',attentionReason:'activity'},
+    {...base,id:2,at:20,status:'approve',attentionReason:'input'},
+    {...base,id:3,at:30,status:'ready',outcome:'failure'},
+    {...base,id:4,at:40,status:'done',attentionReason:'manual'},
+    {...base,id:5,at:50,status:'done',attentionReason:'result'},
+  ]
+  assert.deepEqual(buildBars(marks,{a:0,b:60}).map(bar=>bar[2]),['active','error','failure','manual','result'])
 })

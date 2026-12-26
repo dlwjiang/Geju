@@ -2016,8 +2016,12 @@ export function createBridgeServer(
       })
       .then((rawScreen) => {
         st.lastReadCompletedAt = Date.now();
-        const linesArr = rawScreen.text.split('\n');
-        const activityFlipped = recordSurfaceSample(rawScreen.surfaceRef, rawScreen.text);
+        const linesArr = st.lastLines && st.lastSnapshot?.text === rawScreen.text
+          ? st.lastLines
+          : rawScreen.text.split('\n');
+        // Geju projects authoritative native activity. The compatibility
+        // client's text classifier is only used by its own enrichment path.
+        const activityFlipped = !options.geju && recordSurfaceSample(rawScreen.surfaceRef, rawScreen.text);
         if (activityFlipped) {
           scheduleStateBroadcast();
         }

@@ -1,0 +1,2018 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Geju Playground 09 · Mini Animated Pixel Provider Characters</title>
+<style>
+:root {
+  color-scheme: dark;
+  font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+*, *::before, *::after { box-sizing: border-box; min-width: 0; }
+html, body { margin: 0; height: 100%; background: var(--base); color: var(--text); }
+body {
+  --base: #151412; --term: #171614; --rail: #261d18; --panel: #1d1c1a; --card: #22211f; --raised: #2a2926;
+  --hair: #ffffff11; --line: #ffffff1c; --hover: #ffffff0b; --press: #ffffff16;
+  --bright: #f3f1eb; --text: #d3d1cc; --muted: #a39f98; --subtle: #84807a; --seam: #0b0908;
+  --focus: #e2b98a; --green: #34d399; --amber: #f5a524; --blue: #5e9eff; --red: #e5484d; --port: #a78bfa;
+  display: flex; flex-direction: column; overflow: hidden;
+  -webkit-user-select: none; user-select: none;
+}
+button { color: inherit; font: inherit; border: 0; background: none; margin: 0; padding: 0; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px; border-radius: 6px; font-size: 12px; white-space: nowrap; }
+button:focus-visible { outline: 1.5px solid var(--focus); outline-offset: -1.5px; }
+.truncate { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grow { flex: 1 1 auto; }
+.mono { font-family: var(--mono); }
+
+/* Beacon Hues (matches Geju production Beacon implementation) */
+[data-hue="gold"]      { --beacon:#e8b85a; --beacon-fg:#f4d38c; }
+[data-hue="cyan"]      { --beacon:#38bdf8; --beacon-fg:#7dd3fc; }
+[data-hue="violet"]    { --beacon:#b18cff; --beacon-fg:#cdb4ff; }
+[data-hue="emerald"]   { --beacon:#34d399; --beacon-fg:#6ee7b7; }
+[data-hue="coral"]     { --beacon:#fb7185; --beacon-fg:#fda4af; }
+[data-hue="sapphire"]  { --beacon:#60a5fa; --beacon-fg:#93c5fd; }
+
+/* Topbar */
+.topbar {
+  flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  padding: 8px 14px; background: var(--panel); border-bottom: 1px solid var(--seam);
+}
+.brand { display: flex; align-items: center; gap: 7px; margin-right: 2px; }
+.brand-mark {
+  width: 22px; height: 22px; border-radius: 6px; background: var(--raised); border: 1px solid var(--line);
+  display: grid; place-items: center; font: 700 11px var(--mono); color: var(--focus);
+}
+.brand h1 { margin: 0; font-size: 12.5px; font-weight: 650; color: var(--bright); }
+.seg {
+  display: inline-flex; padding: 2px; border-radius: 7px; background: #00000038; border: 1px solid var(--hair); gap: 2px;
+}
+.seg button { height: 23px; padding: 0 9px; font-size: 11px; color: var(--muted); border-radius: 5px; }
+.seg button:hover { color: var(--bright); }
+.seg button[aria-pressed="true"] { background: var(--raised); color: var(--bright); box-shadow: 0 1px 2px #0005; }
+.ctl-btn {
+  height: 25px; padding: 0 9px; font-size: 11px; color: var(--text); background: var(--card);
+  border: 1px solid var(--line); border-radius: 6px;
+}
+.ctl-btn:hover { background: var(--raised); color: var(--bright); }
+.ctl-btn[aria-pressed="true"] { border-color: var(--focus); color: var(--focus); background: color-mix(in srgb, var(--focus) 12%, var(--card)); }
+.ctl-sep { width: 1px; height: 15px; background: var(--line); }
+
+.infobar {
+  flex: none; display: flex; align-items: center; gap: 10px; padding: 6px 14px;
+  background: #00000028; border-bottom: 1px solid var(--hair); font-size: 11.5px; color: var(--muted);
+}
+.infobar b { color: var(--bright); }
+.infobar .tag {
+  font: 700 10px var(--mono); padding: 1.5px 6px; border-radius: 4px;
+  background: color-mix(in srgb, var(--focus) 16%, transparent); color: var(--focus);
+}
+
+.stage { flex: 1; min-height: 0; display: flex; overflow: hidden; background: var(--seam); }
+
+/* Pixel Sprite Canvas */
+canvas.sprite {
+  display: block; flex: none;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* ====== VIEW 1: CAST & ANIMATION LAB ====== */
+.cast-wrap {
+  flex: 1; overflow: auto; padding: 18px 20px; display: flex; flex-direction: column; gap: 18px;
+  background: var(--base);
+}
+.cast-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 14px;
+}
+.cast-card {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+  padding: 14px 16px; display: flex; flex-direction: column; gap: 12px;
+}
+.cast-head { display: flex; align-items: center; gap: 10px; }
+.cast-stage {
+  width: 72px; height: 72px; border-radius: 10px; background: #12110f;
+  border: 1px solid var(--hair); display: grid; place-items: center; flex: none;
+  position: relative;
+}
+.cast-provider { font: 600 10px var(--mono); text-transform: uppercase; letter-spacing: 0.08em; }
+.cast-name { font-size: 15px; font-weight: 680; color: var(--bright); margin: 2px 0; }
+.cast-bio { font-size: 11.5px; color: var(--muted); line-height: 1.4; margin: 0; }
+
+.variant-row { display: flex; gap: 6px; }
+.variant-btn {
+  flex: 1; height: 34px; padding: 0 8px; border-radius: 7px; background: var(--card);
+  border: 1px solid var(--hair); justify-content: flex-start; gap: 7px; font-size: 11px; color: var(--muted);
+}
+.variant-btn:hover { background: var(--raised); color: var(--bright); }
+.variant-btn[aria-pressed="true"] { border-color: var(--focus); color: var(--bright); background: var(--raised); }
+
+.scale-strip {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 8px 10px; border-radius: 8px; background: #131210; border: 1px solid var(--hair);
+}
+.scale-sample { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.scale-sample span { font: 9.5px var(--mono); color: var(--subtle); }
+
+.state-pills { display: flex; flex-wrap: wrap; gap: 5px; }
+.state-pill {
+  height: 21px; padding: 0 7px; border-radius: 5px; font: 500 10px var(--mono);
+  background: var(--card); border: 1px solid var(--hair); color: var(--muted);
+}
+.state-pill[aria-pressed="true"] { border-color: var(--focus); color: var(--bright); background: var(--raised); }
+
+.cast-notes {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+  padding: 14px 16px; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px;
+}
+.cast-note h3 { margin: 0 0 4px; font-size: 12px; color: var(--bright); }
+.cast-note p { margin: 0; font-size: 11.5px; color: var(--muted); line-height: 1.45; }
+
+/* ====== VIEW 2: PLACEMENT EXPLORER (6-Pane Beacon + Cockpit + Rail) ====== */
+.sim-rail {
+  width: 262px; flex: none; display: flex; flex-direction: column;
+  background: var(--rail); border-right: 1px solid var(--seam); padding: 10px; gap: 8px; overflow: auto;
+}
+.ws-card {
+  border-radius: 10px; background: #ffffff14; box-shadow: inset 0 0 0 1px #ffffff26;
+  padding: 9px 8px 8px 10px;
+}
+.ws-head { display: flex; align-items: center; gap: 6px; padding-bottom: 6px; margin-bottom: 4px; border-bottom: 1px solid #ffffff0d; }
+.ws-head b { font-size: 13.5px; color: var(--bright); }
+.ws-head span { font: 10px var(--mono); color: #ffffff55; margin-left: auto; }
+.rail-row {
+  display: flex; align-items: center; gap: 6px; width: 100%; height: 22px; padding: 0 5px;
+  border-radius: 5px; text-align: left; justify-content: flex-start; font-size: 11px; color: #ffffffaa;
+}
+.rail-row:hover { background: #ffffff0e; color: #fff; }
+.rail-row.active { background: #ffffff16; color: #fff; }
+.beacon-dot {
+  width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--beacon, #8b8781);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--beacon, transparent) 24%, transparent),
+              0 0 7px color-mix(in srgb, var(--beacon, transparent) 55%, transparent);
+}
+.beacon-dot.xs { width: 6.5px; height: 6.5px; box-shadow: 0 0 5px color-mix(in srgb, var(--beacon, transparent) 50%, transparent); }
+.rail-lbl { font: 600 9.5px var(--mono); color: var(--beacon-fg); flex: none; }
+.rail-stat { margin-left: auto; font: 9.5px var(--mono); flex: none; }
+.rail-stat.running { color: var(--amber); }
+.rail-stat.approve { color: var(--red); font-weight: 650; }
+.rail-stat.done    { color: var(--blue); font-weight: 650; }
+.rail-stat.ready   { color: var(--green); }
+.rail-stat.serving { color: var(--port); }
+
+.canvas-wrap { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--seam); }
+.split-grid {
+  flex: 1; min-height: 0; display: grid; gap: 2px; padding: 2px; background: var(--seam);
+  grid-template-rows: 47% 53%;
+}
+.row-top { display: grid; gap: 2px; min-height: 0; grid-template-columns: 44% 30% 26%; }
+.row-bot { display: grid; gap: 2px; min-height: 0; grid-template-columns: 32% 34% 34%; }
+
+.leaf {
+  position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0;
+  background: var(--term); overflow: hidden; border-radius: 3px;
+  box-shadow: inset 0 0 0 1px #ffffff0d;
+}
+.leaf.active { box-shadow: inset 0 0 0 1px #ffffff2a; }
+
+.tab-row {
+  flex: none; height: 30px; display: flex; align-items: center; gap: 6px; padding: 0 8px;
+  background: #1b1a18; border-bottom: 1px solid var(--seam); position: relative;
+}
+.leaf.active .tab-row { background: #211f1d; }
+.tab-row::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1.5px;
+  background: color-mix(in srgb, var(--beacon) 52%, transparent);
+}
+.leaf.active .tab-row::before { height: 2px; background: var(--beacon); }
+
+.beacon-chip { display: inline-flex; align-items: center; gap: 5px; flex: none; }
+.beacon-chip b { font-size: 11.5px; font-weight: 650; color: var(--beacon-fg); letter-spacing: -0.01em; }
+.tab-name { font-size: 11px; color: #ffffff66; }
+.leaf.active .tab-name { color: #ffffffaa; }
+.leaf-state {
+  flex: none; display: inline-flex; align-items: center; gap: 5px;
+  font: 10px var(--mono); color: var(--muted);
+}
+.leaf-state.running { color: var(--amber); }
+.leaf-state.approve { color: var(--red); font-weight: 650; }
+.leaf-state.done    { color: var(--blue); font-weight: 650; }
+.leaf-state.ready   { color: var(--green); }
+.leaf-state.serving { color: var(--port); }
+.sdot { width: 5.5px; height: 5.5px; border-radius: 50%; background: currentColor; flex: none; }
+
+.term-body {
+  flex: 1; min-height: 0; overflow: hidden; padding: 10px 12px;
+  font: 11px/1.48 var(--mono); color: #b5b0a8; white-space: pre-wrap;
+  transition: filter 0.18s ease, opacity 0.18s ease;
+}
+body.squint .term-body { filter: blur(3px); opacity: 0.45; }
+.term-body .h { color: #eae6de; font-weight: 600; }
+.term-body .g { color: #5ec299; }
+.term-body .a { color: #e2b163; }
+.term-body .b { color: #7bb0f5; }
+.term-body .d { color: #6c6862; }
+
+/* Bottom Three-Zone Cockpit */
+.cockpit {
+  position: relative; flex: none; height: 26px; display: flex; align-items: center; gap: 7px; padding: 0 9px;
+  background: #181715; border-top: 1px solid #ffffff10; font: 10.5px var(--mono); color: var(--muted);
+}
+.cockpit.tall { height: 30px; }
+.cockpit.overdrive::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px;
+  background: linear-gradient(90deg, #d49080, #e0c078, #6ed0ae, #7cb4f4, #b89cf8, #d49080);
+  background-size: 200% 100%; animation: prism 5s linear infinite;
+}
+@keyframes prism { from { background-position: 0% 50%; } to { background-position: 200% 50%; } }
+.c-model { font-family: -apple-system, sans-serif; font-weight: 600; font-size: 11px; color: var(--bright); }
+.c-eff { font-size: 10px; }
+.c-eff.gemini { color: #8db8ff; }
+.c-eff.openai { color: #6ee0b4; }
+.c-eff.claude { color: #f0a480; }
+.c-eff.shell  { color: #b8a3fb; }
+.c-pill { font-size: 9.5px; padding: 1px 5px; border-radius: 3px; background: #ffffff0a; color: var(--muted); }
+.c-pill.red { background: #e5484d24; color: #ff8e8b; font-weight: 600; }
+.c-ctx { margin-left: auto; font-size: 10px; color: var(--subtle); }
+
+/* Placement D: Dedicated Sprite Bay in Bottom-Right of Cockpit */
+.sprite-bay {
+  display: inline-flex; align-items: center; justify-content: center;
+  height: 24px; padding: 0 5px; border-radius: 5px; background: #100f0d;
+  border: 1px solid #ffffff12; margin-left: 4px;
+}
+
+/* Placement E note badge in rail */
+.placement-legend {
+  padding: 8px 9px; border-radius: 8px; background: #ffffff0a; border: 1px solid #ffffff12;
+  font-size: 11px; color: #ffffff88; line-height: 1.45;
+}
+.placement-legend b { color: var(--bright); }
+
+/* ====== VIEW 3: SIDE PANELS (LEFT RAIL + RIGHT MANIFOLD) ====== */
+.sides-wrap {
+  flex: 1; min-height: 0; display: grid; grid-template-columns: 356px minmax(0, 1fr);
+  background: var(--seam); gap: 1px; overflow: hidden;
+}
+.full-rail {
+  background: var(--rail); overflow: auto; padding: 12px 12px 24px;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.chief-card {
+  border-radius: 11px; background: #ffffff11; box-shadow: inset 0 0 0 1px #ffffff20;
+  padding: 9px 11px; display: flex; flex-direction: column; gap: 5px;
+}
+.chief-card-top { display: flex; align-items: center; gap: 7px; }
+.chief-card-top b { font-size: 13px; color: var(--bright); }
+.chief-kbd {
+  font: 600 10px var(--mono); color: var(--subtle); padding: 1px 5px;
+  border-radius: 4px; background: #ffffff10;
+}
+.chief-card-sub {
+  display: flex; align-items: center; gap: 7px; font: 10.5px var(--mono); color: var(--muted);
+}
+.full-ws {
+  border-radius: 11px; background: #ffffff0a; box-shadow: inset 0 0 0 1px #ffffff16;
+  padding: 10px 9px 9px 10px; display: flex; flex-direction: column; gap: 2px;
+}
+.full-ws.selected {
+  background: #ffffff14; box-shadow: inset 0 0 0 1px #ffffff2a;
+}
+.full-ws-head {
+  display: flex; align-items: baseline; gap: 7px; padding: 0 3px 6px;
+}
+.full-ws-idx { font: 500 11px var(--mono); color: #ffffff44; width: 12px; flex: none; }
+.full-ws-title { font-size: 13.5px; font-weight: 680; color: var(--bright); }
+.full-ws-sub { font: 10.5px var(--mono); color: #ffffff4d; padding-left: 19px; margin-top: -5px; margin-bottom: 5px; }
+.ws-badge {
+  font: 700 10px var(--mono); padding: 0 5.5px; height: 16px; border-radius: 99px;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.ws-badge.blue { background: #3b82f6; color: #fff; }
+.ws-badge.red  { background: #e5484d; color: #fff; }
+.ws-sep { height: 1px; background: #ffffff0c; margin: 4px 2px; }
+.full-row {
+  display: flex; align-items: center; gap: 7px; width: 100%; height: 24px; padding: 0 6px;
+  border-radius: 6px; font-size: 12px; color: #ffffffbf; text-align: left; justify-content: flex-start;
+}
+.full-row:hover { background: #ffffff0e; color: #fff; }
+.full-row.active { background: #ffffff17; color: #fff; }
+.full-row.shell { color: #ffffff68; font: 11.5px var(--mono); }
+.full-row .row-tag {
+  font: 600 9.5px var(--mono); padding: 0.5px 5px; border-radius: 4px; flex: none;
+  color: var(--beacon-fg, var(--muted));
+  background: color-mix(in srgb, var(--beacon, #888) 14%, transparent);
+}
+.full-row .row-stat {
+  margin-left: auto; font: 10.5px var(--mono); flex: none; display: inline-flex; align-items: center; gap: 5px;
+}
+.full-row .row-stat.running { color: var(--amber); }
+.full-row .row-stat.approve { color: var(--red); font-weight: 650; }
+.full-row .row-stat.done    { color: var(--blue); font-weight: 650; }
+.full-row .row-stat.ready   { color: var(--green); }
+.full-row .row-stat.serving { color: var(--port); }
+.full-row .row-stat.shell   { color: #ffffff44; }
+.full-row .led-plain {
+  width: 6px; height: 6px; border-radius: 2px; flex: none; background: currentColor; opacity: 0.85;
+}
+.full-row .led-plain.running { color: var(--amber); }
+.full-row .led-plain.approve { color: var(--red); }
+.full-row .led-plain.done    { color: var(--blue); }
+.full-row .led-plain.ready   { color: var(--green); }
+.full-row .led-plain.serving { color: var(--port); }
+.full-row .led-plain.shell   { color: #666; }
+
+/* Right Manifold Side Panel */
+.manifold-side {
+  background: var(--base); display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+}
+.m-bar {
+  flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 16px;
+  background: var(--panel); border-bottom: 1px solid var(--hair);
+}
+.m-tab {
+  height: 26px; padding: 0 11px; border-radius: 7px; font-size: 12px; color: var(--muted);
+}
+.m-tab:hover { color: var(--bright); background: var(--hover); }
+.m-tab[aria-pressed="true"] { background: var(--raised); color: var(--bright); font-weight: 600; }
+.m-scroll {
+  flex: 1; overflow: auto; padding: 16px 18px 26px; display: flex; flex-direction: column; gap: 14px;
+}
+.m-card {
+  background: var(--panel); border: 1px solid var(--hair); border-radius: 11px;
+  padding: 12px 14px; display: flex; flex-direction: column; gap: 6px;
+}
+.m-card-head {
+  display: flex; align-items: center; gap: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--hair);
+}
+.m-card-head b { font-size: 13.5px; color: var(--bright); }
+.m-card-head span { font: 10.5px var(--mono); color: var(--subtle); }
+.m-row {
+  display: flex; align-items: center; gap: 8px; padding: 5px 7px; border-radius: 7px;
+  font-size: 12px; color: var(--text); cursor: pointer;
+}
+.m-row:hover { background: var(--hover); }
+.m-row.active { background: #ffffff0e; }
+.m-telem { font: 10.5px var(--mono); color: var(--subtle); flex: none; }
+.m-summary { font-size: 11px; color: var(--muted); }
+
+/* Timeline lanes inside Right Side Panel */
+.tl-card {
+  background: var(--panel); border: 1px solid var(--hair); border-radius: 11px; overflow: hidden;
+}
+.tl-head {
+  display: grid; grid-template-columns: 270px 1fr; padding: 8px 14px;
+  border-bottom: 1px solid var(--hair); font: 10.5px var(--mono); color: var(--subtle);
+}
+.tl-lane {
+  display: grid; grid-template-columns: 270px 1fr; align-items: center;
+  padding: 6px 14px; border-bottom: 1px solid #ffffff08; gap: 10px;
+}
+.tl-lane:last-child { border-bottom: 0; }
+.tl-lane-meta { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 11.5px; color: var(--text); }
+.tl-track {
+  position: relative; height: 14px; border-radius: 4px; background: #141311; overflow: hidden;
+}
+.tl-bar {
+  position: absolute; top: 2px; bottom: 2px; border-radius: 3px; opacity: 0.88;
+}
+.tl-bar.gemini { background: #6ea4f8; }
+.tl-bar.openai { background: #4adeaa; }
+.tl-bar.claude { background: #ec875e; }
+.tl-bar.shell  { background: #a78bfa; }
+.tl-bar.alert  { background: #e5484d; }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark">09</div>
+    <h1>Agent Pixel Sprites</h1>
+  </div>
+
+  <div class="seg" role="group" aria-label="View">
+    <button id="viewSides" aria-pressed="true">Side Panels (Rail + Manifold)</button>
+    <button id="viewPlace" aria-pressed="false">6-Pane Beacon Grid</button>
+    <button id="viewCast" aria-pressed="false">Character Cast &amp; Variants</button>
+  </div>
+
+  <div class="ctl-sep"></div>
+
+  <div class="seg" id="rowSeg" role="group" aria-label="Side panel row layout">
+    <button data-row-style="lead" aria-pressed="true">R1 · Leading Sprite (Rec)</button>
+    <button data-row-style="beacon-first" aria-pressed="false">R2 · Beacon → Sprite</button>
+    <button data-row-style="right-status" aria-pressed="false">R3 · Right Status Sprite</button>
+    <button data-row-style="clean-tag" aria-pressed="false">R4 · Sprite + Tag Only</button>
+  </div>
+
+  <div class="seg" id="placeSeg" role="group" aria-label="Placement" style="display:none">
+    <button data-place="cockpit-left" aria-pressed="true">A · Cockpit Provider (Rec)</button>
+    <button data-place="tab-left" aria-pressed="false">B · Tab-row Left</button>
+    <button data-place="tab-right" aria-pressed="false">C · Tab-row Status</button>
+    <button data-place="cockpit-bay" aria-pressed="false">D · Cockpit Bay (20px)</button>
+    <button data-place="synced" aria-pressed="false">E · Cockpit + Rail</button>
+  </div>
+
+  <div class="ctl-sep"></div>
+
+  <button id="btnCalm" class="ctl-btn" aria-pressed="true" title="Keep ready/idle sidebar rows crisp & static; animate working/alert/unread rows">Calm idle rows</button>
+  <button id="btnSquint" class="ctl-btn" aria-pressed="false">Squint test</button>
+  <button id="btnCycle" class="ctl-btn">Cycle live states</button>
+  <button id="btnPause" class="ctl-btn" aria-pressed="false">Pause motion</button>
+</header>
+
+<div class="infobar" id="infobar"></div>
+<main class="stage" id="stage"></main>
+
+<script>
+(() => {
+  // =========================================================================
+  // 12x12 PIXEL SPRITE ART ENGINE (Crisp integer pixels, zero external assets)
+  // Each provider has 2 character silhouettes + 4 live animation states:
+  //   ready (calm idle + occasional blink)
+  //   running (active energetic loop)
+  //   approve (needs input — alert pip + raised posture)
+  //   done (unread — happy ^ ^ eyes + sparkle)
+  // =========================================================================
+
+  const PALETTES = {
+    gemini: {
+      a: '#4c84f6', // deep sapphire
+      b: '#7eb2ff', // bright iris
+      c: '#c8e0ff', // star highlight
+      d: '#13192b', // eye / dark detail
+      s: '#f4d38c', // sparkle / gold glint
+      r: '#ff6b6b', // alert red
+      w: '#ffffff',
+    },
+    openai: {
+      a: '#1fa376', // deep emerald
+      b: '#4adeaa', // bright mint
+      c: '#b4f7de', // highlight
+      d: '#0e1f1a', // visor dark
+      s: '#facc15', // signal amber
+      r: '#ff6b6b', // alert red
+      w: '#ffffff',
+    },
+    claude: {
+      a: '#c9623b', // deep terracotta
+      b: '#ec875e', // warm coral-copper
+      c: '#ffd0b8', // warm highlight
+      d: '#24140e', // eye dark
+      s: '#f5b85c', // ember spark
+      r: '#ff6b6b', // alert red
+      w: '#ffffff',
+    },
+    shell: {
+      a: '#6d5ea8', // slate-violet bezel
+      b: '#a78bfa', // serving violet
+      c: '#ddd6fe', // prompt bright
+      d: '#17151f', // screen dark
+      s: '#34d399', // active cursor green
+      r: '#f5a524',
+      w: '#ffffff',
+    },
+  };
+
+  // Helper: draw a 12x12 ASCII grid onto a canvas context
+  function drawGrid(ctx, grid, pal, scale, ox = 0, oy = 0) {
+    for (let y = 0; y < grid.length; y++) {
+      const row = grid[y];
+      for (let x = 0; x < row.length; x++) {
+        const ch = row[x];
+        if (ch === '.' || ch === ' ') continue;
+        const color = pal[ch];
+        if (!color) continue;
+        ctx.fillStyle = color;
+        ctx.fillRect((x + ox) * scale, (y + oy) * scale, scale, scale);
+      }
+    }
+  }
+
+  // ---- CHARACTER 1: GEMINI / ANTIGRAVITY ----
+  // Variant 0: "Starlet" — floating diamond-star spirit with expressive eyes
+  const GEMINI_STARLET = {
+    ready: [
+      [
+        '.....c......',
+        '....cbc.....',
+        '...abbba....',
+        '..abbbbba...',
+        '.abdbbbdba..',
+        '.abbbbbbbba.',
+        '..abbbbba...',
+        '...abbba....',
+        '....aba.....',
+        '....a.a.....',
+        '............',
+        '............',
+      ],
+      [
+        '............',
+        '.....c......',
+        '....cbc.....',
+        '...abbba....',
+        '..abbbbba...',
+        '.abdbbbdba..',
+        '.abbbbbbbba.',
+        '..abbbbba...',
+        '...abbba....',
+        '....a.a.....',
+        '............',
+        '............',
+      ],
+      [
+        '.....c......',
+        '....cbc.....',
+        '...abbba....',
+        '..abbbbba...',
+        '.aabbbbaaa..',
+        '.abbbbbbbba.',
+        '..abbbbba...',
+        '...abbba....',
+        '....aba.....',
+        '....a.a.....',
+        '............',
+        '............',
+      ],
+    ],
+    running: [
+      [
+        's....c.....s',
+        '....cbc.....',
+        '...abbba....',
+        '..abbbbba...',
+        '.abwbbbwba..',
+        '.abdbbbdba..',
+        '..abbbbba...',
+        '...abbba....',
+        '...a...a....',
+        '............',
+        '.s........s.',
+        '............',
+      ],
+      [
+        '.....w......',
+        '.s..cbc..s..',
+        '...abbba....',
+        '..abbbbba...',
+        '.abdbbbdba..',
+        '.abbbbbbbba.',
+        '..abbbbba...',
+        '...abbba....',
+        '....a.a.....',
+        's..........s',
+        '............',
+        '............',
+      ],
+    ],
+    approve: [
+      [
+        '.....r......',
+        '.....r......',
+        '............',
+        '.....c......',
+        '...abbba....',
+        '..abwbbwba..',
+        '.abdbbbbdba.',
+        '..abbbbba...',
+        '...abbba....',
+        '...a...a....',
+        '............',
+        '............',
+      ],
+      [
+        '....r.r.....',
+        '.....r......',
+        '.....c......',
+        '...abbba....',
+        '..abwbbwba..',
+        '.abdbbbbdba.',
+        '..abbbbba...',
+        '...abbba....',
+        '....a.a.....',
+        '............',
+        '............',
+        '............',
+      ],
+    ],
+    done: [
+      [
+        '.s...c....s.',
+        '....cbc.....',
+        '...abbba....',
+        '..abbbbba...',
+        '.abdbdbdba..',
+        '.abbbbbbbba.',
+        '..abcbcba...',
+        '...abbba....',
+        '...a...a....',
+        '............',
+        '............',
+        '............',
+      ],
+      [
+        '.....w......',
+        '....cbc...s.',
+        '.s.abbba....',
+        '..abbbbba...',
+        '.abdbdbdba..',
+        '.abbbbbbbba.',
+        '..abcbcba...',
+        '...abbba....',
+        '....a.a.....',
+        '............',
+        '............',
+        '............',
+      ],
+    ],
+  };
+
+  // Variant 1: "Prism Cat" — tiny sapphire astral cat with twin star ears
+  const GEMINI_CAT = {
+    ready: [
+      [
+        '............',
+        '..c......c..',
+        '..ba....ab..',
+        '..bbbbbbbb..',
+        '.abbbbbbbba.',
+        '.abdbbbbdba.',
+        '.abbbccbbba.',
+        '..abbbbbba..',
+        '...abbbba...',
+        '...a....a...',
+        '............',
+        '............',
+      ],
+      [
+        '............',
+        '............',
+        '..c......c..',
+        '..ba....ab..',
+        '..bbbbbbbb..',
+        '.abdbbbbdba.',
+        '.abbbccbbba.',
+        '..abbbbbba..',
+        '...abbbba...',
+        '...a....a...',
+        '............',
+        '............',
+      ],
+      [
+        '............',
+        '..c......c..',
+        '..ba....ab..',
+        '..bbbbbbbb..',
+        '.abbbbbbbba.',
+        '.aabbbbabaa.',
+        '.abbbccbbba.',
+        '..abbbbbba..',
+        '...abbbba...',
+        '...a....a...',
+        '............',
+        '............',
+      ],
+    ],
+    running: [
+      [
+        '.s........s.',
+        '..c......c..',
+        '..ba....ab..',
+        '..bbbbbbbb..',
+        '.abwbbbbwba.',
+        '.abdbbbbdba.',
+        '.abbbccbbba.',
+        '..abbbbbba..',
+        '..a..aa..a..',
+        '............',
+        '............',
+        '............',
+      ],
+      [
+        '.....s......',
+        '..c......c..',
+        '..ba....ab..',
+        '..bbbbbbbb..',
+        '.abdbbbbdba.',
+        '.abbbccbbba.',
+        '..abbbbbba..',
+        '...abbbba...',
+        '....a..a....',
+        '.s........s.',
+        '............',
+        '............',
+      ],
+    ],
+    approve: [
+      [
+        '.....r......',
+        '.....r......',
+        '..c......c..',
+        '..ba....ab..',
+        '..bbbbbbbb..',
+        '.abwbbbbwba.',
+        '.abdbbbbdba.',
+        '..abbbbbba..',
+        '...a....a...',
+        '............',
+        '............',
+        '............',
+      ],
+      [
+        '.....r......',
+        '..c..r...c..',
+        '..ba....ab..',
+        '..bbbbbbbb..',
+        '.abwbbbbwba.',
+        '.abdbbbbdba.',
+        '..abbbbbba..',
+        '..a......a..',
+        '............',
+        '............',
+        '............',
+        '............',
+      ],
+    ],
+    done: [
+      [
+        's.........s.',
+        '..c......c..',
+        '..ba....ab..',
+        '..bbbbbbbb..',
+        '.abdbdbdbba.',
+        '.abbbccbbba.',
+        '..abbbbbba..',
+        '...a....a...',
+        '............',
+        '............',
+        '............',
+        '............',
+      ],
+      [
+        '..s......s..',
+        '..c......c..',
+        '..ba....ab..',
+        '..bbbbbbbb..',
+        '.abdbdbdbba.',
+        '.abbbccbbba.',
+        '..abbbbbba..',
+        '....a..a....',
+        '............',
+        '............',
+        '............',
+        '............',
+      ],
+    ],
+  };
+
+  // ---- CHARACTER 2: OPENAI / CODEX ----
+  // Variant 0: "Hexbot" — tiny emerald clockwork robot with glowing visor
+  const OPENAI_HEXBOT = {
+    ready: [
+      [
+        '.....c......',
+        '.....a......',
+        '...aaaaaa...',
+        '..abbbbbba..',
+        '.abddddddba.',
+        '.abdcddcdba.',
+        '.abddddddba.',
+        '..abbbbbba..',
+        '...aaaaaa...',
+        '...aa..aa...',
+        '............',
+        '............',
+      ],
+      [
+        '............',
+        '.....c......',
+        '.....a......',
+        '...aaaaaa...',
+        '..abbbbbba..',
+        '.abddddddba.',
+        '.abdcddcdba.',
+        '.abddddddba.',
+        '..abbbbbba..',
+        '...aa..aa...',
+        '............',
+        '............',
+      ],
+      [
+        '.....c......',
+        '.....a......',
+        '...aaaaaa...',
+        '..abbbbbba..',
+        '.abddddddba.',
+        '.abddddddba.',
+        '.abddddddba.',
+        '..abbbbbba..',
+        '...aaaaaa...',
+        '...aa..aa...',
+        '............',
+        '............',
+      ],
+    ],
+    running: [
+      [
+        '.....s......',
+        '.....a......',
+        '...aaaaaa...',
+        '..abbbbbba..',
+        '.abddddddba.',
+        '.abccddddba.',
+        '.abddddddba.',
+        '..abbbbbba..',
+        '..aaa..aaa..',
+        '..a......a..',
+        '............',
+        '............',
+      ],
+      [
+        '....s.s.....',
+        '.....a......',
+        '...aaaaaa...',
+        '..abbbbbba..',
+        '.abddddddba.',
+        '.abddddccba.',
+        '.abddddddba.',
+        '..abbbbbba..',
+        '...aaaaaa...',
+        '....a..a....',
+        '............',
+        '............',
+      ],
+    ],
+    approve: [
+      [
+        '.....r......',
+        '.....r......',
+        '...aaaaaa...',
+        '..abbbbbba..',
+        '.abddddddba.',
+        '.abdwddwdba.',
+        '.abddddddba.',
+        '..abbbbbba..',
+        '.a.aaaaaa.a.',
+        '...aa..aa...',
+        '............',
+        '............',
+      ],
+      [
+        '....r.r.....',
+        '.....a......',
+        '...aaaaaa...',
+        '..abbbbbba..',
+        '.abddddddba.',
+        '.abdwddwdba.',
+        '.abddddddba.',
+        '.a.bbbbbb.a.',
+        '...aaaaaa...',
+        '...aa..aa...',
+        '............',
+        '............',
+      ],
+    ],
+    done: [
+      [
+        '....c.c.....',
+        '.....a......',
+        '...aaaaaa...',
+        '..abbbbbba..',
+        '.abddddddba.',
+        '.abdcddcdba.',
+        '.abddccddba.',
+        '..abbbbbba..',
+        '...aa..aa...',
+        '............',
+        '............',
+        '............',
+      ],
+      [
+        '...s...s....',
+        '.....c......',
+        '...aaaaaa...',
+        '..abbbbbba..',
+        '.abddddddba.',
+        '.abdcddcdba.',
+        '.abddccddba.',
+        '..abbbbbba..',
+        '..aa....aa..',
+        '............',
+        '............',
+        '............',
+      ],
+    ],
+  };
+
+  // Variant 1: "Sprocket" — tiny floating emerald hexagonal core with orbiting pips
+  const OPENAI_SPROCKET = {
+    ready: [
+      [
+        '............',
+        '....bbbb....',
+        '..bbccccbb..',
+        '.bbddddddbb.',
+        '.bdcbddbcdb.',
+        '.bddddddddb.',
+        '.bbddddddbb.',
+        '..bbbbbbbb..',
+        '....aaaa....',
+        '............',
+        '............',
+        '............',
+      ],
+      [
+        '....bbbb....',
+        '..bbccccbb..',
+        '.bbddddddbb.',
+        '.bdcbddbcdb.',
+        '.bddddddddb.',
+        '.bbddddddbb.',
+        '..bbbbbbbb..',
+        '....aaaa....',
+        '............',
+        '............',
+        '............',
+        '............',
+      ],
+    ],
+    running: [
+      [
+        '.c........c.',
+        '....bbbb....',
+        '..bbccccbb..',
+        '.bbddddddbb.',
+        '.bdccdddddb.',
+        '.bddddccddb.',
+        '.bbddddddbb.',
+        '..bbbbbbbb..',
+        '....aaaa....',
+        '............',
+        '.c........c.',
+        '............',
+      ],
+      [
+        '.....c......',
+        '....bbbb....',
+        '..bbccccbb..',
+        '.bbddddddbb.',
+        '.bddddccddb.',
+        '.bdccdddddb.',
+        '.bbddddddbb.',
+        '..bbbbbbbb..',
+        '....aaaa....',
+        '.....c......',
+        '............',
+        '............',
+      ],
+    ],
+    approve: [
+      [
+        '.....r......',
+        '....rbrb....',
+        '..bbccccbb..',
+        '.bbddddddbb.',
+        '.bdwddddwdb.',
+        '.bddddddddb.',
+        '..bbbbbbbb..',
+        '....aaaa....',
+        '............',
+        '............',
+        '............',
+        '............',
+      ],
+      [
+        '....r.r.....',
+        '....bbbb....',
+        '..bbccccbb..',
+        '.bbddddddbb.',
+        '.bdwddddwdb.',
+        '.bddddddddb.',
+        '..bbbbbbbb..',
+        '....aaaa....',
+        '............',
+        '............',
+        '............',
+        '............',
+      ],
+    ],
+    done: [
+      [
+        '..s......s..',
+        '....bbbb....',
+        '..bbccccbb..',
+        '.bbddddddbb.',
+        '.bdcbddbcdb.',
+        '.bdddccdddb.',
+        '..bbbbbbbb..',
+        '....aaaa....',
+        '............',
+        '............',
+        '............',
+        '............',
+      ],
+      [
+        '....s..s....',
+        '....bbbb....',
+        '..bbccccbb..',
+        '.bbddddddbb.',
+        '.bdcbddbcdb.',
+        '.bdddccdddb.',
+        '..bbbbbbbb..',
+        '....aaaa....',
+        '............',
+        '............',
+        '............',
+        '............',
+      ],
+    ],
+  };
+
+  // ---- CHARACTER 3: ANTHROPIC / CLAUDE ----
+  // Variant 0: "Pip" — warm terracotta crab-bot / pixel critter
+  const CLAUDE_PIP = {
+    ready: [
+      [
+        '............',
+        '............',
+        '..bb....bb..',
+        '.bbbbbbbbbb.',
+        '.bbcbbbbcbb.',
+        '.bbdbbbbdbb.',
+        '.bbbbbbbbbb.',
+        '..aaaaaaaa..',
+        '..aa.aa.aa..',
+        '..a..aa..a..',
+        '............',
+        '............',
+      ],
+      [
+        '............',
+        '............',
+        '............',
+        '..bb....bb..',
+        '.bbbbbbbbbb.',
+        '.bbdbbbbdbb.',
+        '.bbbbbbbbbb.',
+        '..aaaaaaaa..',
+        '..aa.aa.aa..',
+        '..a..aa..a..',
+        '............',
+        '............',
+      ],
+      [
+        '............',
+        '............',
+        '..bb....bb..',
+        '.bbbbbbbbbb.',
+        '.bbcbbbbcbb.',
+        '.bbaabbaabb.',
+        '.bbbbbbbbbb.',
+        '..aaaaaaaa..',
+        '..aa.aa.aa..',
+        '..a..aa..a..',
+        '............',
+        '............',
+      ],
+    ],
+    running: [
+      [
+        '...s....s...',
+        '.....s......',
+        '..bb....bb..',
+        '.bbbbbbbbbb.',
+        '.bbdbbbbdbb.',
+        '.bbbbbbbbbb.',
+        '..aaaaaaaa..',
+        '.aa..aa..aa.',
+        '.a........a.',
+        '............',
+        '............',
+        '............',
+      ],
+      [
+        '.....s......',
+        '..s......s..',
+        '..bb....bb..',
+        '.bbbbbbbbbb.',
+        '.bbwbbbbwbb.',
+        '.bbdbbbbdbb.',
+        '.bbbbbbbbbb.',
+        '..aaaaaaaa..',
+        '...aa..aa...',
+        '...a....a...',
+        '............',
+        '............',
+      ],
+    ],
+    approve: [
+      [
+        '.....r......',
+        '.....r......',
+        '.b........b.',
+        '.bbbbbbbbbb.',
+        '.bbwbbbbwbb.',
+        '.bbdbbbbdbb.',
+        '.bbbbbbbbbb.',
+        '..aaaaaaaa..',
+        '..aa.aa.aa..',
+        '............',
+        '............',
+        '............',
+      ],
+      [
+        '....r.r.....',
+        '.b...r....b.',
+        '.bbbbbbbbbb.',
+        '.bbwbbbbwbb.',
+        '.bbdbbbbdbb.',
+        '.bbbbbbbbbb.',
+        '..aaaaaaaa..',
+        '..aa....aa..',
+        '............',
+        '............',
+        '............',
+        '............',
+      ],
+    ],
+    done: [
+      [
+        '..s......s..',
+        '..bb....bb..',
+        '.bbbbbbbbbb.',
+        '.bbdbdbdbbb.',
+        '.bbbbccbbbb.',
+        '..aaaaaaaa..',
+        '..aa.aa.aa..',
+        '............',
+        '............',
+        '............',
+        '............',
+        '............',
+      ],
+      [
+        '....s..s....',
+        '..bb....bb..',
+        '.bbbbbbbbbb.',
+        '.bbdbdbdbbb.',
+        '.bbbbccbbbb.',
+        '..aaaaaaaa..',
+        '.aa......aa.',
+        '............',
+        '............',
+        '............',
+        '............',
+        '............',
+      ],
+    ],
+  };
+
+  // Variant 1: "Ember" — warm copper sunburst lantern sprite
+  const CLAUDE_EMBER = {
+    ready: [
+      [
+        '.....s......',
+        '..s..b..s...',
+        '...bbbbb....',
+        '..bbcccbb...',
+        '.bbdbbbbdb..',
+        '.bbbbbbbbb..',
+        '..bbbbbbb...',
+        '...aaaaa....',
+        '...a...a....',
+        '............',
+        '............',
+        '............',
+      ],
+      [
+        '............',
+        '.....s......',
+        '..s..b..s...',
+        '...bbbbb....',
+        '..bbcccbb...',
+        '.bbdbbbbdb..',
+        '.bbbbbbbbb..',
+        '..bbbbbbb...',
+        '...a...a....',
+        '............',
+        '............',
+        '............',
+      ],
+    ],
+    running: [
+      [
+        's....s.....s',
+        '...s.b.s....',
+        '..bbbbbbb...',
+        '.bbdbbbbdb..',
+        '.bbbbwbbbb..',
+        '..bbbbbbb...',
+        '...aaaaa....',
+        '..a.....a...',
+        '............',
+        '............',
+        '............',
+        '............',
+      ],
+      [
+        '.....w......',
+        '.s...b...s..',
+        '..bbbbbbb...',
+        '.bbwbbbbwb..',
+        '.bbdbbbbdb..',
+        '..bbbbbbb...',
+        '...aaaaa....',
+        '....a.a.....',
+        '............',
+        '............',
+        '............',
+        '............',
+      ],
+    ],
+    approve: [
+      [
+        '.....r......',
+        '.....r......',
+        '...bbbbb....',
+        '..bbwbbwb...',
+        '.bbdbbbbdb..',
+        '..bbbbbbb...',
+        '...aaaaa....',
+        '...a...a....',
+        '............',
+        '............',
+        '............',
+        '............',
+      ],
+      [
+        '....r.r.....',
+        '...bbbbb....',
+        '..bbwbbwb...',
+        '.bbdbbbbdb..',
+        '..bbbbbbb...',
+        '...aaaaa....',
+        '..a.....a...',
+        '............',
+        '............',
+        '............',
+        '............',
+        '............',
+      ],
+    ],
+    done: [
+      [
+        '..s..w...s..',
+        '...bbbbb....',
+        '..bbcccbb...',
+        '.bbdbdbdbb..',
+        '..bbbbbbb...',
+        '...aaaaa....',
+        '...a...a....',
+        '............',
+        '............',
+        '............',
+        '............',
+        '............',
+      ],
+      [
+        's....s....s.',
+        '...bbbbb....',
+        '..bbcccbb...',
+        '.bbdbdbdbb..',
+        '..bbbbbbb...',
+        '...aaaaa....',
+        '....a.a.....',
+        '............',
+        '............',
+        '............',
+        '............',
+        '............',
+      ],
+    ],
+  };
+
+  // ---- CHARACTER 4: LOCAL SHELL / DEV SERVER ----
+  const SHELL_CRT = {
+    ready: [
+      [
+        '............',
+        '.aaaaaaaaaa.',
+        '.adddddddda.',
+        '.adcddddddda',
+        '.addcddddda.',
+        '.adcddssdda.',
+        '.adddddddda.',
+        '.aaaaaaaaaa.',
+        '...aa..aa...',
+        '..aaaaaaaa..',
+        '............',
+        '............',
+      ],
+      [
+        '............',
+        '.aaaaaaaaaa.',
+        '.adddddddda.',
+        '.adcddddddda',
+        '.addcddddda.',
+        '.adcdddddda.',
+        '.adddddddda.',
+        '.aaaaaaaaaa.',
+        '...aa..aa...',
+        '..aaaaaaaa..',
+        '............',
+        '............',
+      ],
+    ],
+    running: [
+      [
+        '.....b......',
+        '.bbbbbbbbbb.',
+        '.bddddddddb.',
+        '.bdcddddddb.',
+        '.bddcdddddb.',
+        '.bdcddssddb.',
+        '.bddddddddb.',
+        '.bbbbbbbbbb.',
+        '...aa..aa...',
+        '..aaaaaaaa..',
+        '............',
+        '............',
+      ],
+      [
+        '....b.b.....',
+        '.bbbbbbbbbb.',
+        '.bddddddddb.',
+        '.bdcddddddb.',
+        '.bddcdddddb.',
+        '.bdcddssddb.',
+        '.bddddddddb.',
+        '.bbbbbbbbbb.',
+        '...aa..aa...',
+        '..aaaaaaaa..',
+        '............',
+        '............',
+      ],
+    ],
+    approve: [
+      [
+        '.....r......',
+        '.aaaaaaaaaa.',
+        '.adddddddda.',
+        '.addrddddda.',
+        '.addrddddda.',
+        '.adddddddda.',
+        '.addrddddda.',
+        '.aaaaaaaaaa.',
+        '...aa..aa...',
+        '..aaaaaaaa..',
+        '............',
+        '............',
+      ],
+      [
+        '............',
+        '.aaaaaaaaaa.',
+        '.adddddddda.',
+        '.addrddddda.',
+        '.addrddddda.',
+        '.adddddddda.',
+        '.addrddddda.',
+        '.aaaaaaaaaa.',
+        '...aa..aa...',
+        '..aaaaaaaa..',
+        '............',
+        '............',
+      ],
+    ],
+    done: [
+      [
+        '...s....s...',
+        '.bbbbbbbbbb.',
+        '.bddddddddb.',
+        '.bdddddsddb.',
+        '.bdssdsdddb.',
+        '.bddsdddddb.',
+        '.bddddddddb.',
+        '.bbbbbbbbbb.',
+        '...aa..aa...',
+        '..aaaaaaaa..',
+        '............',
+        '............',
+      ],
+      [
+        '.....s......',
+        '.bbbbbbbbbb.',
+        '.bddddddddb.',
+        '.bdddddsddb.',
+        '.bdssdsdddb.',
+        '.bddsdddddb.',
+        '.bddddddddb.',
+        '.bbbbbbbbbb.',
+        '...aa..aa...',
+        '..aaaaaaaa..',
+        '............',
+        '............',
+      ],
+    ],
+  };
+
+  const SPRITE_SETS = {
+    gemini: [
+      { id: 'starlet', name: 'Starlet', frames: GEMINI_STARLET },
+      { id: 'cat',     name: 'Prism Cat', frames: GEMINI_CAT },
+    ],
+    openai: [
+      { id: 'hexbot',   name: 'Hexbot', frames: OPENAI_HEXBOT },
+      { id: 'sprocket', name: 'Sprocket', frames: OPENAI_SPROCKET },
+    ],
+    claude: [
+      { id: 'pip',   name: 'Pip Critter', frames: CLAUDE_PIP },
+      { id: 'ember', name: 'Ember Sun', frames: CLAUDE_EMBER },
+    ],
+    shell: [
+      { id: 'crt', name: 'Tiny CRT', frames: SHELL_CRT },
+    ],
+  };
+
+  const PLACEMENTS = {
+    'cockpit-left': {
+      tag: 'A · RECOMMENDED (UNCOUPLED)',
+      title: 'Cockpit Provider Slot (Bottom-Left)',
+      desc: 'Top tab-row owns Beacon (WHAT task/topic), bottom cockpit owns the animated pixel character (WHO is running + model + effort). Clean Axiomatic separation, zero clutter in tabs.',
+    },
+    'tab-left': {
+      tag: 'B · TOP TAB HEADER',
+      title: 'Tab-Row Left (Replaces Generic Bot Icon)',
+      desc: 'Sits directly beside the Beacon dot & label inside the top 30px tab-row. Works even on shell panes without a cockpit bar, replacing the static gray robot icon.',
+    },
+    'tab-right': {
+      tag: 'C · LIVING STATUS',
+      title: 'Tab-Row Right Status Slot',
+      desc: 'Leaves left Beacon + tabs pure, and lets the animated pixel character act as the living status indicator on the right edge (bouncing when working, waving `!` when blocked).',
+    },
+    'cockpit-bay': {
+      tag: 'D · DESK PET BAY',
+      title: 'Cockpit Corner Bay (20px Crisp Scale)',
+      desc: 'Gives the character a dedicated dark 24px micro-stage at the bottom-right corner of the cockpit so every pixel detail reads effortlessly across 6 panes.',
+    },
+    'synced': {
+      tag: 'E · RAIL + COCKPIT',
+      title: 'Synced Cockpit + Left Sidebar Rail',
+      desc: '16px character in each pane’s bottom cockpit PLUS a 14px mini twin in the left rail flight strip so you spot Gemini vs Codex vs Claude before even clicking a workspace.',
+    },
+  };
+
+  const CAST_INFO = [
+    { key: 'gemini', provider: 'Google · Gemini / Antigravity', color: '#8db8ff', bio: 'Sapphire & iris star-spirit family. Calm float on Ready, twinkling starlight burst when Working, exclamation hop when Needs Input.' },
+    { key: 'openai', provider: 'OpenAI · Codex / GPT', color: '#6ee0b4', bio: 'Emerald & mint clockwork robot family. Scanning visor cursor while Working, blinking signal antenna on alerts.' },
+    { key: 'claude', provider: 'Anthropic · Claude', color: '#f0a480', bio: 'Warm terracotta & copper critter family. Cozy breathing idle, lively patter + rising ember sparks while Working.' },
+    { key: 'shell',  provider: 'Local · Shell / Dev Server', color: '#b8a3fb', bio: 'Tiny CRT monitor with blinking prompt cursor (`>_`), switching to glowing violet radar pips when serving a local port.' },
+  ];
+
+  const PANES = [
+    {
+      id: 'p1', label: 'Chengyu', hue: 'gold', provider: 'gemini', model: 'Gemini Neon', effort: 'high',
+      status: 'running', statusTxt: 'Working · 2m', tab: 'idioms', ctx: '89%', overdrive: false,
+      text: `<span class="h">Adding 48 new idioms + linked scenario cards</span>\n• Deduplicating against 348 existing entries\n• <span class="g">✓</span> audit-decks.mjs running (95 test files)`
+    },
+    {
+      id: 'p2', label: 'Vite', hue: 'violet', provider: 'shell', model: 'vite', effort: ':5173',
+      status: 'running', statusTxt: ':5173', tab: 'npm run dev', ctx: 'local', overdrive: false,
+      text: `<span class="d">12:49:27 AM [vite]</span> hmr update ScienceLab.tsx\n<span class="g">➜</span>  Local: <span class="b">http://localhost:5173/</span>`
+    },
+    {
+      id: 'p3', label: 'Review', hue: 'emerald', provider: 'openai', model: 'GPT-6.3-Astra', effort: 'xhigh',
+      status: 'approve', statusTxt: 'Needs input', tab: 'codex · audit', ctx: '41%', overdrive: true,
+      text: `<span class="a">? Approve running swiftc -typecheck?</span>\n• Audited 4 P1 invariants in HostSocket.swift\n• Waiting for confirmation to run build check`
+    },
+    {
+      id: 'p4', label: 'iOS', hue: 'cyan', provider: 'claude', model: 'Claude Opus', effort: 'high',
+      status: 'done', statusTxt: 'Unread', tab: 'claude · ios', ctx: '66%', overdrive: false,
+      text: `<span class="g">Done — ready for TestFlight:</span>\n• Bumped build number 19 → 20 in project.pbxproj\n• Synced fresh native web bundle + opened Xcode`
+    },
+    {
+      id: 'p5', label: 'Design', hue: 'coral', provider: 'gemini', model: 'Gemini Carbon', effort: 'high',
+      status: 'ready', statusTxt: 'Ready · 4m', tab: 'agy · ui', ctx: '24%', overdrive: false,
+      text: `<span class="h">Playground 09 ready:</span>\n• 4 animated pixel providers (12×12 crisp grid)\n• 5 native Ghostty-safe placement options`
+    },
+    {
+      id: 'p6', label: 'Science', hue: 'sapphire', provider: 'openai', model: 'GPT-6.3-Astra', effort: 'med',
+      status: 'ready', statusTxt: 'Ready · 12m', tab: 'codex · bench', ctx: '34%', overdrive: false,
+      text: `<span class="g">✓</span> Regex scan: 0 em dashes across science/*.tsx\n<span class="g">✓</span> npm run typecheck &amp; build (123 routes) passed`
+    },
+  ];
+
+  const ROW_STYLES = {
+    'lead': {
+      tag: 'R1 · RECOMMENDED',
+      title: 'Leading Pixel Sprite (Replaces Generic Square LED)',
+      desc: 'Every row starts with its 14px provider character — instant vertical scan of Gemini vs Codex vs Claude vs Shell across all workspaces. Beacon tags appear only on labeled split panes.',
+    },
+    'beacon-first': {
+      tag: 'R2 · COLOR ANCHOR FIRST',
+      title: 'Beacon Dot → Sprite → Title',
+      desc: 'Keeps the luminous Beacon dot anchored on the far-left edge (matching the top-left of split panes), followed immediately by the 14px pixel provider avatar.',
+    },
+    'right-status': {
+      tag: 'R3 · QUIET LEFT / LIVING RIGHT',
+      title: 'Left Identity Pure, Sprite Drives Right Status Pill',
+      desc: 'Left side stays calm typography + Beacon dot; the pixel character sits beside the right-hand status pill (`running · 2m`, `unread`, `needs input`) so motion stays in the activity column.',
+    },
+    'clean-tag': {
+      tag: 'R4 · ZERO DOUBLE-ICON',
+      title: 'Sprite + Compact Beacon Tag Only (No Redundant Dot)',
+      desc: 'Eliminates double dots completely: sprite is the sole leading glyph, and labeled panes get a crisp tinted mono tag (`Chengyu`, `iOS`) right next to the sprite.',
+    },
+  };
+
+  const WORKSPACES = [
+    {
+      id: 'ws-collab', index: 1, name: 'Collab - AI Research', path: '~/GitHub/Collab · main*', selected: false,
+      rows: [
+        { id: 'c1', provider: 'gemini', model: 'Gemini Neon', title: 'AI Models For Teaching Go', status: 'ready', statusTxt: 'ready · 3d', bands: [[6,11],[18,23],[64,68]] },
+        { id: 'c2', provider: 'claude', model: 'Claude Opus', title: 'App Design Review And Awards', sub: 'apps…nlens', status: 'ready', statusTxt: 'ready · 3d', bands: [[14,20],[48,54]] },
+        { id: 'c3', provider: 'openai', model: 'GPT-6.3-Astra', title: 'Code Explanation and Review', sub: '~/GitHub/Go', status: 'ready', statusTxt: 'ready · 3d', bands: [[32,40],[71,75]] },
+        { id: 'c4', provider: 'shell', model: 'zsh', title: 'zsh apps/gobanlens', status: 'ready', statusTxt: 'shell', isShell: true, bands: [[70,72]] },
+      ],
+    },
+    {
+      id: 'ws-yubai', index: 2, name: 'Yubai & Cloudflare Migration', path: '~/GitHub/yubai · main*', selected: false, badge: { kind: 'blue', text: '1' },
+      rows: [
+        { id: 'y1', label: 'Audit', hue: 'gold', provider: 'openai', model: 'GPT-6.3-Astra xhigh', title: 'Yubai iOS Input Bug Audit', status: 'running', statusTxt: 'running · 7m', bands: [[12,18],[52,65],[82,98]] },
+        { id: 'y2', label: 'MCP', hue: 'emerald', provider: 'claude', model: 'Claude Sonnet', title: 'MCP Implementation Best Practices', status: 'ready', statusTxt: 'ready · 10h', bands: [[22,31],[60,64]] },
+        { id: 'y3', label: 'DNS', hue: 'cyan', provider: 'gemini', model: 'Gemini Neon', title: 'Migrate Domain From Squarespace', status: 'ready', statusTxt: 'ready · 32h', bands: [[8,16]] },
+        { id: 'y4', label: 'Drag', hue: 'coral', provider: 'claude', model: 'Claude Opus', title: 'iOS Drag And Drop Overlap Bug', status: 'done', statusTxt: 'unread', bands: [[40,48],[78,90]] },
+        { id: 'y5', provider: 'shell', model: 'zsh', title: 'zsh marketing/site', status: 'ready', statusTxt: 'shell', isShell: true, bands: [[44,46]] },
+      ],
+    },
+    {
+      id: 'ws-geju', index: 3, name: 'Geju', path: '~/GitHub/geju · main*', selected: false, badge: { kind: 'red', text: '!' },
+      rows: [
+        { id: 'g1', label: 'Beacon', hue: 'gold', provider: 'gemini', model: 'Gemini Neon high', title: 'Implement Beacon + Pixel Sprites', status: 'running', statusTxt: 'running · 2m', bands: [[30,42],[68,99]] },
+        { id: 'g2', label: 'Audit', hue: 'emerald', provider: 'openai', model: 'GPT-6.3-Astra med', title: 'Adversarial review of HostSocket', status: 'approve', statusTxt: 'needs input', bands: [[55,66],[84,92,'alert']] },
+        { id: 'g3', label: 'Drag', hue: 'sapphire', provider: 'claude', model: 'Claude Opus', title: 'Fix pane drag cursor and split anim', status: 'ready', statusTxt: 'ready · 6h', bands: [[10,19],[36,41]] },
+        { id: 'g4', provider: 'shell', model: 'npm', title: 'npm run dev', status: 'ready', statusTxt: 'shell', isShell: true, bands: [[20,24]] },
+      ],
+    },
+    {
+      id: 'ws-kanso', index: 4, name: 'Kanso', path: '~/GitHub/RWKV · main*', selected: true,
+      rows: [
+        { id: 'k1', label: 'Chengyu', hue: 'gold', provider: 'gemini', model: 'Gemini Neon high', title: 'Mobile Pull To Sync & Idioms Deck', status: 'running', statusTxt: 'running · 2m', bands: [[14,22],[44,53],[74,97]] },
+        { id: 'k2', label: 'Review', hue: 'emerald', provider: 'openai', model: 'GPT-6.3-Astra xhigh', title: 'SEO Strategy & Competitor Audit', status: 'approve', statusTxt: 'needs input', bands: [[28,35],[79,91,'alert']] },
+        { id: 'k3', label: 'iOS', hue: 'cyan', provider: 'claude', model: 'Claude Opus', title: 'Bump TestFlight build 19 → 20', status: 'done', statusTxt: 'unread', bands: [[52,61],[80,88]] },
+        { id: 'k4', label: 'Design', hue: 'coral', provider: 'gemini', model: 'Gemini Carbon', title: 'AI UI Design Perception', status: 'ready', statusTxt: 'ready · 15h', bands: [[18,25]] },
+        { id: 'k5', label: 'Vite', hue: 'violet', provider: 'shell', model: 'vite', title: 'npm run dev', status: 'running', statusTxt: ':5173', isShell: true, serving: true, bands: [[6,96]] },
+      ],
+    },
+  ];
+
+  const state = {
+    view: 'sides',           // 'sides' | 'place' | 'cast'
+    rowStyle: 'lead',        // 'lead' | 'beacon-first' | 'right-status' | 'clean-tag'
+    manifoldTab: 'briefing', // 'briefing' | 'timeline'
+    placement: 'cockpit-left',
+    castState: 'running',    // 'ready' | 'running' | 'approve' | 'done'
+    variant: { gemini: 0, openai: 0, claude: 0, shell: 0 },
+    activeId: 'p1',
+    activeSideRow: 'k1',
+    calmIdle: true,
+    squint: false,
+    paused: false,
+    tick: 0,
+    panes: structuredClone(PANES),
+    workspaces: structuredClone(WORKSPACES),
+  };
+
+  function esc(s) {
+    return String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+  }
+
+  function spriteCanvasTag(provider, animState, size, variantIdx, calm) {
+    const vAttr = variantIdx !== undefined ? ` data-sp-variant="${variantIdx}"` : '';
+    const cAttr = calm ? ' data-sp-calm="1"' : '';
+    return `<canvas class="sprite" width="${size}" height="${size}" style="width:${size}px;height:${size}px" data-sp-provider="${provider}" data-sp-state="${animState}" data-sp-size="${size}"${vAttr}${cAttr}></canvas>`;
+  }
+
+  function renderSideRow(r) {
+    const rs = state.rowStyle;
+    const isActive = r.id === state.activeSideRow;
+    const statClass = r.serving ? 'serving' : r.isShell ? 'shell' : r.status;
+    const sp = spriteCanvasTag(r.provider, r.status, 14, undefined, true);
+    const dot = r.hue
+      ? `<i class="beacon-dot xs"></i>`
+      : `<i class="led-plain ${statClass}"></i>`;
+    const tag = r.label ? `<span class="row-tag">${esc(r.label)}</span>` : '';
+
+    let leading = '';
+    let trailingSprite = '';
+    if (rs === 'lead') {
+      leading = `${sp}${r.hue ? `<i class="beacon-dot xs"></i>` : ''}${tag}`;
+    } else if (rs === 'beacon-first') {
+      leading = `${dot}${sp}${tag}`;
+    } else if (rs === 'right-status') {
+      leading = `${dot}${tag}`;
+      trailingSprite = sp;
+    } else { // clean-tag
+      leading = `${sp}${tag}`;
+    }
+
+    return `
+      <button class="full-row${r.isShell ? ' shell' : ''}${isActive ? ' active' : ''}" data-hue="${r.hue || ''}" data-side-row="${r.id}">
+        ${leading}
+        <span class="truncate">${esc(r.title)}</span>
+        ${r.sub ? `<span class="mono" style="font-size:10px;opacity:.45;flex:none">${esc(r.sub)}</span>` : ''}
+        <span class="row-stat ${statClass}">${trailingSprite}<span>${esc(r.statusTxt)}</span></span>
+      </button>
+    `;
+  }
+
+  function renderManifoldBriefing() {
+    const rs = state.rowStyle;
+    return state.workspaces.map(ws => {
+      const live = ws.rows.filter(r => !r.isShell || r.serving);
+      return `
+        <section class="m-card">
+          <div class="m-card-head">
+            <b>${esc(ws.name)}</b>
+            <span>${esc(ws.path)}</span>
+            <span class="grow"></span>
+            <span>${live.length} active</span>
+          </div>
+          ${live.map(r => {
+            const statClass = r.serving ? 'serving' : r.status;
+            const sp = spriteCanvasTag(r.provider, r.status, 16, undefined, true);
+            return `
+              <div class="m-row${r.id === state.activeSideRow ? ' active' : ''}" data-hue="${r.hue || ''}" data-side-row="${r.id}">
+                ${rs === 'beacon-first' && r.hue ? '<i class="beacon-dot xs"></i>' : ''}
+                ${rs !== 'right-status' ? sp : (r.hue ? '<i class="beacon-dot xs"></i>' : `<i class="led-plain ${statClass}"></i>`)}
+                ${r.label ? `<span class="row-tag" style="font:600 10px var(--mono);padding:1px 6px;border-radius:4px;color:var(--beacon-fg);background:color-mix(in srgb,var(--beacon) 15%,transparent)">${esc(r.label)}</span>` : ''}
+                <span class="truncate" style="color:var(--bright);font-weight:500">${esc(r.title)}</span>
+                <span class="grow"></span>
+                <span class="m-telem">${esc(r.model)}</span>
+                <span class="row-stat ${statClass}" style="font:10.5px var(--mono);display:inline-flex;align-items:center;gap:5px;min-width:86px;justify-content:flex-end">
+                  ${rs === 'right-status' ? sp : ''}
+                  <span>${esc(r.statusTxt)}</span>
+                </span>
+              </div>
+            `;
+          }).join('')}
+        </section>
+      `;
+    }).join('');
+  }
+
+  function renderManifoldTimeline() {
+    const rs = state.rowStyle;
+    const allRows = state.workspaces.flatMap(ws => ws.rows.filter(r => !r.isShell || r.serving).map(r => ({ ...r, wsName: ws.name })));
+    return `
+      <section class="tl-card">
+        <div class="tl-head">
+          <span>PANE TIMELINE (${allRows.length} lanes · 24h)</span>
+          <div style="display:flex;justify-content:space-between">
+            <span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>Now</span>
+          </div>
+        </div>
+        ${allRows.map(r => {
+          const sp = spriteCanvasTag(r.provider, r.status, 14, undefined, true);
+          return `
+            <div class="tl-lane" data-hue="${r.hue || ''}" data-side-row="${r.id}">
+              <div class="tl-lane-meta">
+                ${rs === 'beacon-first' && r.hue ? '<i class="beacon-dot xs"></i>' : ''}
+                ${sp}
+                ${r.label ? `<span style="font:600 10px var(--mono);color:var(--beacon-fg);flex:none">${esc(r.label)}</span>` : ''}
+                <span class="truncate" style="opacity:.82">${esc(r.title)}</span>
+              </div>
+              <div class="tl-track">
+                ${(r.bands || []).map(([a, b, kind]) => `
+                  <span class="tl-bar ${kind || r.provider}" style="left:${a}%;width:${Math.max(2, b - a)}%"></span>
+                `).join('')}
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </section>
+    `;
+  }
+
+  function renderSides() {
+    return `
+      <div class="sides-wrap">
+        <aside class="full-rail" aria-label="Left Workspace Rail">
+          <div class="chief-card">
+            <div class="chief-card-top">
+              ${spriteCanvasTag('gemini', 'running', 16, undefined, false)}
+              <b>Chief</b>
+              <span class="grow"></span>
+              <span class="ws-badge blue">2</span>
+              <span class="chief-kbd">⌘0</span>
+            </div>
+            <div class="chief-card-sub">
+              <span>agy · ~</span>
+              <span class="grow"></span>
+              <span style="color:var(--amber)">2 running</span>
+              <span>·</span>
+              <span style="color:var(--red)">2 needs input</span>
+            </div>
+          </div>
+
+          ${state.workspaces.map(ws => {
+            const agents = ws.rows.filter(r => !r.isShell);
+            const shells = ws.rows.filter(r => r.isShell);
+            return `
+              <section class="full-ws${ws.selected ? ' selected' : ''}">
+                <div class="full-ws-head">
+                  <span class="full-ws-idx">${ws.index}</span>
+                  <span class="full-ws-title truncate">${esc(ws.name)}</span>
+                  ${ws.badge ? `<span class="ws-badge ${ws.badge.kind}">${ws.badge.text}</span>` : ''}
+                </div>
+                <div class="full-ws-sub truncate">${esc(ws.path)}</div>
+                ${agents.map(renderSideRow).join('')}
+                ${shells.length ? `<div class="ws-sep"></div>${shells.map(renderSideRow).join('')}` : ''}
+              </section>
+            `;
+          }).join('')}
+        </aside>
+
+        <section class="manifold-side" aria-label="Right Manifold Side Panel">
+          <div class="m-bar">
+            <span class="mono" style="font-size:10.5px;color:var(--subtle);margin-right:4px">RIGHT SIDE PANEL</span>
+            <button class="m-tab" data-mtab="briefing" aria-pressed="${state.manifoldTab === 'briefing'}">Briefing</button>
+            <button class="m-tab" data-mtab="timeline" aria-pressed="${state.manifoldTab === 'timeline'}">Timeline</button>
+            <span class="grow"></span>
+            <span class="mono" style="font-size:10.5px;color:var(--subtle)">Idle rows: ${state.calmIdle ? 'Static (calm)' : 'Animated'}</span>
+          </div>
+          <div class="m-scroll">
+            ${state.manifoldTab === 'briefing' ? renderManifoldBriefing() : renderManifoldTimeline()}
+          </div>
+        </section>
+      </div>
+    `;
+  }
+
+  function renderCast() {
+    return `
+      <div class="cast-wrap">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <span class="mono" style="font-size:11px;color:var(--subtle)">Preview state across all characters:</span>
+          <div class="state-pills">
+            ${[
+              ['ready', 'Ready (calm idle + blink)'],
+              ['running', 'Working (active loop)'],
+              ['approve', 'Needs Input (alert!)'],
+              ['done', 'Unread / Done (^ ^ sparkle)'],
+            ].map(([k, lbl]) => `
+              <button class="state-pill" data-cast-state="${k}" aria-pressed="${state.castState === k}">${lbl}</button>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="cast-grid">
+          ${CAST_INFO.map(c => {
+            const variants = SPRITE_SETS[c.key];
+            const vIdx = state.variant[c.key] || 0;
+            return `
+              <article class="cast-card">
+                <div class="cast-head">
+                  <div class="cast-stage">
+                    ${spriteCanvasTag(c.key, state.castState, 48)}
+                  </div>
+                  <div>
+                    <div class="cast-provider" style="color:${c.color}">${c.provider}</div>
+                    <div class="cast-name">${variants[vIdx].name}</div>
+                    <p class="cast-bio">${c.bio}</p>
+                  </div>
+                </div>
+
+                ${variants.length > 1 ? `
+                  <div class="variant-row">
+                    ${variants.map((v, i) => `
+                      <button class="variant-btn" data-var-prov="${c.key}" data-var-idx="${i}" aria-pressed="${vIdx === i}">
+                        ${spriteCanvasTag(c.key, state.castState, 24, i)}
+                        <span>${v.name}</span>
+                      </button>
+                    `).join('')}
+                  </div>
+                ` : ''}
+
+                <div class="scale-strip">
+                  <div class="scale-sample">${spriteCanvasTag(c.key, state.castState, 12)}<span>12px rail</span></div>
+                  <div class="scale-sample">${spriteCanvasTag(c.key, state.castState, 16)}<span>16px tab/cockpit</span></div>
+                  <div class="scale-sample">${spriteCanvasTag(c.key, state.castState, 20)}<span>20px bay</span></div>
+                  <div class="scale-sample">${spriteCanvasTag(c.key, state.castState, 24)}<span>24px chip</span></div>
+                </div>
+              </article>
+            `;
+          }).join('')}
+        </div>
+
+        <div class="cast-notes">
+          <div class="cast-note">
+            <h3>Zero CPU / Battery Cost</h3>
+            <p>Each sprite is a tiny 12×12 integer-pixel grid stepping at ~2–4 FPS (only 2–3 frames per state, static when <code>prefers-reduced-motion</code> is on) — negligible overhead even with 12 panes open.</p>
+          </div>
+          <div class="cast-note">
+            <h3>Orthogonal to Beacon Color</h3>
+            <p>Your <b>Beacon</b> (top header dot + label) identifies <em>what the pane is working on</em> (Chengyu, iOS, Vite). The <b>Pixel Sprite</b> identifies <em>which AI provider &amp; state</em> is inside it (Gemini, Codex, Claude, Shell).</p>
+          </div>
+          <div class="cast-note">
+            <h3>Click Variants Live</h3>
+            <p>Pick your favorite silhouette above (e.g., Starlet vs Prism Cat, Hexbot vs Sprocket, Pip vs Ember) — your picks carry straight into the 6-Pane Placement view!</p>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderPane(p) {
+    const pl = state.placement;
+    const isActive = p.id === state.activeId;
+    const sp16 = spriteCanvasTag(p.provider, p.status, 16);
+    const sp20 = spriteCanvasTag(p.provider, p.status, 20);
+
+    return `
+      <section class="leaf${isActive ? ' active' : ''}" data-hue="${p.hue}" data-select="${p.id}">
+        <div class="tab-row">
+          <span class="beacon-chip">
+            <i class="beacon-dot"></i>
+            <b>${esc(p.label)}</b>
+          </span>
+          ${pl === 'tab-left' ? sp16 : ''}
+          <span class="tab-name truncate">${esc(p.tab)}</span>
+          <div class="grow"></div>
+          <span class="leaf-state ${p.status}">
+            ${pl === 'tab-right' ? sp16 : '<i class="sdot"></i>'}
+            <span>${esc(p.statusTxt)}</span>
+          </span>
+        </div>
+
+        <div class="term-body">${p.text}</div>
+
+        <div class="cockpit${p.overdrive ? ' overdrive' : ''}${pl === 'cockpit-bay' ? ' tall' : ''}">
+          ${(pl === 'cockpit-left' || pl === 'synced') ? sp16 : ''}
+          <span class="c-model">${esc(p.model)}</span>
+          <span class="c-eff ${p.provider}">${esc(p.effort)}</span>
+          ${p.status === 'approve' ? '<span class="c-pill red">needs input</span>' : '<span class="c-pill">auto</span>'}
+          <span class="c-ctx">${esc(p.ctx)}</span>
+          ${pl === 'cockpit-bay' ? `<span class="sprite-bay">${sp20}</span>` : ''}
+        </div>
+      </section>
+    `;
+  }
+
+  function renderPlacement() {
+    const showRailSprites = state.placement === 'synced';
+    return `
+      <aside class="sim-rail">
+        <div class="ws-card">
+          <div class="ws-head">
+            <b>Kanso</b>
+            <span>6 panes</span>
+          </div>
+          ${state.panes.map(p => `
+            <button class="rail-row${p.id === state.activeId ? ' active' : ''}" data-hue="${p.hue}" data-select="${p.id}">
+              <i class="beacon-dot xs"></i>
+              ${showRailSprites ? spriteCanvasTag(p.provider, p.status, 14) : ''}
+              <span class="rail-lbl">${esc(p.label)}</span>
+              <span class="truncate" style="opacity:.62">${esc(p.tab)}</span>
+              <span class="rail-stat ${p.status}">${esc(p.statusTxt.split(' · ')[0])}</span>
+            </button>
+          `).join('')}
+        </div>
+
+        <div class="placement-legend">
+          <b>How the two signals pair:</b><br/>
+          • <b>Top Beacon</b> = task topic (Chengyu, iOS, Review)<br/>
+          • <b>Pixel Character</b> = agent provider + live posture<br/><br/>
+          Switch to <b>Character Cast</b> above to pick between <em>Starlet / Prism Cat</em>, <em>Hexbot / Sprocket</em>, and <em>Pip / Ember</em>.
+        </div>
+      </aside>
+
+      <div class="canvas-wrap">
+        <div class="split-grid">
+          <div class="row-top">${state.panes.slice(0, 3).map(renderPane).join('')}</div>
+          <div class="row-bot">${state.panes.slice(3, 6).map(renderPane).join('')}</div>
+        </div>
+      </div>
+    `;
+  }
+
+  function drawAllSprites() {
+    const canvases = document.querySelectorAll('canvas.sprite');
+    for (const cv of canvases) {
+      const prov = cv.dataset.spProvider;
+      const anim = cv.dataset.spState;
+      const size = Number(cv.dataset.spSize);
+      const isCalm = cv.dataset.spCalm === '1' && state.calmIdle && anim === 'ready';
+      const vIdx = cv.dataset.spVariant !== undefined ? Number(cv.dataset.spVariant) : (state.variant[prov] || 0);
+      const set = SPRITE_SETS[prov][vIdx].frames;
+      const frames = set[anim] || set.ready;
+      const speed = anim === 'running' ? 1 : anim === 'approve' ? 1 : 2;
+      const idx = (state.paused || isCalm) ? 0 : Math.floor(state.tick / speed) % frames.length;
+      const ctx = cv.getContext('2d');
+      ctx.clearRect(0, 0, size, size);
+      const scale = size / 12;
+      drawGrid(ctx, frames[idx], PALETTES[prov], scale);
+    }
+  }
+
+  function render() {
+    document.body.classList.toggle('squint', state.squint);
+    document.getElementById('viewSides').setAttribute('aria-pressed', String(state.view === 'sides'));
+    document.getElementById('viewPlace').setAttribute('aria-pressed', String(state.view === 'place'));
+    document.getElementById('viewCast').setAttribute('aria-pressed', String(state.view === 'cast'));
+    document.getElementById('rowSeg').style.display = state.view === 'sides' ? 'inline-flex' : 'none';
+    document.getElementById('placeSeg').style.display = state.view === 'place' ? 'inline-flex' : 'none';
+    document.getElementById('btnCalm').setAttribute('aria-pressed', String(state.calmIdle));
+    document.getElementById('btnSquint').setAttribute('aria-pressed', String(state.squint));
+    document.getElementById('btnPause').setAttribute('aria-pressed', String(state.paused));
+    document.querySelectorAll('[data-place]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.place === state.placement)));
+    document.querySelectorAll('[data-row-style]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.rowStyle === state.rowStyle)));
+
+    const info = document.getElementById('infobar');
+    if (state.view === 'sides') {
+      const m = ROW_STYLES[state.rowStyle];
+      info.innerHTML = `<span class="tag">${m.tag}</span><b>${m.title}</b><span>— ${m.desc}</span>`;
+    } else if (state.view === 'place') {
+      const m = PLACEMENTS[state.placement];
+      info.innerHTML = `<span class="tag">${m.tag}</span><b>${m.title}</b><span>— ${m.desc}</span>`;
+    } else {
+      info.innerHTML = `<span class="tag">CAST</span><b>Pick your favorite silhouette per provider</b><span>— 12×12 crisp pixel sprites with 4 alive posture states (Ready, Working, Needs Input, Unread).</span>`;
+    }
+
+    document.getElementById('stage').innerHTML =
+      state.view === 'sides' ? renderSides()
+      : state.view === 'place' ? renderPlacement()
+      : renderCast();
+    drawAllSprites();
+  }
+
+  // Events
+  document.getElementById('viewSides').onclick = () => { state.view = 'sides'; render(); };
+  document.getElementById('viewPlace').onclick = () => { state.view = 'place'; render(); };
+  document.getElementById('viewCast').onclick = () => { state.view = 'cast'; render(); };
+  document.querySelectorAll('[data-row-style]').forEach(b => b.onclick = () => {
+    state.rowStyle = b.dataset.rowStyle;
+    state.view = 'sides';
+    render();
+  });
+  document.querySelectorAll('[data-place]').forEach(b => b.onclick = () => {
+    state.placement = b.dataset.place;
+    state.view = 'place';
+    render();
+  });
+  document.getElementById('btnCalm').onclick = () => { state.calmIdle = !state.calmIdle; render(); };
+  document.getElementById('btnSquint').onclick = () => { state.squint = !state.squint; render(); };
+  document.getElementById('btnPause').onclick = () => { state.paused = !state.paused; render(); };
+  document.getElementById('btnCycle').onclick = () => {
+    const order = ['running', 'approve', 'done', 'ready'];
+    const labels = { running: 'Working · 1m', approve: 'Needs input', done: 'Unread', ready: 'Ready · 3m' };
+    const sideLabels = { running: 'running · 1m', approve: 'needs input', done: 'unread', ready: 'ready · 3m' };
+    state.panes.forEach(p => {
+      if (p.provider === 'shell') return;
+      const next = order[(order.indexOf(p.status) + 1) % order.length];
+      p.status = next;
+      p.statusTxt = labels[next];
+    });
+    state.workspaces.forEach(ws => ws.rows.forEach(r => {
+      if (r.isShell) return;
+      const next = order[(order.indexOf(r.status) + 1) % order.length];
+      r.status = next;
+      r.statusTxt = sideLabels[next];
+    }));
+    render();
+  };
+
+  document.getElementById('stage').addEventListener('click', e => {
+    const cs = e.target.closest('[data-cast-state]');
+    if (cs) { state.castState = cs.dataset.castState; render(); return; }
+    const vb = e.target.closest('[data-var-prov]');
+    if (vb) {
+      state.variant[vb.dataset.varProv] = Number(vb.dataset.varIdx);
+      render();
+      return;
+    }
+    const mt = e.target.closest('[data-mtab]');
+    if (mt) { state.manifoldTab = mt.dataset.mtab; render(); return; }
+    const sr = e.target.closest('[data-side-row]');
+    if (sr) { state.activeSideRow = sr.dataset.sideRow; render(); return; }
+    const sel = e.target.closest('[data-select]');
+    if (sel) { state.activeId = sel.dataset.select; render(); }
+  });
+
+  // Gentle 320ms pixel animation heartbeat (~3 FPS — crisp pixel-art cadence, near-zero CPU)
+  setInterval(() => {
+    if (!state.paused) {
+      state.tick += 1;
+      drawAllSprites();
+    }
+  }, 320);
+
+  render();
+})();
+</script>
+</body>
+</html>

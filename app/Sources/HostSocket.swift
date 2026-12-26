@@ -34,7 +34,7 @@ extension Desktop {
                     try self.supervisor.accept(body,pid:pid)
                     response.complete(.success(try self.coreRequest(op,body)))
                 } else if op == "bus" {
-                    try self.agentRequest(body) { result in
+                    try self.agentRequest(body,pid:pid) { result in
                         if let error = result["error"] as? String { response.complete(.failure(LocalRejection(error))) }
                         else { response.complete(.success(result)) }
                     }
@@ -44,29 +44,198 @@ extension Desktop {
         return try response.read()
     }
 
-    private func agentRequest(_ data:JSON,reply:@escaping (JSON)->Void) throws {
+    private func agentRequest(_ data:JSON,pid:pid_t,reply:@escaping (JSON)->Void) throws {
+        let agentMethods = ["peers","inbox","send","claim","reply","cancel","memory_wake","memory_zoom","memory_recall","memory_note"]
+        let cliMemoryMethods = ["memory_wake","memory_zoom","memory_recall","memory_note"]
+        let chiefOnlyMethods = ["fleet_status","fleet_memory","tail_pane","chief_stage_prompt"]
         guard let key = data["surface"] as? String, let p = panes[key], !p.closed,
-              let workspace = layout.spaces.first(where:{$0.tree.all.contains(key)}),
-              cooperate.contains(workspace.key), let name = data["method"] as? String,
-              ["peers","inbox","send","claim","reply","cancel"].contains(name),
-              p.activeOwner, !p.state.stale, !p.state.launch.isEmpty, data["launch"] as? String == p.state.launch,
-              let args = data["args"] as? JSON else { throw LocalRejection("cooperation_disabled") }
-        let incarnation = p.state.incarnation
-        supervisor.call(["type":"agent","workspace":workspace.key,"actor":key,"incarnation":String(incarnation),
-                         "method":name,"args":args,"cut":String(journal.seq)]) { [weak self] result in
-            guard let self, let pane = self.panes[key], pane.state.incarnation == incarnation,
-                  self.cooperate.contains(workspace.key), pane.activeOwner else { reply(["error":"revoked"]); return }
-            reply(result)
+              let name = data["method"] as? String, let args = data["args"] as? JSON else {
+            throw LocalRejection("cooperation_disabled")
         }
+        if key == chiefKey {
+            try chiefSocketRequest(p, name:name, args:args, data:data, pid:pid, reply:reply)
+            return
+        }
+        if chiefOnlyMethods.contains(name) { throw LocalRejection("chief_only") }
+        guard let workspace = layout.spaces.first(where:{$0.tree.all.contains(key)}),
+              cooperate.contains(workspace.key) else { throw LocalRejection("cooperation_disabled") }
+        let incarnation = p.state.incarnation
+        guard let policy = cooperationIDs[workspace.key], !policy.isEmpty else { throw LocalRejection("cooperation_disabled") }
+        func stillGranted(_ host:Desktop) -> Bool {
+            host.cooperate.contains(workspace.key) && host.cooperationIDs[workspace.key] == policy &&
+            host.layout.spaces.contains { $0.key == workspace.key && $0.tree.all.contains(key) }
+        }
+        if agentMethods.contains(name), p.activeOwner, !p.state.stale, !p.state.launch.isEmpty,
+           data["launch"] as? String == p.state.launch {
+            supervisor.call(["type":"agent","workspace":workspace.key,"actor":key,"incarnation":String(incarnation),
+                             "method":name,"args":args,"cut":String(journal.seq),"policy":policy]) { [weak self] result in
+                guard let self, let pane = self.panes[key], pane.state.incarnation == incarnation,
+                      stillGranted(self), pane.activeOwner else { reply(["error":"revoked"]); return }
+                reply(result)
+            }
+            return
+        }
+        if cliMemoryMethods.contains(name), data["cap"] as? String == p.cap {
+            let info = geju_peer(pid)
+            guard info.birth != 0, let ttyName = p.view.tty, info.tty == geju_tty("/dev/"+ttyName) else {
+                throw LocalRejection("unauthorized")
+            }
+            supervisor.call(["type":"cli","workspace":workspace.key,"actor":key,"incarnation":String(incarnation),
+                             "method":name,"args":args,"cut":String(journal.seq),"policy":policy]) { [weak self] result in
+                guard let self, let pane = self.panes[key], pane.state.incarnation == incarnation,
+                      stillGranted(self) else { reply(["error":"revoked"]); return }
+                reply(result)
+            }
+            return
+        }
+        throw LocalRejection("cooperation_disabled")
+    }
+
+    private func chiefSocketRequest(_ p:Pane,name:String,args:JSON,data:JSON,pid:pid_t,reply:@escaping (JSON)->Void) throws {
+        let incarnation = p.state.incarnation
+        let asAgent = p.activeOwner && !p.state.stale && !p.state.launch.isEmpty && data["launch"] as? String == p.state.launch
+        let asShell:Bool = {
+            guard data["cap"] as? String == p.cap else { return false }
+            let info = geju_peer(pid)
+            guard info.birth != 0, let ttyName = p.view.tty else { return false }
+            return info.tty == geju_tty("/dev/"+ttyName)
+        }()
+        guard asAgent || asShell else { throw LocalRejection("unauthorized") }
+
+        switch name {
+        case "fleet_status":
+            let spaces:[JSON] = layout.spaces.map { w in
+                let wsPanes:[JSON] = w.tree.all.compactMap { sid in
+                    guard let pane = panes[sid] else { return nil }
+                    var proj = pane.projection(alias:layout.names[sid],beacon:layout.beacon(for:sid),forCore:false)
+                    proj["workspace"] = w.key
+                    return proj
+                }
+                return ["id":w.key,"name":w.name,"home":w.home,"cooperate":cooperate.contains(w.key),
+                        "active":w.active,"panes":wsPanes]
+            }
+            reply(["guardrail":layout.resolvedChiefGuardrail,"stagedCount":chiefStaged.count,
+                   "currentWorkspace":current.key,"workspaces":spaces])
+        case "tail_pane":
+            guard let targetKey = args["surface"] as? String, targetKey != chiefKey,
+                  let targetPane = panes[targetKey], !targetPane.closed,
+                  let workspace = layout.spaces.first(where:{ $0.tree.all.contains(targetKey) }) else {
+                throw LocalRejection("unknown_surface")
+            }
+            let rawRows = (args["rows"] as? Int) ?? Int(args["rows"] as? String ?? "") ?? 80
+            let rows = min(250, max(1, rawRows))
+            let time = mono()
+            guard time >= targetPane.lastRemote + 40_000_000 else { throw LocalRejection("slow_down") }
+            targetPane.lastRemote = time
+            guard let (bytes, _) = targetPane.view.vtTail(rows:rows) else { throw LocalRejection("no_snapshot") }
+            let rawText = String(decoding:bytes,as:UTF8.self)
+            let stripped = Self.stripAnsiForChief(rawText,maxBytes:24_000)
+            reply(["surface":targetKey,"workspace":workspace.key,"workspaceName":workspace.name,
+                   "title":layout.names[targetKey] ?? targetPane.name,"rows":rows,"tainted":true,"text":stripped])
+        case "chief_stage_prompt":
+            guard let targetKey = args["surface"] as? String, targetKey != chiefKey,
+                  let targetPane = panes[targetKey], !targetPane.closed,
+                  let workspace = layout.spaces.first(where:{ $0.tree.all.contains(targetKey) }) else {
+                throw LocalRejection("unknown_surface")
+            }
+            guard let rawText = args["text"] as? String, DraftGate.safe(rawText) else {
+                throw LocalRejection("invalid_text")
+            }
+            let reason = clean(args["reason"] as? String ?? "",limit:200)
+            let guardrail = layout.resolvedChiefGuardrail
+            if guardrail == "observe" { throw LocalRejection("guardrail_observe_only") }
+            if guardrail == "direct", targetPane.canReceiveDraft {
+                targetPane.session.human()
+                targetPane.view.pasteText(rawText)
+                changed("chief_direct",targetKey)
+                inform("Chief drafted a prompt in “\(clean(layout.names[targetKey] ?? targetPane.name,limit:48))” (unsubmitted).")
+                reply(["staged":false,"delivered":true,"guardrail":"direct","surface":targetKey,"workspace":workspace.key])
+                return
+            }
+            let now = nowMs()
+            chiefStaged.removeAll { $0.expiresAt <= now }
+            guard chiefStaged.count < 12 else { throw LocalRejection("review_queue_full") }
+            let dispatch = ChiefStagedDispatch(
+                id:id(), workspace:workspace.key, workspaceName:workspace.name,
+                target:targetKey, targetName:clean(layout.names[targetKey] ?? targetPane.name,limit:72),
+                incarnation:targetPane.state.incarnation, text:rawText, reason:reason,
+                createdAt:now, expiresAt:now + 120_000
+            )
+            chiefStaged.append(dispatch)
+            schedule()
+            inform("Chief staged a prompt for “\(dispatch.targetName)”. Review in Command Deck.")
+            reply(["staged":true,"id":dispatch.id,"guardrail":guardrail,"surface":targetKey,"workspace":workspace.key,
+                   "note":guardrail == "direct" ? "Target pane was busy or prompt non-empty; staged for approval." : "Waiting for founder approval in Chief Command Deck."])
+        case "fleet_memory","memory_wake","memory_zoom","memory_recall","memory_note":
+            let guardrail = layout.resolvedChiefGuardrail
+            if name == "memory_note" && guardrail == "observe" {
+                throw LocalRejection("guardrail_observe_only")
+            }
+            let requestedWorkspace = args["workspace"] as? String ?? ""
+            supervisor.call(["type":"chief","workspace":requestedWorkspace,"actor":p.key,"incarnation":String(incarnation),
+                             "guardrail":guardrail,"method":name,"args":args,"cut":String(journal.seq)]) { [weak self] result in
+                guard let self, let pane = self.panes[p.key], pane.state.incarnation == incarnation,
+                      (!asAgent || pane.activeOwner) else { reply(["error":"revoked"]); return }
+                reply(result)
+            }
+        default:
+            throw LocalRejection("unsupported_method")
+        }
+    }
+
+    static func stripAnsiForChief(_ raw:String, maxBytes:Int) -> String {
+        // Strip CSI / OSC / single-char ESC sequences and unsafe control chars while preserving newlines & tabs.
+        var out = ""
+        out.reserveCapacity(min(raw.utf8.count, maxBytes))
+        var i = raw.startIndex
+        while i < raw.endIndex && out.utf8.count < maxBytes {
+            let ch = raw[i]
+            if ch == "\u{1b}" {
+                let next = raw.index(after:i)
+                if next < raw.endIndex {
+                    let c = raw[next]
+                    if c == "[" {
+                        var j = raw.index(after:next)
+                        while j < raw.endIndex {
+                            let scalar = raw[j].unicodeScalars.first?.value ?? 0
+                            j = raw.index(after:j)
+                            if (0x40...0x7E).contains(scalar) { break }
+                        }
+                        i = j; continue
+                    } else if c == "]" {
+                        var j = raw.index(after:next)
+                        while j < raw.endIndex {
+                            if raw[j] == "\u{07}" { j = raw.index(after:j); break }
+                            if raw[j] == "\u{1b}" {
+                                let k = raw.index(after:j)
+                                if k < raw.endIndex && raw[k] == "\\" { j = raw.index(after:k); break }
+                            }
+                            j = raw.index(after:j)
+                        }
+                        i = j; continue
+                    } else {
+                        i = raw.index(after:next); continue
+                    }
+                }
+                i = next; continue
+            }
+            let scalar = ch.unicodeScalars.first?.value ?? 0
+            if ch == "\n" || ch == "\t" || (scalar >= 0x20 && scalar != 0x7F && !(0x80...0x9F).contains(scalar)) {
+                out.append(ch)
+            }
+            i = raw.index(after:i)
+        }
+        return out
     }
 
     private func shellRequest(_ op:String,_ data:JSON,pid:pid_t) throws -> JSON {
         guard let key = data["surface"] as? String, let p = panes[key], !p.closed else { throw LocalRejection("unknown_surface") }
         if op == "hook" {return try hook(p,data,pid:pid)}
+        if op == "briefResult" { return try briefResult(p,data,pid:pid) }
         if op == "decision" {return try collectDecision(p,data,pid:pid)}
         let shell = data["cap"] as? String == p.cap
         if op == "status", shell || (!p.state.launch.isEmpty && data["launch"] as? String == p.state.launch) {
-            return p.projection(alias:layout.names[key],forCore:false)
+            return p.projection(alias:layout.names[key],beacon:layout.beacon(for:key),forCore:false)
         }
         let info = geju_peer(pid)
         guard shell, info.birth != 0, let name = p.view.tty, info.tty == geju_tty("/dev/"+name) else {
@@ -83,9 +252,10 @@ extension Desktop {
             p.remote = nil
             p.notice = ""
             changed("bind",key)
-            let cooperateHere = layout.spaces.contains { cooperate.contains($0.key) && $0.tree.all.contains(key) }
-            let reviewHere = layout.spaces.contains { toolGrants[$0.key] != nil && $0.tree.all.contains(key) }
-            return ["cooperate":cooperateHere,"incarnation":String(p.state.incarnation),"review":reviewHere]
+            let isChiefPane = key == chiefKey
+            let cooperateHere = isChiefPane || layout.spaces.contains { cooperate.contains($0.key) && $0.tree.all.contains(key) }
+            let reviewHere = !isChiefPane && layout.spaces.contains { toolGrants[$0.key] != nil && $0.tree.all.contains(key) }
+            return ["cooperate":cooperateHere,"chief":isChiefPane,"incarnation":String(p.state.incarnation),"review":reviewHere]
         case "prompt":
             guard let parent = data["parent"] as? Int32, parent == info.parent, parent > 1 else { throw LocalRejection("invalid_parent") }
             p.shell = parent
@@ -101,21 +271,29 @@ extension Desktop {
         case "ready": return windowState(forCore:true)
         case "ping": return ["seq":String(journal.seq)]
         case "snapshot": return windowState(forCore:true)
+        case "activity":
+            guard let after=UInt64(data["after"] as? String ?? ""),
+                  let through=UInt64(data["through"] as? String ?? "") else { throw LocalRejection("bad_range") }
+            return try activity.page(after:after,through:through)
         case "replay":
             guard let after = UInt64(data["after"] as? String ?? ""),
                   let entries = journal.after(after,epoch:data["epoch"] as? String ?? "") else { return ["gap":true] }
             return ["seq":String(journal.seq),"events":entries,"gap":false]
         case "project":
             guard let value = data["body"] as? JSON else { throw LocalRejection("bad_board") }
-            board = value
+            let applicable = data["current"] == nil || (data["current"] as? String == current.key &&
+                data["chiefScope"] as? String == (mode == "chief" ? chiefScope : nil))
+            if applicable { board = value }
             if supervisor.phase == .starting {
                 // The first projection proves SQLite opened and accepted the cut.
                 supervisor.ready()
                 if data["seq"] as? String != String(journal.seq) { supervisor.invalidate() }
             }
+            let wasRunning = relayRunning
             relayRunning = value["relayRunning"] as? Bool == true && !relayWorkspace.isEmpty
-            schedule()
-            return [:]
+            if !applicable { supervisor.invalidate() }
+            if !supportsPatches || mode != "terminal" || wasRunning != relayRunning { schedule() }
+            return ["applied":applicable]
         case "reply": supervisor.reply(data); return [:]
         case "info":
             if let message = data["text"] as? String { inform(message) }
@@ -164,22 +342,59 @@ extension Desktop {
 
     private func readSurface(_ op:String,_ p:Pane,_ data:JSON) throws -> JSON {
         let ring = p.view.context.output
-        ring.renew()
         if op == "read" {
             guard let cursor = UInt64(data["cursor"] as? String ?? "") else { throw LocalRejection("bad_cursor") }
-            let chunk = ring.read(after:cursor,credit:data["credit"] as? Int ?? 0)
+            let credit = data["credit"] as? Int ?? 0
             let grid = p.view.grid
+            if credit<=0 {
+                let head=ring.mark().offset
+                return ["gap":cursor>head,"cursor":String(min(cursor,head)),"head":String(head),
+                        "cols":grid.0,"rows":grid.1,"_binary":Data()]
+            }
+            ring.renew()
+            let chunk = ring.read(after:cursor,credit:credit)
             return ["gap":chunk.gap,"cursor":String(chunk.next),"head":String(chunk.head),
                     "cols":grid.0,"rows":grid.1,"_binary":chunk.bytes]
         }
         let time = mono()
+        let limit = data["rows"] as? Int ?? 250
+        let conditional = data["conditional"] as? Bool == true
+        func scope() -> RelayScreens.Scope {
+            let (cols,rows)=p.view.grid
+            return RelayScreens.Scope(workspace:relayWorkspace,surface:p.key,incarnation:p.state.incarnation,
+                                      controller:supervisor.generation,limit:limit,cols:cols,rows:rows)
+        }
+        let base = conditional ? relayScreens.base(scope(),request:data,at:time) : nil
+        func eligible() -> Bool {
+            relayControl && p.activeOwner && p.state.recent(at:nowMs()) &&
+                p.state.pending.isEmpty && p.state.execution != .unknown
+        }
+        if let base, ring.mark().offset==base.cursor {
+            let allowed=eligible()
+            if !allowed { p.remote=nil }
+            var answer=base.header
+            answer["unchanged"]=true
+            if !allowed && data["permit"] == nil { return answer }
+            // Never infer a usable permit from matching bytes. Recheck the
+            // original grant, output cut and all input authority revisions.
+            if allowed, let ticket=p.remote, ticket.nonce==data["permit"] as? String,
+               ticket.expires>time+10_000_000_000, ticket.snapshot.output==base.cursor, ticket.snapshot==stamp(p) {
+                answer["permit"]=ticket.nonce
+                return answer
+            }
+        }
         // Bound the cost of libghostty's atomic screen and sequence capture.
         guard time >= p.lastRemote+40_000_000 else { throw LocalRejection("slow_down") }
         p.lastRemote = time
-        guard let (text,cut) = p.view.vtTail(rows:data["rows"] as? Int ?? 250) else { throw LocalRejection("no_snapshot") }
-        let (cols,rows) = p.view.grid
-        var answer:JSON = ["cursor":String(cut),"cols":cols,"rows":rows,"_binary":text]
-        if relayControl, p.activeOwner, p.state.recent(at:nowMs()), p.state.pending.isEmpty, p.state.execution != .unknown {
+        guard let (text,cut) = p.view.vtTail(rows:limit) else { throw LocalRejection("no_snapshot") }
+        let current=scope()
+        var answer:JSON
+        if conditional {
+            answer=try relayScreens.capture(current,text,cursor:cut,from:base,at:time)
+        } else {
+            answer=["cursor":String(cut),"cols":current.cols,"rows":current.rows,"_binary":text]
+        }
+        if eligible() {
             let snapshot = stamp(p)
             if snapshot.output == cut {
                 if p.remote?.snapshot != snapshot || (p.remote?.expires ?? 0) <= time+10_000_000_000 {
@@ -187,7 +402,7 @@ extension Desktop {
                 }
                 answer["permit"] = p.remote?.nonce
             }
-        }
+        } else { p.remote=nil }
         return answer
     }
     private func operate(_ op:String,_ p:Pane,_ body:JSON) throws -> JSON {
@@ -198,7 +413,7 @@ extension Desktop {
               p.state.execution != .unknown, t >= p.state.lastHuman+1_500_000_000,
               !p.view.hasMarkedText(), ticket.snapshot == stamp(p) else { throw LocalRejection("stale_snapshot") }
         if op == "text" {
-            guard p.state.workers.isEmpty, p.state.backgroundTasks==0, p.state.execution == .idle,
+            guard p.state.activeWorkers == 0, p.state.backgroundTasks==0, p.state.execution == .idle,
                   let value = body["text"] as? String, DraftGate.safe(value), p.view.hasEmptyPrompt,
                   !body.keys.contains("submit") else { throw LocalRejection("draft_unverified") }
             p.session.human()
@@ -206,7 +421,7 @@ extension Desktop {
         } else {
             let allowed:[String:UInt16] = ["left":123,"right":124,"down":125,"up":126,"escape":53,"esc":53,"ctrl+c":8,"tab":48]
             let key = (body["key"] as? String ?? "").lowercased()
-            guard let code = allowed[key], (p.state.execution == .idle || ["escape","esc","ctrl+c"].contains(key)) else {
+            guard let code = allowed[key], (p.state.idleWithoutWorkers || ["escape","esc","ctrl+c"].contains(key)) else {
                 throw LocalRejection("local_key_required")
             }
             p.session.human()
@@ -219,18 +434,21 @@ extension Desktop {
         return ["accepted":true]
     }
 
-    func stageDraft(_ key:String,text:String) {
-        guard let p = panes[key], p.activeOwner, p.state.recent(at:nowMs()), p.state.execution == .idle, p.state.pending.isEmpty,
+    @discardableResult
+    func stageDraft(_ key:String,text:String,stillValid:()->Bool = { true }) -> Bool {
+        guard let p = panes[key], p.canReceiveDraft,
               let draft = p.session.gate.stage(text,for:stamp(p),at:mono()) else {
-            inform("This agent isn’t ready for a draft. Copy the text or open its pane."); return
+            inform("This agent isn’t ready for a draft. Copy the text or open its pane."); return false
         }
         let choice = confirm("Paste this draft into “\(clean(p.name,limit:48))”?","\(draft.text)\n\nThe text will stay unsubmitted. You’ll review it in the terminal.","Paste Draft")
-        guard choice else { p.session.gate.cancel(); return }
-        guard panes[key] === p, p.activeOwner, p.state.recent(at:nowMs()),
+        defer { if p.session.gate.current?.nonce == draft.nonce { p.session.gate.cancel() } }
+        guard choice else { return false }
+        guard stillValid(), panes[key] === p, p.canReceiveDraft,
               let value = p.session.gate.consume(draft.nonce,stamp:stamp(p),state:p.state,emptyDraft:p.view.hasEmptyPrompt,at:mono())
-        else { inform("Couldn’t verify an empty prompt. Copy the draft for manual paste."); return }
+        else { inform("The draft or target changed. No text pasted."); return false }
         p.session.human()
         p.view.pasteText(value)
         reveal(key)
+        return true
     }
 }

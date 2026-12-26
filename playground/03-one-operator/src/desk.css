@@ -1,0 +1,101 @@
+.livebox{--bg:#1b1918;--panel:#242221;--base:#312e2b;--line:#403d38;--muted:#b2ada3;--text:#f6f2e9;--secondary:#d6d0c7;--accent:#c4f38b!important;--good:#c4f38b;--warn:#ffc774;--info:#9cbff1;--hot:#ff9182}
+.livebox .wrap{max-width:1540px;padding-inline:clamp(16px,2.6vw,40px)}
+.livebox .top .wrap{min-height:56px}
+.livebox .chip{font-size:11px}
+.livebox .top .btn{font-size:12px}
+.deskexp{margin-top:10px}
+.deskcontrols,.deskclock,.deskcounts,.deskrail header,.deskshelf header,.sectioncap,.deskhint{display:flex;align-items:center;gap:10px}
+.deskcontrols,.deskrail header,.deskshelf header,.sectioncap,.deskhint{justify-content:space-between}
+.deskcontrols{padding:3px 0 12px;flex-wrap:wrap}
+.deskclock .meter{width:clamp(60px,12vw,196px);height:4px}
+.deskclock b{font:500 15px var(--mono)}
+.deskclock code{color:var(--muted);font-size:12px}
+.deskgrid{display:grid;grid-template-columns:minmax(249px,1fr) minmax(375px,1.5fr) minmax(268px,1fr);gap:13px;min-height:565px;height:clamp(585px,calc(100dvh - 214px),820px)}
+.deskgrid>section{border-radius:13px;border:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.deskgrid>section.worksheet{background:#201e1d}
+.deskrail header,.deskshelf header,.sectioncap{padding:9px 13px;min-height:54px;border-bottom:1px solid var(--line)}
+.deskrail .segments .btn{font-size:12px;padding:4px 10px}
+.deskrail .btn.round.chosen{background:var(--base);color:var(--accent)}
+.deskrows,.shelfbody,.sheetbody{overflow:auto;scrollbar-width:thin;scrollbar-color:#58524b transparent;flex:1}
+.deskrows{padding:0 8px 12px}
+.groupname{padding:9px 10px 5px;font-size:12px;font-weight:630;display:flex;justify-content:space-between;align-items:center;color:#e1dbd2}
+.groupname code{font-size:10.5px;color:var(--muted)}
+.seatgroup+.seatgroup{border-top:1px solid var(--line);margin-top:7px}
+.deskrow{position:relative;display:flex;align-items:center;width:100%;gap:8px;border-radius:6px;padding:6px 10px;font-size:13px;text-align:left}
+.deskrow span{font-weight:495;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.006em}
+.deskrow small{margin-left:auto;font:11px var(--mono);flex-shrink:0;letter-spacing:-.016em}
+.deskrow.picked,.deskrow:hover,.deskrow:focus-visible,.desktape button:hover{background:#ffffff0d}
+.deskrow.picked{box-shadow:inset 2px 0 var(--accent)}
+.deskrow.gate{background:#fba3360d}
+.deskrow.gate.picked{box-shadow:inset 2px 0 var(--warn)}
+.deskrow.dimmer:not(:hover,:focus-visible){opacity:.45}
+.unreadmark{border-radius:50%;width:6px;height:6px;background:currentColor;flex:none}
+.livebox .rush{color:#c6b3e9}.livebox .personal{color:var(--info)}.livebox .sleep{color:var(--muted)}.livebox .new{color:var(--accent)}.livebox .gate{color:var(--warn)}.livebox .uncertain{color:var(--hot)}
+.desksignal{display:inline-flex;font:13px/1 var(--mono);justify-content:center;align-items:center;width:16px;height:16px;flex:none}
+.desksignal.gate,.desksignal.uncertain{border:1px solid;border-radius:5px;font-weight:650;font-size:11px}
+.desksignal.new{font-size:11px}
+.shelfbody{padding:20px 15px 12px}
+.shelfbody>.stack{padding-bottom:19px}
+.shelfbody>.stack+.stack{border-top:1px solid var(--line);padding-top:15px}
+.shelfbody .deskrow{padding-block:9px}
+.shelfbody h3{font-size:22px}
+.shelfbody p{font-size:14px}
+.shelfbody .micro{font-size:10.5px;letter-spacing:.045em}
+.deskchange{display:grid;gap:4px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.deskchange:hover b{color:var(--accent)}
+.deskchange code{color:var(--muted);font-size:11px}
+.scopechip{padding:12px;border-radius:7px;background:var(--base);color:var(--warn);font-size:13px}
+.sheetbody{display:flex;flex-direction:column;justify-content:safe center;gap:clamp(10px,1.7vh,19px);padding:clamp(18px,2vw,33px)}
+.sheetbody h2{font-size:clamp(24px,2.6vw,39px);font-weight:560;letter-spacing:-.048em}
+.sheetbody p{font-size:14px}
+.invoice{padding:12px 0;border-block:1px dashed #524f47;display:grid;gap:11px;font-size:14px}
+.invoice code{font-size:14px}
+.pricechoices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.pricechoices .btn{font:14px var(--mono);padding:13px 5px}
+.pricechoices .chosen{border-color:var(--info);color:var(--info)}
+.scratch{display:grid;gap:7px}
+.scratch span{font-size:13px;display:flex;gap:7px;align-items:center;color:var(--muted)}
+.scratch input{background:var(--base);width:100%}
+.desktape{padding:13px 17px;border-top:1px solid var(--line)}
+.desktape>div:last-child{display:grid;grid-template-columns:repeat(18,1fr);margin:9px 0 0}
+.desktape button{display:grid;place-items:center;height:25px;border-radius:4px}
+.desktape button:nth-child(3n+1):not(:first-child){border-left:1px solid var(--line)}
+.desktape .micro{font-size:10px}
+.deskhint{margin:13px 0;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.deskhint p{font-size:12px}
+.livebox #message{font-size:13px;display:flex;align-items:center;gap:9px;color:var(--accent);padding:4px 0 16px}
+.livebox #message[data-tone=warn]{color:var(--hot)}
+.deskrecap{max-width:1080px;margin:5vh auto}
+@media(max-width:1010px){
+ .deskgrid{grid-template-columns:1fr 1.3fr;grid-template-rows:auto auto;height:auto;min-height:0}
+ .deskgrid .deskrail{grid-column:1/-1;grid-row:2}
+ .deskgrid .deskrows{display:grid;grid-template-columns:1fr 1fr;column-gap:12px;max-height:390px}
+ .seatgroup+.seatgroup{margin:0;border:none}
+ .deskrows>.groupname{grid-column:1/-1}
+ .worksheet{grid-column:2;grid-row:1}
+ .deskshelf{grid-column:1;grid-row:1;max-height:657px}
+ .livebox .top .line{gap:4px}
+ .desktape>div:last-child{grid-template-columns:repeat(9,1fr)}
+ .livebox .sheetbody{gap:12px}
+}
+@media(max-width:700px){
+ .livebox .wrap{padding-inline:11px}
+ .livebox .top .chip,.livebox .top .slash,.livebox .top .line:first-child>b,.livebox .top .btn .icon{display:none}
+ .livebox .top .btn{padding:5px 7px}
+ .deskgrid{grid-template-columns:1fr}
+ .deskgrid .worksheet{grid-column:1;grid-row:2}
+ .deskgrid .deskrail{grid-column:1;grid-row:3}
+ .deskgrid .deskshelf{max-height:380px}
+ .deskgrid .deskrows{grid-template-columns:1fr}
+ .shelfbody{padding:13px}
+ .shelfbody .stack{gap:8px}
+ .shelfbody>.stack:first-child:last-child{padding-bottom:0}
+ .desktape>div:last-child{grid-template-columns:repeat(9,1fr)}
+ .deskcontrols{gap:4px}
+ .deskcontrols .line{gap:4px}
+ .deskcounts{gap:0}
+ .deskclock .meter{display:none}
+ .deskcounts .btn{font-size:11px;padding-inline:4px}
+ .deskhint .line{display:none}
+ .livebox #message{position:sticky;bottom:0;background:var(--bg);padding:10px 8px}
+}

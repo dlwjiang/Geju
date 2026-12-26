@@ -44,6 +44,7 @@ export interface SurfaceSummary {
   type: 'terminal' | 'browser' | 'simulator' | 'agent-session' | 'other';
   role?: SurfaceRole;
   activity?: AgentActivityState;
+  telemetry?: string;
   url?: string;
   columns?: number;
   rows?: number;

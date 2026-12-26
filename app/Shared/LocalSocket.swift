@@ -104,6 +104,15 @@ enum Wire {
         data.append(10)
         try send(fd,data)
     }
+    // Saturation is an explicit refusal before any work was accepted. Never
+    // block the accept queue waiting for a slow client to read this response.
+    static func refuseBusy(_ fd:Int32) {
+        setup(fd)
+        let frame = "{\"ok\":false,\"error\":\"busy\"}\n"
+        frame.withCString { ptr in
+            _ = Darwin.send(fd,ptr,frame.utf8.count,MSG_DONTWAIT)
+        }
+    }
     static func request(_ path:String, _ object:JSON) throws -> JSON {
         let fd = socket(AF_UNIX,SOCK_STREAM,0)
         guard fd >= 0 else { throw SocketFailure.io("socket",errno) }
@@ -163,7 +172,7 @@ final class LocalListener: @unchecked Sendable {
             }
             Wire.setup(fd)
             try Wire.address(path) { Darwin.bind(fd,$0,$1) }
-            guard chmod(path,0o600)==0, fcntl(fd,F_SETFL,O_NONBLOCK)==0, listen(fd,32)==0
+            guard chmod(path,0o600)==0, fcntl(fd,F_SETFL,O_NONBLOCK)==0, listen(fd,96)==0
             else { throw SocketFailure.io("listen",errno) }
         } catch { close(fd); close(lease); throw error }
         self.lease = lease
@@ -176,7 +185,13 @@ final class LocalListener: @unchecked Sendable {
             for _ in 0..<32 {
                 let client = accept(fd,nil,nil)
                 if client < 0 { break }
-                guard self.slots.wait(timeout:.now()) == .success else { close(client); continue }
+                // Give a short burst of hooks a chance to drain. The
+                // controller has its own queue and independent worker slots.
+                guard self.slots.wait(timeout:.now() + .milliseconds(4)) == .success else {
+                    Wire.refuseBusy(client)
+                    close(client)
+                    continue
+                }
                 self.workers.async {
                     defer { close(client); self.slots.signal() }
                     _ = fcntl(client,F_SETFL,0)

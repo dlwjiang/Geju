@@ -6,6 +6,7 @@ mkdir -p .build/swift-cache .build/check
 swift_flags=(-swift-version 5 -module-cache-path .build/swift-cache)
 swiftc "${swift_flags[@]}" -parse-as-library app/Shared/*.swift app/Tests/Traces.swift app/Tests/ProtocolExplorer.swift app/Tests/SharedTests.swift -o .build/check/shared
 .build/check/shared
+bash verification/attention/run.sh
 swiftc "${swift_flags[@]}" app/Shared/*.swift app/CLI/main.swift -o .build/check/geju
 for script in scripts/*.sh; do bash -n "$script"; done
 for file in app/Resources/zsh/.zsh* app/Resources/zsh/.zprofile; do /bin/zsh -n "$file"; done

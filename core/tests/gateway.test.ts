@@ -23,7 +23,11 @@ function simulation(control=false, sessions:SessionRecord[]=[]) {
       if(op==='review'){calls.push({op,...fields});return {ok:true}}
       return host.call(op,fields)
     }
-  },()=>({tickets:[],tasks:[],approvals:[],chat:[],relayRunning:true}),async body=>{calls.push(body);return {ok:true}})
+  },()=>({
+    tickets:[],tasks:[],approvals:[],chat:[],relayRunning:true,
+    memory:{workspace:'project',revision:'0',leafCount:0,liveCount:0,redactedCount:0,nodeCount:0,
+      wakeChars:0,budgetChars:3200,wake:[],roots:[],recent:[],focus:null,matches:null,disclosed:{}}
+  }),async body=>{calls.push(body);return {ok:true}})
   handle.client.update(host.state)
   const {bridge}=handle
   async function http(url:string, body?:Fields, cookie='', extraHeaders:Fields={}) {
@@ -116,6 +120,8 @@ test('interactive phone stages a draft once, scopes actions and forwards a bound
     review:'pending',digest:'confirmed',choice:'deny'})
   assert.equal((await app.http('/api/geju',{action:'askChief',text:'status',workspace:'private',nonce:'u',credentials:'ignored'},cookie)).status,200)
   assert.deepEqual(app.calls[1],{type:'phone',workspace:'project',action:'askChief',text:'status',nonce:'u'})
+  assert.equal((await app.http('/api/geju',{action:'memoryNote',text:'ship v1',workspace:'private',nonce:'m1',seq:'0',mode:'clear'},cookie)).status,200)
+  assert.deepEqual(app.calls[2],{type:'phone',workspace:'project',action:'memoryNote',text:'ship v1',nonce:'m1'})
 })
 
 test('the WebSocket transport emits one close and cannot send after disconnection',()=>{

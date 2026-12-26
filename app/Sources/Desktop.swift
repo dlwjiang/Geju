@@ -4,6 +4,20 @@ import GhosttyKit
 
 final class StageView:NSView {
     override var isFlipped:Bool { true }
+    weak var webView:NSView?
+    weak var trenchOverlay:TrenchOverlay?
+
+    override func hitTest(_ point:NSPoint) -> NSView? {
+        let local = superview != nil ? convert(point, from:superview) : point
+        if let overlay = trenchOverlay, !overlay.isHidden, overlay.handle(at:local) != nil {
+            for sub in subviews.reversed() {
+                if sub === overlay { break }
+                if let hit = sub.hitTest(local) { return hit }
+            }
+            if let web = webView, let hit = web.hitTest(local) { return hit }
+        }
+        return super.hitTest(point)
+    }
 }
 
 final class DragRegion:NSView {
@@ -49,6 +63,12 @@ final class Pane {
     var remote:RemotePermit?
     var review:ToolReview?
     var state:SurfaceState { session.state }
+    var canReceiveDraft:Bool {
+        !closed && state.idleWithoutWorkers && activeOwner && state.recent(at:nowMs()) &&
+        mono() >= state.lastHuman + 1_500_000_000 && !view.hasMarkedText() && view.hasEmptyPrompt
+    }
+    private(set) var completionRing:CompletionRing?
+    private var shownAttention:UInt64 = 0
     var activeOwner:Bool {
         guard let o = session.owner, let tty = view.tty else { return false }
         let info = geju_peer(o.pid)
@@ -66,12 +86,54 @@ final class Pane {
         self.directory = directory
         view = GhosttyNSView(runtime:runtime,surfaceID:key)
     }
-    func projection(alias:String?, forCore:Bool) -> JSON {
+    // Ghostty sits above WebKit and dims inactive surfaces. A sibling above
+    // just this surface stays bright and never changes the terminal grid.
+    func updateCompletion(_ preferred:CompletionColor) {
+        let reason = state.attentionReason
+        guard !view.isHidden, state.unread, let reason, reason != .activity, let stage = view.superview else {
+            completionRing?.removeFromSuperview()
+            completionRing = nil
+            return
+        }
+        let color:CompletionColor
+        switch reason {
+        case .input, .failure: color = CompletionColor("coral") ?? preferred
+        case .manual: color = CompletionColor("blue") ?? preferred
+        case .result: color = preferred
+        case .activity: return
+        }
+        if completionRing?.color != color {
+            completionRing?.removeFromSuperview()
+            let ring = CompletionRing(frame:view.frame, color:color)
+            stage.addSubview(ring, positioned:.above, relativeTo:view)
+            completionRing = ring
+        }
+        completionRing?.fit(view.frame)
+        // Geometry, focus changes, WebKit reloads and returning from Settings
+        // can all present the same result again. Animate each result once.
+        if shownAttention != state.attention {
+            shownAttention = state.attention
+            if reason == .result { completionRing?.arrive() }
+        }
+    }
+    func shutdown() {
+        completionRing?.removeFromSuperview()
+        completionRing = nil
+        view.shutdown()
+    }
+    func projection(alias:String?, beacon:PaneBeacon? = nil, forCore:Bool) -> JSON {
         var p = state.presentation()
         p["id"] = key
         p["title"] = alias ?? name
-        if !forCore { p["terminalTitle"] = title }
+        if !forCore {
+            p["terminalTitle"] = title
+            if session.unsupportedCallbacks > 0 { p["unsupportedCallbacks"] = session.unsupportedCallbacks }
+        }
         p["alias"] = alias ?? ""
+        if let beacon {
+            if !beacon.label.isEmpty { p["label"] = beacon.label }
+            if !beacon.hue.isEmpty { p["hue"] = beacon.hue }
+        }
         p["cwd"] = forCore ? "" : directory
         p["branch"] = branch
         p["notice"] = notice
@@ -94,16 +156,26 @@ final class Desktop:NSObject, NSWindowDelegate {
     let profile:Profile
     let runtime:GhosttyRuntime
     let persistence:LayoutPersistence
-    let window:NSWindow
+    let hookTracer:HookTracer
+    let window:WorkspaceWindow
     let stage = StageView()
+    let trenchOverlay = TrenchOverlay()
     let drag = DragRegion()
+    let dropPreview = PaneDropPreview()
+    let statusTooltip = StatusTooltipView()
+    lazy var missionControl = MissionControlOverlay(desktop: self)
+    var paneDrag:PaneDrag?
+    var pendingSplit:PendingSplit?
+    var splitAnimation:PaneSplitAnimation?
     let web:WKWebView
     var layout:Layout
     lazy var history = FocusHistory(layout.active)
     var panes:[String:Pane] = [:]
     var journal = Journal()
+    var activity = ActivityBuffer()
     let supervisor:Supervisor
     var listener:LocalListener?
+    var controllerListener:LocalListener?
     var poll:Timer?
     var probeTimer:Timer?
     var liveSource:DispatchSourceFileSystemObject?
@@ -112,6 +184,9 @@ final class Desktop:NSObject, NSWindowDelegate {
     var loadingAssets:String?
     var brokenUI:String?
     var compositions:[String:String] = [:]
+    var memoryDrafts = DraftRecovery()
+    var briefCapture = BriefCapture()
+    let briefings = Briefings()
     var document = ""
     var frameGuard = RevisionedFrame(generation:"",revision:"0")
     var geometry:UInt64 = 1
@@ -119,6 +194,10 @@ final class Desktop:NSObject, NSWindowDelegate {
     var webApplied = false
     var sendPending = false
     var sending:String?
+    var supportsPatches = false
+    var publication:UInt64 = 0
+    var fullUpdate = true
+    var dirtyPanes = Set<String>()
     var wantFocus = true
     var applyingFocus = false
     var pendingStart:[String:(Agent,String)] = [:]
@@ -127,6 +206,7 @@ final class Desktop:NSObject, NSWindowDelegate {
     var webFailures:[UInt64] = []
     var board:JSON = [:]
     var relayRunning = false
+    let relayScreens = RelayScreens()
     var relayWorkspace = ""
     var relayToken = ""
     var relayControl = false
@@ -137,23 +217,73 @@ final class Desktop:NSObject, NSWindowDelegate {
     let provider = Provider()
     var toast = ""
     var toastID = ""
-    var mode = "terminal"
+    var agentSetup = AgentSetup()
+    var mode = "terminal" {
+        didSet {
+            if oldValue == "settings" && mode != "settings" { agentSetup.dismiss() }
+        }
+    }
     var chief = false
+    var chiefFullManifold = false
+    var chiefScope = ""
+    var chiefLaunchedOnce = false
+    struct ChiefPeek {
+        let surface:String
+        let workspace:String
+        let incarnation:UInt64
+        let title:String
+        let text:String
+        let at:Int64
+    }
+    var chiefPeek:ChiefPeek?
+    struct ChiefStagedDispatch {
+        let id:String
+        let workspace:String
+        let workspaceName:String
+        let target:String
+        let targetName:String
+        let incarnation:UInt64
+        let text:String
+        let reason:String
+        let createdAt:Int64
+        let expiresAt:Int64
+    }
+    var chiefStaged:[ChiefStagedDispatch] = []
     var sidebarVisible = true
     var searchVisible = false
     var stopping = false
     var probing = false
-    var recent:[(String,String)] = []
+    var closedTerminals:[ClosedTerminal] = []
+    var canUndoClose:Bool { !closedTerminals.isEmpty }
     let disk = DispatchQueue(label:"geju.probe",qos:.utility)
     var current: Workspace { layout.spaces[layout.current] }
     var focused: Pane? { panes[layout.active] }
-    var visible:[String] { mode == "terminal" ? (zoomed ? [layout.active] : layout.visible) : [] }
+    var chiefKey: String { layout.chiefPane ?? "" }
+    var chiefPane: Pane? { chiefKey.isEmpty ? nil : panes[chiefKey] }
+    var activeTerminalPane: Pane? {
+        if mode == "chief" { return chiefFullManifold ? nil : chiefPane }
+        if mode == "terminal" { return focused }
+        return nil
+    }
+    var effectiveMemoryWorkspace: String {
+        if mode == "chief", !chiefScope.isEmpty, layout.spaces.contains(where:{ $0.key == chiefScope }) {
+            return chiefScope
+        }
+        return current.key
+    }
+    var visible:[String] {
+        if mode == "terminal" { return zoomed ? [layout.active] : layout.visible }
+        if mode == "chief" { return (!chiefFullManifold && chiefPane != nil) ? [chiefKey] : [] }
+        return []
+    }
 
     init(profile:Profile,runtime:GhosttyRuntime) {
         self.profile = profile
         self.runtime = runtime
         persistence = LayoutPersistence(profile.file)
+        hookTracer = HookTracer(root:profile.root,alwaysOn:profile.dev)
         layout = Layout.restore(from:profile.file,home:NSHomeDirectory())
+        _ = layout.ensureChiefPane()
         supervisor = Supervisor(profile,epoch:journal.epoch)
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
@@ -162,7 +292,7 @@ final class Desktop:NSObject, NSWindowDelegate {
         config.suppressesIncrementalRendering = false
         web = WKWebView(frame:.zero,configuration:config)
         let available = NSScreen.main?.visibleFrame.size ?? NSSize(width:1440,height:900)
-        window = NSWindow(contentRect:NSRect(x:0,y:0,width:min(1440,available.width*0.92),height:min(930,available.height*0.91)),
+        window = WorkspaceWindow(contentRect:NSRect(x:0,y:0,width:min(1440,available.width*0.92),height:min(930,available.height*0.91)),
                           styleMask:[.titled,.closable,.miniaturizable,.resizable,.fullSizeContentView],
                           backing:.buffered,defer:false)
         super.init()
@@ -171,13 +301,22 @@ final class Desktop:NSObject, NSWindowDelegate {
     func start() throws {
         listener = try LocalListener(url:profile.socket) { [weak self] body,pid in
             guard let self else { throw LocalRejection("closed") }
+            guard body["role"] as? String != "core" else { throw LocalRejection("fenced") }
+            return try self.handleSocket(body,pid:pid)
+        }
+        // A bus worker can wait for a controller reply. Its return path must
+        // have independent admission even when every ordinary slot is occupied.
+        controllerListener = try LocalListener(url:profile.controllerSocket) { [weak self] body,pid in
+            guard let self else { throw LocalRejection("closed") }
+            guard body["role"] as? String == "core" else { throw LocalRejection("unauthorized") }
             return try self.handleSocket(body,pid:pid)
         }
         try profile.prepareShell()
         observeController()
         prepareWindow(saveFrame:true)
-        supervisor.start()
-        loadUI(profile.revision("ui"))
+        let versions = profile.versions()
+        supervisor.start(versions.core)
+        loadUI(versions.ui)
         monitorAssets()
         window.makeKeyAndOrderFront(nil)
         focusNative()
@@ -191,6 +330,7 @@ final class Desktop:NSObject, NSWindowDelegate {
             guard let self, !self.stopping else { return }
             if self.supervisor.phase != .ready {
                 self.relayRunning = false
+                self.relayScreens.reset()
                 for p in self.panes.values {
                     p.session.gate.cancel()
                     p.remote = nil
@@ -223,9 +363,33 @@ final class Desktop:NSObject, NSWindowDelegate {
         web.configuration.userContentController.add(self,name:"geju")
         if #available(macOS 13.3,*), profile.dev { web.isInspectable = true }
         stage.addSubview(web)
+        trenchOverlay.frame = stage.bounds
+        trenchOverlay.autoresizingMask = [.width,.height]
+        trenchOverlay.isSuppressed = { [weak self] in
+            guard let self else { return true }
+            return self.missionControl.isOpen || self.paneDrag != nil || NSApp.modalWindow != nil
+        }
+        stage.webView = web
+        stage.trenchOverlay = trenchOverlay
+        stage.addSubview(trenchOverlay, positioned:.above, relativeTo:web)
         stage.addSubview(drag)
+        window.onMouseMoved = { [weak self] pt in
+            guard let self else { return }
+            if let pt { self.trenchOverlay.pointerMoved(windowPoint:pt) }
+            else { self.trenchOverlay.pointerLeft() }
+        }
+        window.onMouseUp = { [weak self] in
+            self?.trenchOverlay.setDragging(id:"", axis:"")
+        }
+        dropPreview.wantsLayer=true
+        dropPreview.dismiss()
+        stage.addSubview(dropPreview)
+        stage.addSubview(statusTooltip, positioned:.above, relativeTo:dropPreview)
+        stage.addSubview(missionControl, positioned:.above, relativeTo:statusTooltip)
+        presentFirstSetup()
         mount()
         nativeFrames()
+        if agentSetup.open { window.makeFirstResponder(web) }
     }
 
     func mount() {
@@ -238,6 +402,13 @@ final class Desktop:NSObject, NSWindowDelegate {
                 let view = pane.view
                 view.receive = { [weak self] in self?.terminal(key,$0) }
                 view.onFocus = { [weak self] in self?.activated(key) }
+                view.baseDirectories = { [weak self, weak pane] in
+                    guard let self, let pane else { return [] }
+                    var dirs = [pane.directory]
+                    if let ws = self.layout.spaces.first(where: { $0.tree.all.contains(key) }),
+                       !dirs.contains(ws.home) { dirs.append(ws.home) }
+                    return dirs
+                }
                 view.onHuman = { [weak self, weak pane] in
                     guard let self, let pane else { return }
                     pane.session.human()
@@ -246,25 +417,60 @@ final class Desktop:NSObject, NSWindowDelegate {
                         pane.review = nil
                         self.changed("preempt",key)
                     }
-                    if !self.applyingFocus && !pane.view.isHidden { self.acknowledge(pane,pane.state.attention) }
+                    if !self.applyingFocus && !pane.view.isHidden { self.acknowledge(pane,pane.state.attention,activity:pane.state.activity) }
                 }
                 stage.addSubview(view, positioned:.above,relativeTo:web)
                 view.show(false)
                 panes[key] = pane
-                if pendingStart[key] == nil { attach(pane) }
+                // Restored, hidden shells stay descriptors until first revealed.
+                // A running surface is never suspended by switching tabs.
+                if pendingStart[key] == nil && w.key == current.key && visible.contains(key) { attach(pane) }
             }
         }
     }
 
+    func mountChief(launchAgent:Bool) {
+        let key = layout.ensureChiefPane()
+        guard panes[key] == nil else { return }
+        let pane = Pane(key:key,runtime:runtime,directory:NSHomeDirectory())
+        let view = pane.view
+        view.receive = { [weak self] in self?.terminal(key,$0) }
+        view.onFocus = { [weak self] in self?.activated(key) }
+        view.baseDirectories = { [weak self, weak pane] in
+            guard let self, let pane else { return [] }
+            var dirs = [pane.directory]
+            for ws in self.layout.spaces where !dirs.contains(ws.home) { dirs.append(ws.home) }
+            return dirs
+        }
+        view.onHuman = { [weak self, weak pane] in
+            guard let self, let pane else { return }
+            pane.session.human()
+            pane.remote = nil
+            if pane.review != nil {
+                pane.review = nil
+                self.changed("preempt",key)
+            }
+            if !self.applyingFocus && !pane.view.isHidden { self.acknowledge(pane,pane.state.attention,activity:pane.state.activity) }
+        }
+        stage.addSubview(view, positioned:.above,relativeTo:web)
+        view.show(false)
+        panes[key] = pane
+        if launchAgent, let agent = Agent(rawValue:layout.resolvedChiefCli), agent != .shell {
+            pendingStart[key] = (agent,"")
+            chiefLaunchedOnce = true
+        }
+        if pendingStart[key] == nil { attach(pane) }
+    }
+
     var shellCommand:String?
     func attach(_ p:Pane) {
-        var values = profile.environment(p.key,cap:p.cap)
+        var values = profile.environment(p.key,cap:p.cap,chief:p.key == chiefKey)
         if let (agent,resume) = pendingStart.removeValue(forKey:p.key) {
             values["GEJU_START_AGENT"] = agent.rawValue
             if !resume.isEmpty { values["GEJU_START_RESUME"] = resume }
         }
         do { try p.view.attach(directory:p.directory,environment:values,command:shellCommand) }
-        catch { p.closed = true; p.notice = error.localizedDescription; p.session.note(); inform(p.notice) }
+        catch { p.closed = true; p.notice = error.localizedDescription; p.session.note(.failure); inform(p.notice) }
     }
 
     static func acceptable(_ path:String) -> Bool {
@@ -274,6 +480,7 @@ final class Desktop:NSObject, NSWindowDelegate {
     func tick() {
         guard !stopping else { return }
         supervisor.tick()
+        relayScreens.expire(at:mono())
         for p in panes.values where !p.closed {
             if let o = p.session.owner {
                 if !o.matches(Probe.origin(o.pid)) { reclaim(p) }
@@ -297,6 +504,20 @@ final class Desktop:NSObject, NSWindowDelegate {
                 changed("review_expired",p.key)
             }
             p.view.context.output.expire()
+        }
+        if let pk = chiefPeek,
+           panes[pk.surface] == nil || panes[pk.surface]?.closed == true || panes[pk.surface]?.state.incarnation != pk.incarnation {
+            chiefPeek = nil
+            schedule()
+        }
+        if !chiefStaged.isEmpty {
+            let now = nowMs()
+            let before = chiefStaged.count
+            chiefStaged.removeAll { item in
+                item.expiresAt <= now || panes[item.target] == nil || panes[item.target]?.closed == true ||
+                    panes[item.target]?.state.incarnation != item.incarnation
+            }
+            if chiefStaged.count != before { schedule() }
         }
     }
 
@@ -337,8 +558,10 @@ final class Desktop:NSObject, NSWindowDelegate {
         guard Self.acceptable(path), path != pane.directory else { return }
         pane.directory = path
         pane.branch = ""
-        layout.directories[pane.key] = path
-        persistence.write(layout)
+        if pane.key != chiefKey {
+            layout.directories[pane.key] = path
+            persistence.write(layout)
+        }
         changed("directory",pane.key)
         probe()
     }
@@ -348,13 +571,44 @@ final class Desktop:NSObject, NSWindowDelegate {
         case let .title(s):
             if p.title != s { p.title = s; changed("title",key) }
         case let .directory(path): directory(p,path)
-        case .bell, .message:
-            if case let .message(title) = event { p.notice = title }
+        case let .hoverLink(url):
+            p.view.hoveredLink = url
+        case let .openURL(raw):
+            switch TerminalPathResolver.resolve(
+                hoveredLink: raw,
+                selectedText: nil,
+                cursorCandidates: [],
+                baseDirectories: p.view.baseDirectories()
+            ) {
+            case let .web(url)?: NSWorkspace.shared.open(url)
+            case let .file(url)?: NSWorkspace.shared.activateFileViewerSelecting([url])
+            case nil: break
+            }
+        case .bell:
+            if !isActivelyFocused(p) {
+                p.session.note()
+                changed("attention",key)
+                if p.state.adapter == .shell && !NSApp.isActive { NSApp.requestUserAttention(.informationalRequest) }
+            }
+        case let .message(title):
+            p.notice = title
             p.session.note()
             changed("attention",key)
-            if !NSApp.isActive { NSApp.requestUserAttention(.informationalRequest) }
+            if p.state.adapter == .shell && !NSApp.isActive { NSApp.requestUserAttention(.informationalRequest) }
         case let .close(alive):
-            if alive { closePane(key) }
+            if key == chiefKey {
+                if alive {
+                    if confirm("Restart Chief session?","Restarting Chief ends its current CLI process and opens a fresh \(layout.resolvedChiefCli) shell in ~.","Restart Chief") {
+                        perform("chiefRestart")
+                    }
+                } else if !p.closed {
+                    p.closed = true
+                    reclaim(p)
+                    p.notice = "Chief shell exited. Use Restart in the Chief header to relaunch."
+                    p.session.note()
+                    changed("exit",key)
+                }
+            } else if alive { closePane(key) }
             else if layout.all.count > 1 { removePane(key) }
             else if !p.closed {
                 p.closed = true
@@ -365,20 +619,81 @@ final class Desktop:NSObject, NSWindowDelegate {
                 inform(p.notice)
             }
         case let .command(cmd):
-            if key == layout.active { perform(cmd) }
+            if key == layout.active || (mode == "chief" && key == chiefKey) { perform(cmd) }
         }
     }
 
+    func isActivelyFocused(_ p:Pane) -> Bool {
+        NSApp.isActive && window.isKeyWindow && !missionControl.isOpen &&
+            !p.view.isHidden && activeTerminalPane === p && window.firstResponder === p.view
+    }
+
+    @discardableResult
+    func separateAgentTabIfNeeded(_ key:String) -> Bool {
+        guard paneDrag == nil, key != chiefKey, let p = panes[key], p.state.adapter != .shell else { return false }
+        guard let wsIndex = layout.spaces.firstIndex(where: { $0.tree.all.contains(key) }),
+              let group = layout.spaces[wsIndex].tree.group(containing:key),
+              group.tabs.count > 1,
+              let destination = group.visible.first else { return false }
+        let zone:PaneMove.Zone = splitAxis(for:destination) == "y" ? .bottom : .right
+        let oldActive = layout.spaces[wsIndex].active
+        let beforeGroups = Set(layout.spaces[wsIndex].tree.leafKeys)
+        guard var next = layout.spaces[wsIndex].moving(PaneMove(source:key, destination:destination, zone:zone, whole:false)) else {
+            return false
+        }
+        if oldActive != key && next.tree.all.contains(oldActive) { next.active = oldActive }
+        layout.spaces[wsIndex] = next
+        for gk in next.tree.leafKeys where !beforeGroups.contains(gk) {
+            layout.assignDefaultBeacon(for:gk)
+        }
+        layout.pruneBeacons()
+        markLayout(focus: wsIndex == layout.current && oldActive == key)
+        return true
+    }
+
     func changed(_ kind:String,_ key:String = "") {
+        var separated = false
         if let p=panes[key] {
+            let scope = key == chiefKey ? nil : layout.spaces.first { $0.tree.all.contains(key) }
+            if let scope, briefCapture.reconcile(surface:key,state:p.state,at:nowMs(),workspace:scope.key) { schedule() }
+            if kind == "observation", p.state.unread, p.state.attentionReason == .result, isActivelyFocused(p) {
+                p.session.ack(p.state.attention)
+                if p.state.activityUnread { p.session.ackActivity(p.state.activity) }
+            }
+            if let w = scope {
+                let state = p.state
+                if state.adapter == .shell { activity.end(key,at:nowMs()) }
+                else {
+                    let questions = state.presentation()["questions"] as? [String]
+                    let mark = ActivityBuffer.Mark(workspace:w.key, surface:key, incarnation:String(state.incarnation),
+                        agent:state.adapter.rawValue, status:state.strip.rawValue, title:layout.names[key] ?? p.name,
+                        note:questions?.first ?? (p.notice.isEmpty ? p.branch : p.notice),
+                        turn:state.activeTurn, attention:String(state.attention),
+                        attentionReason:state.attentionReason?.rawValue ?? "", outcome:state.outcome, activityUnread:state.activityUnread)
+                    activity.observe(mark,at:nowMs())
+                }
+            }
+            p.updateCompletion(layout.completion)
             if let review=p.review, !valid(review,p) { p.review=nil }
-            if ["bind","observation","reclaim"].contains(kind), layout.remember(p.session.bookmark,for:key) {
-                persistence.write(layout)
+            if ["bind","observation","reclaim"].contains(kind) {
+                var bookmarksChanged = layout.remember(p.session.bookmark,for:key)
+                if p.state.adapter != .shell, let live = p.session.bookmark {
+                    for other in panes.values where other.key != p.key && other.state.adapter == .shell && other.session.bookmark == live {
+                        other.session.clearBookmark()
+                        if layout.remember(nil,for:other.key) { bookmarksChanged = true }
+                        dirtyPanes.insert(other.key)
+                    }
+                }
+                if bookmarksChanged { persistence.write(layout) }
+                separated = separateAgentTabIfNeeded(key)
             }
         }
+        if kind == "close" { activity.end(key,at:nowMs()) }
         journal.record(kind,surface:key)
         supervisor.invalidate()
-        schedule()
+        let justPane = ["observation","bind","reclaim","attention","ack","suspend","metadata","directory",
+                        "title","resolved","review","review_expired","preempt","exit","bookmark"].contains(kind)
+        if !separated { schedule(pane:justPane ? key : nil) }
     }
     func inform(_ message:String) {
         let event = id()
@@ -391,20 +706,23 @@ final class Desktop:NSObject, NSWindowDelegate {
     }
     func activated(_ key:String) {
         guard visible.contains(key), let p = panes[key] else { return }
-        if layout.active != key {
+        if key != chiefKey && layout.active != key {
             layout.select(key)
             markLayout(focus:false,structural:false)
         }
-        if !applyingFocus { acknowledge(p,p.state.attention) }
+        if !applyingFocus { acknowledge(p,p.state.attention,activity:p.state.activity) }
     }
-    func acknowledge(_ p:Pane,_ target:UInt64) {
-        guard p.state.unread, target > p.state.acked else { return }
-        p.session.ack(target)
-        if !p.state.unread { p.notice = "" }
+    func acknowledge(_ p:Pane,_ target:UInt64, activity:UInt64? = nil) {
+        let main = p.state.unread && target > p.state.acked && target <= p.state.attention
+        let muted = p.state.activityUnread && activity == p.state.activity
+        guard main || muted else { return }
+        if main { p.session.ack(target) }
+        if muted { p.session.ackActivity(p.state.activity) }
+        if !p.state.unread && !p.state.activityUnread { p.notice = "" }
         changed("ack",p.key)
     }
     func focusNative() {
-        guard mode == "terminal", let p = focused, !p.view.isHidden, !p.closed else { return }
+        guard !missionControl.isOpen, let p = activeTerminalPane, !p.view.isHidden, !p.closed else { return }
         wantFocus = false
         if window.firstResponder !== p.view {
             applyingFocus = true
@@ -416,8 +734,33 @@ final class Desktop:NSObject, NSWindowDelegate {
     func windowDidBecomeKey(_ notification:Notification) {
         if wantFocus { focusNative() }
     }
+    func windowDidResignKey(_ notification:Notification) {
+        missionControl.dismiss(restoreFocus:false)
+        statusTooltip.dismiss()
+        trenchOverlay.setDragging(id:"", axis:"")
+        trenchOverlay.clearHover(immediate:true)
+        endPaneDrag()
+        window.resetDragTracking()
+    }
     func windowDidResize(_ notification:Notification) {
-        if !webReady { nativeFrames() }
+        missionControl.resize(to:stage.bounds)
+        statusTooltip.dismiss()
+        trenchOverlay.clearHover(immediate:true)
+        finishSplitAnimation()
+        endPaneDrag()
+        if !webReady {
+            nativeFrames()
+        } else if window.alphaValue == 0 || !window.occlusionState.contains(.visible) {
+            // WebKit suspends rendering updates on occluded windows after post-load hysteresis,
+            // suppressing DOM resize events unless woken if no frame batch arrives.
+            let expected = stage.bounds.size
+            let batch = frameGuard.lastBatch
+            DispatchQueue.main.asyncAfter(deadline:.now()+0.08) { [weak self] in
+                guard let self, !self.stopping, self.webReady,
+                      self.stage.bounds.size == expected, self.frameGuard.lastBatch == batch else { return }
+                self.web.evaluateJavaScript("if (document.hidden) window.dispatchEvent(new Event('resize'))",completionHandler:nil)
+            }
+        }
     }
     func windowDidChangeBackingProperties(_ notification:Notification) {
         panes.values.forEach { $0.view.updateScale() }
@@ -426,17 +769,23 @@ final class Desktop:NSObject, NSWindowDelegate {
     func shutdown() {
         guard !stopping else { return }
         stopping = true
+        missionControl.dismiss(restoreFocus:false)
+        statusTooltip.dismiss()
+        finishSplitAnimation()
+        endPaneDrag(restore:false)
         listener?.stop()
+        controllerListener?.stop()
         liveSource?.cancel()
         liveSource = nil
         poll?.invalidate()
         probeTimer?.invalidate()
+        briefings.cancelAll()
         provider.revoke()
         supervisor.shutdown()
         persistence.write(layout,final:true)
         web.configuration.userContentController.removeScriptMessageHandler(forName:"geju")
         web.navigationDelegate = nil
-        for pane in panes.values { pane.view.shutdown() }
+        for pane in panes.values { pane.shutdown() }
         panes.removeAll()
         runtime.stop()
     }

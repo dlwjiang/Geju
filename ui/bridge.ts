@@ -5,6 +5,7 @@ declare global {
     gejuDocument:string
     gejuStyle:(css:string)=>void
     gejuReceive:(s:DesktopSnapshot)=>void
+    gejuPatch:(patch:import('./publication').PanePatch)=>boolean
     webkit:{messageHandlers:{geju:{postMessage:(x:unknown)=>void}}}
   }
 }
@@ -19,7 +20,7 @@ export function post(action:string, params:Record<string,unknown> = {}) {
   window.webkit.messageHandlers.geju.postMessage({...params,action,generation:window.gejuDocument,layout:current?.layout ?? '0'})
 }
 export function act(action:string,p:Pane,params:Record<string,unknown> = {}) {
-  post(action,{target:p.id,incarnation:p.incarnation,attention:p.attention,...params})
+  post(action,{target:p.id,incarnation:p.incarnation,attention:p.attention,...(p.activity===undefined?{}:{activity:p.activity}),...params})
 }
 export const leaf = (path:string) => path.split('/').filter(Boolean).at(-1) ?? '/'
 export const tilde = (path:string) => path.replace(/^\/Users\/[^/]+(?=\/|$)/,'~')
@@ -48,6 +49,20 @@ function titlebarSpans() {
   return spans
 }
 
+function handleSpans() {
+  const spans:{id:string;axis:'x'|'y';x:number;y:number;w:number;h:number}[] = []
+  document.querySelectorAll<HTMLElement>('.handle').forEach((el, idx) => {
+    const r = el.getBoundingClientRect()
+    if (r.width <= 0 || r.height <= 0) return
+    spans.push({
+      id: el.dataset.handle || String(idx),
+      axis: el.classList.contains('y') ? 'y' : 'x',
+      x: r.x, y: r.y, w: r.width, h: r.height
+    })
+  })
+  return spans
+}
+
 let scheduled = 0
 let last = ''
 export function measure(force = false) {
@@ -60,10 +75,11 @@ export function measure(force = false) {
       return {key:el.dataset.pane,incarnation:el.dataset.incarnation,x:r.x,y:r.y,w:r.width,h:r.height}
     })
     const titlebar=titlebarSpans()
-    const signature = JSON.stringify([current?.layout,width,height,frames,titlebar])
+    const handles=handleSpans()
+    const signature = JSON.stringify([current?.layout,width,height,frames,titlebar,handles])
     if (last === signature) return
     last = signature
-    post('frames',{frames,titlebar,width,height,batch:++batch,compact:!!document.querySelector('[data-compact="true"]')})
+    post('frames',{frames,titlebar,handles,width,height,batch:++batch,compact:!!document.querySelector('[data-compact="true"]')})
   }
   if (force || document.hidden) {
     if (scheduled) cancelAnimationFrame(scheduled)

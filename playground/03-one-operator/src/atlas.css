@@ -1,0 +1,118 @@
+.catalog{--bg:#f7f6ef;--line:#d9ddd0;--muted:#647166;background:var(--bg);min-height:100vh}
+.catalog .wrap{max-width:1392px}
+.catalog .top .btn.flat{padding-inline:10px}
+.catalog .top .line{gap:11px}
+.catalog .top .brand{color:#1b4235}
+.lead{display:grid;grid-template-columns:minmax(0,1fr) minmax(350px,44%);align-items:center;gap:5%;padding:clamp(29px,3.5vw,54px) 0 32px}
+.leadcopy .micro{color:var(--accent)}
+.leadcopy h1{font:500 clamp(55px,5.65vw,86px)/.94 var(--serif);letter-spacing:-.062em;margin:14px 0 15px}
+.leadcopy em{color:#28654e}
+.leadcopy p{max-width:505px;letter-spacing:-.014em;font-size:clamp(15px,1.32vw,17px);line-height:1.46}
+.feature{background:#193c31;color:#f5f5e7;position:relative;display:flex;justify-content:space-between;align-items:center;padding:28px clamp(20px,2.35vw,36px);border-radius:17px;box-shadow:0 5px 11px #1e2d150a;overflow:hidden;isolation:isolate}
+.feature>div{position:relative;z-index:1;width:58%}
+.feature:before{content:'';position:absolute;inset:0;opacity:.26;background:radial-gradient(#b5ebc0a1 .75px,transparent 1px) 0 0/13px 13px;mask-image:linear-gradient(100deg,transparent 12%,black)}
+.feature h2{font-size:clamp(23px,2.45vw,34px);margin:18px 0 13px;line-height:1.03;letter-spacing:-.043em}
+.feature .micro{color:#d2ed98}
+.feature p{color:#c7dbcf;font-size:14px;line-height:1.46}
+.feature span{color:#d2ed98;display:flex;gap:8px;align-items:center;font-size:14px;font-weight:570;margin-top:21px;letter-spacing:-.008em}
+.feature:hover span{text-decoration:underline;text-underline-offset:4px}
+.feature .plot{position:absolute;right:2%;top:50%;transform:translateY(-50%);width:46%;transition:transform .25s var(--ease)}
+.feature:hover .plot{transform:translate(4px,-50%)}
+.routes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-block:1px solid var(--line);padding:17px 0}
+.routes button{display:grid;gap:4px;padding:2px 15px 2px clamp(14px,2vw,29px)}
+.routes button:first-child{padding-left:0}
+.routes button+button{border-left:1px solid var(--line)}
+.routes button span{display:flex;align-items:center;gap:8px;font-size:15px;letter-spacing:-.016em;font-weight:610}
+.routes button:is(:hover,:focus-visible) span{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+.routes .icon{color:var(--accent)}
+.routes small{font-size:12.5px;color:var(--muted)}
+.browser{display:grid;grid-template-columns:182px minmax(0,1fr);gap:clamp(20px,3.5vw,49px);padding:30px 0;align-items:start;min-height:95vh}
+.browser aside{position:sticky;top:25px}
+.browser aside>.micro{margin:11px 0 16px}
+#chapterlist{display:grid;gap:4px}
+.chapterlink,#bookmarkfilter{display:flex;align-items:center;font-size:14px;gap:12px;letter-spacing:-.01em;border-radius:7px;padding:10px 12px}
+.chapterlink i{width:9px;height:9px;border-radius:50%}
+.chapterlink code{font-size:12px;color:var(--muted);margin-left:auto}
+.chapterlink:is([aria-pressed=true],:hover),#bookmarkfilter:is([aria-pressed=true],:hover){background:#e7eadf}
+.chapterlink[aria-pressed=true],#bookmarkfilter[aria-pressed=true]{font-weight:630}
+#bookmarkfilter{margin:15px 0;width:100%}
+#bookmarkfilter[aria-pressed=true] svg{fill:currentColor}
+.asidehint{font-size:12px;line-height:1.55;color:var(--muted);padding:16px 0;border-top:1px solid var(--line)}
+.toolshelf{display:flex;align-items:center;gap:10px}
+.toolshelf label{display:flex;align-items:center;position:relative;flex:1}
+.toolshelf .icon{position:absolute;left:13px;color:var(--muted)}
+.toolshelf #search{padding:8px 15px 8px 38px;border-radius:9px;width:100%;height:40px}
+.toolshelf select{height:40px;padding:7px 12px;font-size:13px}
+#count{font:12px var(--mono);padding-inline:4px;color:var(--muted)}
+#cards{display:grid;gap:38px;margin-top:24px}
+.shelfhead{display:flex;align-items:center;gap:12px;margin-bottom:15px}
+.shelfhead span{font:550 11.5px var(--mono);letter-spacing:.03em;padding:4px 8px;background:color-mix(in srgb,var(--accent) 10%,var(--bg));color:var(--accent);border-radius:5px;text-transform:uppercase}
+.shelfhead h2{font-size:21px;font-weight:575;letter-spacing:-.028em}
+.studygrid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.catalogcard{background:var(--panel);border:1px solid var(--line);border-radius:13px;position:relative;box-shadow:0 2px 2px #1d2f1905}
+.catalogcard:hover{border-color:var(--accent);box-shadow:0 3px 12px #1d2f1910}
+.studyopen{display:grid;width:100%;height:100%;align-content:start;border-radius:12px;overflow:hidden}
+.illustration{display:grid;place-content:center;height:135px;background:var(--bg);border-bottom:1px solid var(--line)}
+.illustration .plot{width:100%;height:129px;max-width:275px}
+.cardtext{padding:14px 17px 20px}
+.cardtext .line{color:var(--accent)}
+.cardtext .micro{font-size:10px;color:var(--accent)}
+.cardtext h3{font-size:18px;line-height:1.18;margin:8px 0}
+.cardtext p{font-size:13.5px;line-height:1.43;color:var(--secondary)}
+.btn.savesmall{position:absolute;right:7px;top:7px;min-height:29px;height:29px;width:29px;background:#fffff2ed;color:#23392e;box-shadow:0 0 0 1px #15241712}
+.btn.savesmall[aria-pressed=true]{background:var(--accent);color:white}
+.catalog footer{margin-top:22px;border-top:1px solid var(--line);padding:24px 0 36px}
+.compare{height:100dvh;display:flex;flex-direction:column;background:var(--line);gap:1px}
+.pairtop,.pairpane label{display:flex;align-items:center;gap:12px;background:var(--panel);padding:11px 20px;flex-wrap:wrap}
+.pairtop h2{font-size:19px;margin-right:10px}
+.pairtop .caption{margin-left:auto}
+.pairpanes{display:grid;grid-template-columns:1fr 1fr;gap:3px;flex:1;min-height:0}
+.pairpane{display:flex;flex-direction:column;min-height:0}
+.pairpane label{padding:9px 17px;background:var(--base)}
+.pairpane select{flex:1;padding:6px 10px;font-size:14px}
+.pairpane iframe{width:100%;border:none;min-height:0;flex:1;background:var(--bg)}
+@media(max-width:1070px){.studygrid{grid-template-columns:repeat(2,1fr)}.browser{grid-template-columns:160px 1fr}.routes small{font-size:11px}.routes button{padding-inline:12px}.routes button span{font-size:14px}}
+@media(max-width:805px){
+ .catalog .wrap{padding-inline:20px}
+ .lead{gap:20px;grid-template-columns:minmax(0,1fr) minmax(265px,43%)}
+ .leadcopy h1{font-size:clamp(43px,6.6vw,54px)}
+ .feature .plot{width:42%}.feature span{font-size:13px}
+ .browser{grid-template-columns:1fr;gap:14px;padding:19px 0}
+ .browser aside{display:flex;flex-direction:column;position:static}
+ .browser aside>.micro,.asidehint{display:none}
+ #chapterlist{display:flex;gap:6px;overflow:auto;scrollbar-width:thin;padding-bottom:7px}
+ .chapterlink{flex:none;gap:6px;padding:9px;font-size:13px}
+ #bookmarkfilter{width:max-content;margin:3px 0 0;padding:6px 9px;font-size:13px}
+ .chapterlink code{display:none}
+ .routes{grid-template-columns:1fr 1fr;gap:14px 0}.routes button:nth-child(odd){padding-left:0;border-left:none}
+ .pairpanes{grid-template-columns:1fr;grid-template-rows:1fr 1fr;gap:5px}
+ .pairtop{padding:5px;gap:6px}
+ .pairtop .caption{display:none}
+ .pairpane label{padding:4px 12px}
+}
+@media(max-width:600px){
+ .catalog .wrap{padding-inline:15px}
+ .catalog .top .line{gap:3px}
+ .catalog .top .btn.flat{padding:4px 7px}
+ .catalog .brand{font-size:18px;gap:1px}
+ .catalog .top .btn.dark{padding-inline:8px}
+ .lead{grid-template-columns:1fr;gap:19px;padding:24px 0}
+ .leadcopy h1{font-size:clamp(44px,13.2vw,58px);line-height:.99}
+ .leadcopy p{font-size:15px}
+ .feature{padding:17px 20px}
+ .feature h2{font-size:23px;max-width:185px;margin:9px 0 10px}
+ .feature p{font-size:13px}.feature span{margin-top:10px}
+ .routes button span{font-size:13px;gap:4px}
+ .routes button{padding-block:0}
+ .routes small{font-size:11px}
+ .toolshelf{gap:7px}.toolshelf select{width:112px;padding-left:5px}
+ #count{display:none}
+ .studygrid{grid-template-columns:1fr;gap:12px}
+ .shelfhead{gap:9px;margin-bottom:13px}
+ .shelfhead h2{font-size:17px}
+ .shelfhead span{font-size:10px}
+ #cards{margin-top:16px}
+ .illustration{height:114px}
+ .illustration .plot{height:110px}
+}
+@media(max-width:360px){.catalog .top .btn svg{display:none}.routes button span{font-size:12px}.feature>div{width:63%}}

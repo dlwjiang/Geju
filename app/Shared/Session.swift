@@ -25,6 +25,8 @@ struct Session {
     private(set) var state = SurfaceState()
     private(set) var owner: Origin?
     private(set) var title = ""
+    // A per-launch drift signal. Retain no callback contents or arguments.
+    private(set) var unsupportedCallbacks = 0
     private var previous:ResumePoint?
     private var launchDirectory = ""
     init(restoring point:ResumePoint? = nil) {
@@ -42,6 +44,7 @@ struct Session {
         guard agent != .shell, UUID(uuidString:token) != nil, peer.birth > 0, peer.group > 1,
               !retired.contains(token), state.launch != token else { throw LocalRejection("invalid_launch") }
         end(at:time)
+        unsupportedCallbacks = 0
         previous = nil
         launchDirectory = directory
         owner = peer
@@ -50,6 +53,8 @@ struct Session {
             _ = state.apply(Observation("start",conversation:resume),launch:token,at:time)
         }
     }
+
+    mutating func clearBookmark() { previous = nil }
 
     mutating func end(at time:Int64) {
         if !state.launch.isEmpty {
@@ -64,37 +69,83 @@ struct Session {
         gate.cancel()
     }
 
-    mutating func observe(_ body:JSON, at time:Int64) throws -> Bool {
+    var pendingCompletionID: UInt64? { state.pendingCompletionID }
+    @discardableResult
+    mutating func settleCompletion(_ id:UInt64, at time:Int64) -> Bool {
+        guard owner != nil, state.settleCompletion(id,at:time) else { return false }
+        gate.cancel()
+        return true
+    }
+
+    mutating func observe(_ body:JSON, at time:Int64, deferCompletion:Bool = false) throws -> Bool {
         guard let token = body["launch"] as? String, !token.isEmpty, state.launch == token, owner != nil,
               let payload = body["event"] as? JSON else { throw LocalRejection("stale_launch") }
-        let eventID = clean((payload["event_id"] ?? payload["eventId"]) as? String ?? "",limit:128)
-        if !state.remember(eventID) { return false }
+        guard Launch.validLifecycle(payload) else {
+            unsupportedCallbacks += 1
+            return false
+        }
         let observation = Observation(payload:payload,mode:body["mode"] as? String ?? "")
+        if (observation.event == "spawn" || observation.event == "finish") && observation.child.isEmpty {
+            unsupportedCallbacks += 1
+            return false
+        }
+        if observation.event == "ignore" || (observation.event == "status" && !observation.status.isEmpty &&
+           !StatusLine.activeStates.contains(observation.status) && !StatusLine.startupStates.contains(observation.status) &&
+           !StatusLine.idleStates.contains(observation.status) &&
+           !StatusLine.failureStates.contains(observation.status) &&
+           !StatusLine.blockedStates.contains(observation.status)) {
+            unsupportedCallbacks += 1
+        }
+        guard observation.event != "ignore",
+              observation.root.isEmpty || !observation.child.isEmpty || observation.root == observation.conversation
+        else { return false }
+        let sequence: UInt64
+        if let raw = body["stamp"] {
+            guard let value = raw as? String, let stamp = UInt64(value), stamp > 0, stamp <= mono() else { return false }
+            sequence = stamp
+        } else {
+            // Older callers may omit the timestamp. Never let an unsequenced
+            // idle or anonymous Stop settle whatever happens to be active.
+            guard observation.event != "status", observation.event != "end",
+                  observation.event != "stop" || state.matchesNamedTurn(observation.turn)
+            else { return false }
+            sequence = mono()
+        }
+        if let eventID = (payload["event_id"] ?? payload["eventId"]) as? String, !eventID.isEmpty {
+            let scoped = [observation.conversation,observation.child,eventID].joined(separator:"\u{0}")
+            if !state.remember(scoped) { return false }
+        }
         if observation.event == "end" && observation.child.isEmpty {
+            guard sequence > state.lastRootTime,
+                  observation.turn.isEmpty || state.activeTurn.isEmpty || state.matchesNamedTurn(observation.turn) else { return false }
             if !observation.conversation.isEmpty && !state.conversation.isEmpty && observation.conversation != state.conversation { return false }
             end(at:time)
             return true
         }
-        let changed: Bool
+        let lifecycleChanged: Bool
+        let telemetryChanged: Bool
         if observation.event == "status" {
-            guard let sequence = UInt64(body["stamp"] as? String ?? ""), sequence <= mono() else { return false }
-            changed = state.observe(observation,launch:token,sequence:sequence,at:time)
-            if changed && !observation.title.isEmpty { title = observation.title }
+            let observed = state.observe(observation,launch:token,sequence:sequence,at:time,deferCompletion:deferCompletion)
+            lifecycleChanged = observed.lifecycle
+            telemetryChanged = observed.telemetry
+            if (lifecycleChanged || telemetryChanged) && sequence >= state.lastRootTime && !observation.title.isEmpty { title = observation.title }
         } else {
-            changed = state.apply(observation,launch:token,at:time)
+            lifecycleChanged = state.hook(observation,launch:token,sequence:sequence,at:time,deferCompletion:deferCompletion)
+            telemetryChanged = false
         }
-        if changed { gate.cancel() }
-        return changed
+        if lifecycleChanged { gate.cancel() }
+        return lifecycleChanged || telemetryChanged
     }
 
     mutating func human(at t:UInt64 = mono()) { state.humanInput(at:t); gate.cancel() }
     mutating func resolved(_ key:String, at t:Int64) {
         let request=String(key.dropFirst("root/".count))
-        state.apply(Observation("answer",request:request),launch:state.launch,at:t)
+        _ = state.hook(Observation("answer",request:request),launch:state.launch,sequence:mono(),at:t)
         gate.cancel()
     }
-    mutating func note() { state.notify() }
+    mutating func note(_ reason:AttentionReason? = nil) { state.notify(reason ?? (state.adapter == .shell ? .manual : .activity)) }
     mutating func ack(_ attention:UInt64) { state.acknowledge(attention) }
+    mutating func ackActivity(_ activity:UInt64) { state.acknowledgeActivity(activity) }
     mutating func refresh(_ ports:[Int], at t:Int64) -> Bool {
         let old = state.ports, rev = state.revision
         state.setPorts(ports)
