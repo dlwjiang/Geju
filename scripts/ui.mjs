@@ -108,7 +108,7 @@ function stage(name,files,live) {
   return folder
 }
 
-function atomicMarker(file,content) {
+export function atomicMarker(file,content) {
   if(fs.existsSync(file) && fs.readFileSync(file,'utf8')===content)return
   const temp=file+'.'+process.pid
   fs.writeFileSync(temp,content)

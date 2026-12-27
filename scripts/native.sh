@@ -9,4 +9,4 @@ host_flags=(-import-objc-header app/ProcessInfo.h -I "$slice/Headers")
 host_link=("$slice/ghostty-internal.a" -lc++ -framework AppKit -framework WebKit -framework QuartzCore
   -framework Carbon -framework Metal -framework MetalKit -framework IOSurface -framework CoreText
   -framework CoreVideo -framework CoreGraphics -framework Security -framework UniformTypeIdentifiers
-  -framework CoreFoundation -framework IOKit -framework CoreServices -framework Accelerate -framework AudioToolbox)
+  -framework CoreFoundation -framework IOKit -framework CoreServices -framework Accelerate -framework AudioToolbox -framework UserNotifications)

@@ -284,11 +284,22 @@ extension Desktop:WKNavigationDelegate, WKScriptMessageHandler {
         if activeTerminalPane == nil && !missionControl.isOpen { window.makeFirstResponder(web) }
     }
 
+    func workspaceMemoryKey(for w: Workspace) -> String {
+        let paneRoots = w.tree.all.compactMap { panes[$0]?.repoRoot }
+        let activeRoot = panes[w.active]?.repoRoot ?? ""
+        let homeRoot = homeRepoRoots[w.home] ?? ""
+        let root = RepoIdentity.workspaceRepoRoot(homeRoot: homeRoot, activePaneRoot: activeRoot, paneRoots: paneRoots)
+        return RepoIdentity.memoryKey(for: root)
+    }
+
     func windowState(forCore:Bool = false) -> JSON {
         let windows:[JSON] = layout.spaces.map { w in
-            ["id":w.key,"name":w.name,"active":w.active,"tree":w.tree.asJSON,"home":(!forCore || relayWorkspace==w.key) ? w.home : "",
-             "pinned":w.pinned,"cooperate":cooperate.contains(w.key),"cooperationId":cooperationIDs[w.key] ?? "","disclose":disclosures.contains(w.key),
-             "panes":w.tree.all.compactMap { panes[$0]?.projection(alias:layout.names[$0],beacon:layout.beacon(for:$0),forCore:forCore) }]
+            var space:JSON = ["id":w.key,"name":w.name,"active":w.active,"tree":w.tree.asJSON,"home":(!forCore || relayWorkspace==w.key) ? w.home : "",
+                              "pinned":w.pinned,"cooperate":cooperate.contains(w.key),"cooperationId":cooperationIDs[w.key] ?? "","disclose":disclosures.contains(w.key),
+                              "panes":w.tree.all.compactMap { panes[$0]?.projection(alias:layout.names[$0],beacon:layout.beacon(for:$0),forCore:forCore) }]
+            let memKey = workspaceMemoryKey(for: w)
+            if !memKey.isEmpty { space["memoryKey"] = memKey }
+            return space
         }
         var state:JSON = ["workspaces":windows,"current":current.key,"active":layout.active,
                           "epoch":journal.epoch,"seq":String(journal.seq),"layout":String(geometry)]
@@ -301,6 +312,7 @@ extension Desktop:WKNavigationDelegate, WKScriptMessageHandler {
         } else {
             state["generation"] = document
             state["profile"] = profile.name
+            if profile.dev, let devStatus { state["devStatus"] = devStatus.asJSON }
             state["paneMoves"] = true
             state["navigation"] = ["back":history.canGoBack,"forward":history.canGoForward]
             state["mode"] = mode
@@ -314,6 +326,11 @@ extension Desktop:WKNavigationDelegate, WKScriptMessageHandler {
                                                         running:chiefPane?.closed == false)
                 if !agentSetup.open {
                     state["completionPalette"] = CompletionColor.palette.map(\.display)
+                    state["desktopNotifications"] = [
+                        "enabled": layout.resolvedDesktopNotifications,
+                        "sound": layout.resolvedDesktopNotificationSound,
+                        "permission": notifications.permission
+                    ]
                     state["agyIntegration"] = AgySetup.inspect().asJSON
                 }
             }

@@ -6,9 +6,10 @@ import { createRoot } from 'react-dom/client'
 import type { DesktopSnapshot, Pane, PaneHue, Space, Tree } from '../protocol/types.ts'
 import { act, agents, measure, post, receive, tilde, title } from './bridge'
 import { Icon, Tool } from './icons'
+import { AgentSprite } from './agent-sprite'
 import { noticeInk } from './completion'
 import { Rail } from './rail'
-import { paneLabel, paneSignal } from './strips'
+import { paneLabel, paneSignal, paneSummary } from './strips'
 import { AttentionDot } from './attention'
 import { usePaneDrag } from './pane-drag'
 import { Preferences } from './panels'
@@ -156,34 +157,44 @@ function Split({node,byID,active,tracks}:{node:Tree;byID:Map<string,Pane>;active
   const pane = byID.get(node.tabs[node.tab])!
   const hasBeacon = Boolean(pane.hue || pane.label)
   const hasAgent = pane.agent !== 'shell'
+  const singleAgent = hasAgent && node.tabs.length === 1
+  const agentRunning = hasAgent && (pane.status === 'running' || pane.status === 'swarm')
   const groupHasAgent = node.tabs.some(id => byID.get(id)?.agent !== 'shell')
-  return <div className={'leaf'+(pane.id===active?' active':'')+(hasAgent?' has-agent':'')} data-group={node.key} data-hue={pane.hue || undefined} data-agent-group={groupHasAgent ? 'true' : undefined}>
+  const displayTitle = pane.title || agents[pane.agent]
+  const summary = singleAgent ? paneSummary(pane, displayTitle) : ''
+  const showBeacon = groupHasAgent
+  return <div className={'leaf'+(pane.id===active?' active':'')+(hasAgent?' has-agent':'')+(singleAgent?' single-agent':'')+(agentRunning?' agent-running':'')} data-group={node.key} data-hue={hasAgent ? (pane.hue || undefined) : undefined} data-agent-group={groupHasAgent ? 'true' : undefined}>
     <div className="tab-row">
       <span className="pane-grip" data-stack="" data-move={pane.id}
         title="Drag the entire pane. Drop in the center to swap, or at an edge to split."/>
-      {editingBeacon ? (
+      {editingBeacon && showBeacon ? (
         <BeaconEditor key={node.key} pane={pane} close={()=>setEditingBeacon(false)}/>
       ) : <>
-        <button type="button" className={'pane-beacon'+(hasBeacon?' set':'')} data-hue={pane.hue || undefined}
+        {showBeacon && <button type="button" className={'pane-beacon'+(hasBeacon?' set':'')} data-hue={pane.hue || undefined}
           onClick={e=>{ e.stopPropagation(); setEditingBeacon(true) }}
           title={hasBeacon ? `Beacon: ${pane.label || pane.hue} — click to edit` : 'Set pane color & label'}>
           <i className={'beacon-dot'+(hasBeacon?'':' empty')}/>
           {pane.label && <span className="beacon-label truncate">{pane.label}</span>}
-        </button>
-        <i className="tab-sep" aria-hidden="true"/>
+        </button>}
+        {showBeacon && !singleAgent && <i className="tab-sep" aria-hidden="true"/>}
         <div className="tabs" role="tablist" aria-label="Terminals">{node.tabs.map(id=>{
           const p = byID.get(id)!
+          const pTitle = p.title || agents[p.agent]
           return <button className={'tab '+p.status+(id===pane.id?' picked':'')} key={id}
             data-signal={paneSignal(p)} data-move={id} role="tab" aria-selected={id===pane.id} onClick={()=>act('select',p)}
-            onDoubleClick={()=>act('rename',p)} title={p.title+' · '+paneLabel(p)+'\n'+tilde(p.cwd)}>
-            <i className="tab-dot" aria-hidden="true"/>
-            <Icon name={p.agent==='shell'?'terminal':'agent'} size={14}/>
-            <span className="truncate">{p.title || agents[p.agent]}</span>
+            onDoubleClick={()=>act('rename',p)} title={pTitle+' · '+paneLabel(p)+'\n'+tilde(p.cwd)}>
+            {!singleAgent && node.tabs.length > 1 && <i className="tab-dot" aria-hidden="true"/>}
+            {p.agent==='shell'
+              ? <Icon name="terminal" size={14}/>
+              : <AgentSprite agent={p.agent} model={p.model} status={p.status} reason={p.attentionReason} stale={p.stale} size={14} calmIdle />}
+            <span className="truncate">{pTitle}</span>
             <AttentionDot pane={p}/>
           </button>
         })}</div>
         {!groupHasAgent && <Tool name="plus" size={15} label="New tab in pane  ⌥⌘T" hit={()=>act('tab',pane)}/>}
-        <div className="grow" data-stack="" data-move={pane.id} onDoubleClick={()=>act('zoom',pane)}/>
+        <div className="grow pane-header-space" data-stack="" data-move={pane.id} onDoubleClick={()=>act('zoom',pane)}>
+          {summary && <span className="pane-summary truncate" title={summary}>{summary}</span>}
+        </div>
         <div data-signal={paneSignal(pane)} className={'leaf-state '+pane.status}><i className="dot"/>{pane.agent!=='shell'||paneSignal(pane)?paneLabel(pane):''}</div>
       </>}
     </div>
@@ -207,10 +218,10 @@ function Toolbar({s,w,p}:{s:DesktopSnapshot;w:Space;p:Pane}) {
       <div className="crumbs" title={p.cwd}>
         <Icon name="folder" size={15}/><b className="truncate">{title(w)}</b>
         <Icon name="right" size={11}/>
-        {(p.hue || p.label) ? (
+        {(p.agent!=='shell' && (p.hue || p.label)) ? (
           <span className="crumb-beacon" data-hue={p.hue || undefined}>
             <i className="beacon-dot sm"/>
-            <span className="truncate">{p.label || (p.agent==='shell' ? tilde(p.cwd) : agents[p.agent])}</span>
+            <span className="truncate">{p.label || agents[p.agent]}</span>
           </span>
         ) : (
           <span className="truncate">{p.agent==='shell' ? tilde(p.cwd) : agents[p.agent]}</span>
@@ -230,6 +241,13 @@ function Toolbar({s,w,p}:{s:DesktopSnapshot;w:Space;p:Pane}) {
     {s.mode!=='terminal' && <button className="toolbar-button" onClick={()=>post('terminal')}><Icon name="terminal"/>Terminal</button>}
     {s.reviews.length>0 && <button className="review-now" onClick={()=>post('reviewTool',{...s.reviews[0]})}>
       <Icon name="alert" size={13}/>Review {s.reviews.length>1?s.reviews.length:''}</button>}
+    {s.devStatus && s.devStatus.state!=='live' && <button
+      className={'toolbar-button dev-pill is-'+s.devStatus.state}
+      title={s.devStatus.reason+(s.devStatus.files.length?'\nChanged: '+s.devStatus.files.join(', '):'')}
+      onClick={()=>post('settings')}>
+      <i className="dev-pill-dot" aria-hidden="true"/>
+      <span>{s.devStatus.state==='rebuild'?'Rebuild DEV':s.devStatus.state==='paused'?'Rebuild required':s.devStatus.state==='error'?'Build error':'Watcher off'}</span>
+    </button>}
     <div className="divider"/>
     <button className="toolbar-button mc-trigger" title="Mission Control  ⌘K" onClick={()=>post('missionControl')}>
       <Icon name="search" size={12}/><span>Mission</span><kbd>⌘K</kbd>

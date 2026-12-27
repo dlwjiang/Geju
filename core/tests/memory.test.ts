@@ -566,3 +566,85 @@ test('compacting ablated tombstones preserves human-pinned summaries on intact s
   assert.equal(after01.summary, 'Human pinned thesis on [0..1]')
   assert.ok(s.mem.zoom(w.id, 2, 0).node.summary.includes('Human pinned thesis on [0..1]'))
 })
+
+test('canonical repo memoryKey persists memories across closing and reopening workspaces and migrates legacy workspace UUIDs', t => {
+  const { s, w, state, agent, cli, note } = fixture()
+  t.after(() => s.close())
+  const foldSnapshot = () => {
+    state.seq = String(BigInt(state.seq) + 1n)
+    return s.fold(structuredClone(state))
+  }
+
+  // 1. Legacy memories written while workspace has no memoryKey yet.
+  note('Legacy architecture decision before repo key', 'legacy-1')
+  note('Keep WAL mode enabled on store.sqlite', 'legacy-2')
+  assert.equal(s.project(w.id).memory.liveCount, 2)
+
+  // 2. Once canonical repo memoryKey is discovered, legacy rows migrate losslessly.
+  const repoKey = 'repo_0123456789abcdef0123456789abcdef'
+  w.memoryKey = repoKey
+  const dirty = foldSnapshot()
+  assert.equal(dirty, true)
+  const afterMigrate = s.project(w.id).memory
+  assert.equal(afterMigrate.workspace, w.id)
+  assert.equal(afterMigrate.liveCount, 2)
+  assert.ok(afterMigrate.recent.some(l => l.text.includes('Legacy architecture decision')))
+
+  // 3. Agent & CLI tools read/write through the canonical repo partition.
+  const wake1 = agent('a', 'memory_wake') as { workspace:string; items:{ text:string }[] }
+  assert.equal(wake1.workspace, w.id)
+  assert.ok(wake1.items.some(i => i.text.includes('Keep WAL mode enabled')))
+  cli('a', 'memory_note', { text:'Agent CLI observation in repo' })
+  assert.equal(s.project(w.id).memory.liveCount, 3)
+
+  // 4. Close the old workspace and open a brand-new workspace ID pointing to the same repoKey.
+  const reopened = {
+    ...w,
+    id: 'reopened-ws',
+    name: 'Reopened Repo',
+    memoryKey: repoKey,
+    panes: w.panes.map(p => ({ ...p, id: 'new-' + p.id })),
+    active: 'new-' + w.active,
+    tree: { key:'new-tree', tabs:w.panes.map(p => 'new-' + p.id), tab:0 }
+  }
+  state.workspaces = [reopened, state.workspaces[1]]
+  state.current = reopened.id
+  state.active = reopened.active
+  foldSnapshot()
+
+  const projected = s.project(reopened.id).memory
+  assert.equal(projected.workspace, reopened.id)
+  assert.equal(projected.liveCount, 3)
+  assert.ok(projected.recent.some(l => l.text.includes('Legacy architecture decision')))
+  assert.ok(projected.recent.some(l => l.text.includes('Agent CLI observation in repo')))
+
+  // Chief fleet_memory and memory_recall also see the reopened workspace's repo memories.
+  const fleet = s.handle({
+    type:'chief', workspace:'', actor:'chief', incarnation:'1', guardrail:'direct',
+    method:'fleet_memory', args:{}
+  }) as { workspaces:{ workspace:string; liveCount:number }[] }
+  assert.equal(fleet.workspaces.find(x => x.workspace === reopened.id)?.liveCount, 3)
+
+  const recalled = s.handle({
+    type:'chief', workspace:reopened.id, actor:'chief', incarnation:'1', guardrail:'direct',
+    method:'memory_recall', args:{ query:'WAL' }
+  }) as { workspace:string; items:{ text:string }[] }
+  assert.equal(recalled.workspace, reopened.id)
+  assert.equal(recalled.items.length, 1)
+
+  // 5. A new workspace with its own local notes entering an ALREADY populated repo does not clobber repo memories.
+  const transient = state.workspaces[1]
+  s.handle({ workspace:transient.id, type:'desktop', action:'memoryNote', text:'Unrelated home note', nonce:'home-1' })
+  transient.memoryKey = repoKey
+  const dirty2 = foldSnapshot()
+  assert.equal(dirty2, true)
+  const switched = s.project(transient.id).memory
+  assert.equal(switched.workspace, transient.id)
+  assert.equal(switched.liveCount, 3)
+  assert.ok(!switched.recent.some(l => l.text.includes('Unrelated home note')))
+  // And its old transient note was not deleted if it switches back out of the repo.
+  delete transient.memoryKey
+  assert.equal(foldSnapshot(), true)
+  assert.equal(s.project(transient.id).memory.liveCount, 1)
+  assert.ok(s.project(transient.id).memory.recent[0].text.includes('Unrelated home note'))
+})

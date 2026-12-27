@@ -38,6 +38,43 @@ export function Preferences({s,w}:Props) {
       <CompletionSettings selected={s.completionColor} palette={s.completionPalette}/> :
       <div className="setting"><div className="setting-copy"><div className="setting-head"><b>Completion signal</b></div><p>Rebuild and reopen Geju to enable completion colors.</p></div></div>}
 
+    <h3>Notifications</h3>
+    {s.desktopNotifications ? <>
+      <div className="setting">
+        <div className="setting-copy">
+          <div className="setting-head">
+            <b>macOS notifications</b>
+            {s.desktopNotifications.enabled && s.desktopNotifications.permission==='authorized' && <span className="setting-tag on">Allowed</span>}
+            {s.desktopNotifications.permission==='denied' && <span className="setting-tag">Blocked in macOS</span>}
+            {s.desktopNotifications.enabled && s.desktopNotifications.permission==='notDetermined' && <span className="setting-tag">Permission needed</span>}
+          </div>
+          <p>Sends a macOS banner and updates the Dock badge when an agent finishes, fails, or needs input while you’re in another pane or app. Click a banner to jump straight to that session.</p>
+        </div>
+        <div className="setting-actions">
+          {s.desktopNotifications.permission==='denied' && <button className="plain" onClick={()=>post('desktopNotificationSettings')}>System Settings…</button>}
+          {s.desktopNotifications.enabled && s.desktopNotifications.permission!=='denied' && <button className="plain" onClick={()=>post('desktopNotificationTest')}>Test</button>}
+          <button className={s.desktopNotifications.enabled?'plain':'primary'} onClick={()=>post('desktopNotifications',{value:!s.desktopNotifications!.enabled})}>
+            {s.desktopNotifications.enabled?'Disable':'Enable'}
+          </button>
+        </div>
+      </div>
+      {s.desktopNotifications.enabled && <div className="setting">
+        <div className="setting-copy">
+          <div className="setting-head">
+            <b>Notification sound</b>
+            {s.desktopNotifications.sound && <span className="setting-tag on">On</span>}
+          </div>
+          <p>Plays the default macOS alert chime alongside desktop banners.</p>
+        </div>
+        <div className="setting-actions">
+          <button className="plain" onClick={()=>post('desktopNotificationSound',{value:!s.desktopNotifications!.sound})}>
+            {s.desktopNotifications.sound?'Mute':'Enable'}
+          </button>
+        </div>
+      </div>}
+    </> :
+      <div className="setting"><div className="setting-copy"><div className="setting-head"><b>macOS notifications</b></div><p>Rebuild and reopen Geju to enable native macOS notifications.</p></div></div>}
+
     <h3>Agent integrations</h3>
     {s.agyIntegration && <div className="setting">
       <div className="setting-copy">
@@ -217,6 +254,21 @@ export function Preferences({s,w}:Props) {
     </div>}
 
     <h3>System · {s.profile}</h3>
+    {s.devStatus && <div className="setting">
+      <div className="setting-copy">
+        <div className="setting-head">
+          <b>Hot reload (DEV)</b>
+          <span className={'setting-tag'+(s.devStatus.state==='live'?' on':s.devStatus.state==='rebuild'?' warn':(s.devStatus.state==='paused'||s.devStatus.state==='error')?' err':'')}>
+            {s.devStatus.state==='live'?'Live':s.devStatus.state==='rebuild'?'Rebuild DEV':s.devStatus.state==='paused'?'Rebuild required':s.devStatus.state==='error'?'Build error':'Watcher off'}
+          </span>
+        </div>
+        <p>{s.devStatus.reason || 'CSS, React UI, and controller edits hot-reload automatically while npm run dev is running.'}</p>
+        {s.devStatus.files.length>0 && <p className="setting-meta">Native edits pending rebuild: {s.devStatus.files.join(', ')}</p>}
+      </div>
+      <div className="setting-actions">
+        <button className="plain" onClick={()=>post('reload')}>Reload UI</button>
+      </div>
+    </div>}
     <div className="setting">
       <div className="setting-copy">
         <div className="setting-head">
@@ -228,7 +280,7 @@ export function Preferences({s,w}:Props) {
       </div>
       <div className="setting-actions">
         <button className="plain" onClick={()=>post('restart')}>Restart</button>
-        <button className="plain" onClick={()=>post('reload')}>Reload UI</button>
+        {!s.devStatus && <button className="plain" onClick={()=>post('reload')}>Reload UI</button>}
       </div>
     </div>
   </div>

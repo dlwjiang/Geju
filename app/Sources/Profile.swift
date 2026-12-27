@@ -59,6 +59,40 @@ struct Profile {
         else { return ("","") }
         return (ui,core)
     }
+    struct DevStatus: Equatable {
+        let state:String
+        let reason:String
+        let files:[String]
+        let updatedAt:Int64
+        var asJSON:JSON {
+            ["state":state,"reason":reason,"files":files,"updatedAt":updatedAt]
+        }
+    }
+    func devStatus() -> DevStatus? {
+        guard dev, let root = live else { return nil }
+        let file = root.appendingPathComponent("status.json")
+        guard let data = try? Data(contentsOf:file), data.count < 4096,
+              let fields = try? JSONSerialization.jsonObject(with:data) as? JSON,
+              let rawState = fields["state"] as? String,
+              ["live","rebuild","paused","error","stopped"].contains(rawState)
+        else {
+            return DevStatus(state:"stopped",reason:"Watcher not running. Run npm run dev for live CSS & UI hot reload.",files:[],updatedAt:0)
+        }
+        let reason = String((fields["reason"] as? String ?? "").prefix(240))
+        let files = (fields["files"] as? [String] ?? []).prefix(6).map { ($0 as NSString).lastPathComponent }
+        let updatedAt = (fields["updatedAt"] as? NSNumber)?.int64Value ?? 0
+        let pid = (fields["pid"] as? NSNumber)?.int32Value ?? 0
+        if rawState != "stopped" {
+            let alive = pid > 0 && (kill(pid,0) == 0 || errno == EPERM)
+            if !alive {
+                let msg = (rawState == "rebuild" || rawState == "paused")
+                    ? "Watcher stopped (native changes pending). Quit DEV and rerun npm run dev to rebuild."
+                    : "Watcher stopped. Run npm run dev to resume hot reload."
+                return DevStatus(state:"stopped",reason:msg,files:files,updatedAt:updatedAt)
+            }
+        }
+        return DevStatus(state:rawState,reason:reason,files:files,updatedAt:updatedAt)
+    }
     func assets(_ name:String,revision:String) -> URL {
         if let live, !revision.isEmpty, Launch.validSession(revision) {
             let folder = live.appendingPathComponent(name).appendingPathComponent(revision)
@@ -129,31 +163,11 @@ struct Probe {
         let count = geju_ports(device,&buffer,24)
         return buffer.prefix(Int(count)).map(Int.init)
     }
+    static func gitInfo(_ path:String) -> RepoIdentity.GitInfo {
+        RepoIdentity.resolve(path)
+    }
     static func git(_ path:String) -> String {
-        // Reading HEAD also works with linked worktrees and does not run user
-        // hooks, Git helpers or network operations in an untrusted project.
-        func firstLine(_ url:URL) -> String? {
-            var st = stat()
-            guard lstat(url.path,&st)==0, st.st_mode & S_IFMT == S_IFREG, st.st_size <= 4096,
-                  let f = try? FileHandle(forReadingFrom:url) else { return nil }
-            defer { try? f.close() }
-            guard let data = try? f.read(upToCount:4096) else { return nil }
-            return String(decoding:data,as:UTF8.self).components(separatedBy:.newlines).first
-        }
-        var d = URL(fileURLWithPath:path)
-        for _ in 0..<32 where d.path != "/" {
-            var repo = d.appendingPathComponent(".git")
-            if let gitfile = firstLine(repo), gitfile.hasPrefix("gitdir: ") {
-                repo = URL(fileURLWithPath:String(gitfile.dropFirst(8)),relativeTo:d)
-            }
-            if let head = firstLine(repo.appendingPathComponent("HEAD")) {
-                if head.hasPrefix("ref: refs/heads/") { return clean(String(head.dropFirst(16)),limit:100) }
-                if head.count >= 7 && head.allSatisfy({$0.isHexDigit}) { return String(head.prefix(8)) }
-                return ""
-            }
-            d.deleteLastPathComponent()
-        }
-        return ""
+        RepoIdentity.resolve(path).branch
     }
     static func origin(_ pid:pid_t) -> Origin {
         let info = geju_peer(pid)

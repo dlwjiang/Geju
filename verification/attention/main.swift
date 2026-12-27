@@ -7,7 +7,7 @@ struct Trial {
     let launch = id()
     var time: Int64 = 0
     var state: SurfaceState { session.state }
-    init(_ agent: Agent = .codex) throws {
+    init(_ agent: Agent = .claude) throws {
         try session.begin(agent, token: launch, from: Origin(pid:123, group:123, birth:456), at:0)
     }
     @discardableResult mutating func send(_ mode:String, _ turn:String="", _ data: JSON=[:], stamp:UInt64?=nil) throws -> Bool {

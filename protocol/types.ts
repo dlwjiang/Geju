@@ -17,13 +17,14 @@ export type Tree = { key:string; tabs:string[]; tab:number } |
 export interface Pane {
   id: string; incarnation: U64; revision: U64; attention: U64
   attentionReason?:AttentionReason; activityUnread?:boolean; activity?:U64; outcome?:TurnOutcome
-  title: string; terminalTitle?:string; cwd: string; alias: string; label?: string; hue?: PaneHue; agent: Vendor; status: Strip
+  title: string; terminalTitle?:string; sessionTitle?:string; cwd: string; alias: string; label?: string; hue?: PaneHue; agent: Vendor; status: Strip
   execution: 'unknown' | 'running' | 'idle' | 'waiting'
   ports: number[]; workers: number; tasks?: number; unread: boolean; changedAt: number
   created: number; branch: string; questions: string[]; notice: string; stale: boolean; resumable: string
   model?: string; effort?: string; mode?: string; contextPct?: number; exceeds200k?: boolean
   quotaPct?: number; quotaResetSec?: number; sandbox?: boolean; costUsd?: number; costEstimated?: boolean
   overdriveSince?: number
+  conversation?: string
   unsupportedCallbacks?:number
 }
 export interface HostPane extends Pane {
@@ -31,7 +32,7 @@ export interface HostPane extends Pane {
 }
 export interface Space<T extends Pane = Pane> {
   id: string; name:string; home:string; pinned:boolean; active:string
-  tree:Tree; panes:T[]; cooperate:boolean; cooperationId?:string; disclose:boolean
+  tree:Tree; panes:T[]; cooperate:boolean; cooperationId?:string; disclose:boolean; memoryKey?:string
 }
 export interface Snapshot<T extends Pane = HostPane> extends Cut {
   workspaces: Space<T>[]; memoryWorkspace?: string
@@ -119,6 +120,9 @@ export interface Review {
   review:string; target:string; incarnation:U64; title:string; revision:U64; digest:string
 }
 export interface CompletionColor { key:string; name:string; start:string; end:string }
+export interface DesktopNotificationsState {
+  enabled:boolean; sound:boolean; permission:'authorized'|'denied'|'notDetermined'|'unsupported'
+}
 export interface AgyIntegration {
   health:'ready'|'not_installed'|'needs_update'|'conflict'|'disabled'|'invalid_config'
   pluginInstalled:boolean; pluginUpToDate:boolean; pluginDisabled:boolean
@@ -142,12 +146,20 @@ export interface AgentSetupState {
   codexAuth:'missing'|'chatgpt'|'apiKey'|'signedOut'|'unknown'
   preferred:ChiefCli; recommended?:ChiefCli; firstRun:boolean; running:boolean
 }
+export interface DevHotReloadState {
+  state:'live'|'rebuild'|'paused'|'error'|'stopped'
+  reason:string
+  files:string[]
+  updatedAt:number
+}
 export interface DesktopSnapshot extends Snapshot<Pane> {
   setup?:AgentSetupState
   briefing?:BriefingState
+  devStatus?:DevHotReloadState
   publication?:U64
   profile:string; generation:string; mode:Mode; theme:'luminance'|'stone'|'sage'
   completionColor?:CompletionColor; completionPalette?:CompletionColor[]
+  desktopNotifications?:DesktopNotificationsState
   agyIntegration?:AgyIntegration
   paneMoves?:boolean; navigation?:{back:boolean;forward:boolean}; sidebar:number; sidebarVisible:boolean; chief:boolean; search:boolean; zoomed:boolean
   controller:{status:'stopped'|'ready'|'starting'|'retrying'|'failed'; gen:U64; hint:string; startup:number}

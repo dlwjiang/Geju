@@ -1,5 +1,5 @@
 import type { Approval, Task, HostPane } from '../../protocol/types.ts'
-import { type Fields, type Workspace, clean, hash, id, isID, message, record, requireFact, wouldCycle } from './domain.ts'
+import { type Fields, type Workspace, clean, hash, id, isID, memoryKey, message, record, requireFact, wouldCycle } from './domain.ts'
 import type { Ledger } from './database.ts'
 import { type ChiefMem, QUERY_LIMIT, WAKE_BUDGET_CHARS } from './memory.ts'
 
@@ -129,7 +129,7 @@ export class Mailbox {
     if(!allowed) return {ok:true}
     const sent = this.deliver(w,null,p,a.text,null,a.id,now)
     this.mem.append({
-      workspace:w.id, kind:'task', origin:'human', tainted:false,
+      workspace:memoryKey(w), kind:'task', origin:'human', tainted:false,
       text:`Delegated to ${clean(p.alias||p.agent,48)}: ${clean(a.text,200)}`,
       surfaces:[p.id], agents:[p.agent], dedupeKey:'task.delegated:'+a.id, now
     })
@@ -202,7 +202,7 @@ export class Mailbox {
           if(t.state==='Completed' && t.result===replyText) return {ok:true,replayed:true}
           requireFact(t.state==='Claimed' && this.closeTask(t.id,'Completed',now,replyText)===1,'not_claimed')
           this.mem.append({
-            workspace:w.id, kind:'task', origin:'agent', tainted:true,
+            workspace:memoryKey(w), kind:'task', origin:'agent', tainted:true,
             text:`Task completed (${clean(from.title||from.agent,48)}): ${clean(replyText,200)}`,
             surfaces:[from.id], agents:[from.agent], dedupeKey:'task.completed:'+t.id, now
           })
@@ -223,17 +223,18 @@ export class Mailbox {
       case 'memory_wake': {
         const budget = args.budget !== undefined && args.budget !== '' ? Number(args.budget) : WAKE_BUDGET_CHARS
         requireFact(Number.isInteger(budget) && budget >= 200 && budget <= 6400, 'bad_range')
-        const { items, chars } = this.mem.wake(w.id, budget)
+        const { items, chars } = this.mem.wake(memoryKey(w), budget)
         return { workspace:w.id, chars, items }
       }
-      case 'memory_zoom': return { ...this.mem.zoom(w.id, args.level, args.lo) }
+      case 'memory_zoom': return { ...this.mem.zoom(memoryKey(w), args.level, args.lo) }
       case 'memory_recall': {
         const q = message(args.query, QUERY_LIMIT * 2)
-        return { ...this.mem.recall(w.id, q, 16) }
+        return { ...this.mem.recall(memoryKey(w), q, 16) }
       }
       case 'memory_note': {
-        this.mem.checkAgentRate(w.id, from.id, now)
-        const leaf = this.mem.note(w.id, 'agent', args.text, now, {
+        const key = memoryKey(w)
+        this.mem.checkAgentRate(key, from.id, now)
+        const leaf = this.mem.note(key, 'agent', args.text, now, {
           surfaces:[from.id], agents:[from.agent],
           tickets:typeof args.ticket === 'string' && args.ticket ? [args.ticket] : []
         })

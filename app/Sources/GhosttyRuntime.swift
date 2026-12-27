@@ -104,7 +104,11 @@ final class GhosttyRuntime: @unchecked Sendable {
                 if let p = action.action.pwd.pwd { c.post(.directory(String(cString:p))) }
             case GHOSTTY_ACTION_RING_BELL: c.post(.bell)
             case GHOSTTY_ACTION_DESKTOP_NOTIFICATION:
-                c.post(.message(action.action.desktop_notification.title.map { clean(String(cString:$0)) } ?? ""))
+                let n = action.action.desktop_notification
+                let title = n.title.map { clean(String(cString:$0)) } ?? ""
+                let body = n.body.map { clean(String(cString:$0)) } ?? ""
+                let text = body.isEmpty ? title : (title.isEmpty || title.caseInsensitiveCompare("Codex") == .orderedSame ? body : "\(title): \(body)")
+                c.post(.message(text))
             case GHOSTTY_ACTION_NEW_TAB: c.post(.command("tab"))
             case GHOSTTY_ACTION_NEW_SPLIT: c.post(.command(action.action.new_split == GHOSTTY_SPLIT_DIRECTION_DOWN ? "y" : "x"))
             case GHOSTTY_ACTION_CLOSE_TAB: c.post(.close(true))

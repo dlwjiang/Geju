@@ -69,6 +69,7 @@ enum Traces {
         try wireTraceAndRealCliReplays()
         try agySetupAndMigration()
         pathResolver()
+        try repoIdentity()
         try ProtocolExplorer.run()
         print("Shared host tests passed")
     }
@@ -497,11 +498,18 @@ enum Traces {
         let bytes=try JSONEncoder().encode(l)
         expect(!String(decoding:bytes,as:UTF8.self).contains(token))
         var saved=try JSONDecoder().decode(Layout.self,from:bytes)
+        expect(saved.resolvedDesktopNotifications && saved.resolvedDesktopNotificationSound)
+        saved.desktopNotifications = false
+        saved.desktopNotificationSound = false
+        let notifDecoded = try JSONDecoder().decode(Layout.self, from: try JSONEncoder().encode(saved))
+        expect(!notifDecoded.resolvedDesktopNotifications && !notifDecoded.resolvedDesktopNotificationSound)
         expect(saved.bookmarks?.count==2)
         for (i,key) in ids.enumerated() {
             var restored=Session(restoring:saved.bookmarks?[key])
             expect(restored.state.adapter == .shell && restored.owner==nil && restored.state.launch.isEmpty)
             expect(restored.bookmark?.conversation=="session-\(i)")
+            let replaced=Session(restoring:nil,incarnation:restored.state.incarnation + 1)
+            expect(replaced.state.incarnation == restored.state.incarnation + 1 && replaced.bookmark == nil)
             var cleared=restored
             cleared.clearBookmark()
             expect(cleared.bookmark==nil)
@@ -1074,6 +1082,75 @@ enum Traces {
         expect(StatusLine.visibleLength(narrow) <= 50)
         expect(narrow.contains("Gemini Neon") && narrow.contains("60%") && !narrow.contains("main"))
 
+        // Quota bucket matching: Gemini models must only consider Gemini buckets, never 3p/Claude/GPT.
+        let mixedQuota: JSON = [
+            "gemini-weekly": ["remaining_fraction": 0.9259, "reset_in_seconds": 563_520],
+            "gemini-5h": ["remaining_fraction": 0.7338, "reset_in_seconds": 6_300],
+            "3p-weekly": ["remaining_fraction": 0.0, "reset_in_seconds": 149_280]
+        ]
+        let carbonTelem = StatusLine.telemetry([
+            "model": ["display_name": "Gemini Carbon (Medium)", "id": "gemini-carbon-med"],
+            "quota": mixedQuota
+        ])
+        expect(carbonTelem.quotaPct == 73 && carbonTelem.quotaResetSec == 6_300)
+
+        let opusInAgy = StatusLine.telemetry([
+            "model": ["display_name": "Claude Opus 5.5", "id": "claude-opus-5-5"],
+            "quota": mixedQuota
+        ])
+        expect(opusInAgy.quotaPct == 0 && opusInAgy.quotaResetSec == 149_280)
+
+        // Exact model-keyed bucket prefers matching model over exhausted sibling.
+        let flashTelem = StatusLine.telemetry([
+            "model": ["display_name": "Gemini Flash", "id": "gemini-flash"],
+            "quota": [
+                "neon": ["remaining_fraction": 0.0, "reset_in_seconds": 338_400],
+                "flash": ["remaining_fraction": 0.92, "reset_in_seconds": 3_600]
+            ]
+        ])
+        expect(flashTelem.quotaPct == 92 && flashTelem.quotaResetSec == 3_600)
+
+        // Disabled buckets are skipped; mismatched-provider-only buckets yield nil instead of wrong quota.
+        let disabledBucket = StatusLine.telemetry([
+            "model": "Gemini Carbon",
+            "quota": [
+                "gemini-5h": ["remaining_fraction": 0.0, "reset_in_seconds": 600, "disabled": true],
+                "gemini-weekly": ["remaining_fraction": 0.85, "reset_in_seconds": 100_000]
+            ]
+        ])
+        expect(disabledBucket.quotaPct == 85 && disabledBucket.quotaResetSec == 100_000)
+        let mismatchOnly = StatusLine.telemetry([
+            "model": "Gemini Carbon",
+            "quota": ["3p-weekly": ["remaining_fraction": 0.0, "reset_in_seconds": 149_280]]
+        ])
+        expect(mismatchOnly.quotaPct == nil && mismatchOnly.quotaResetSec == nil)
+
+        // Switching models clears stale quota from the previous model family.
+        var switchSession = Session()
+        let switchToken = id()
+        try switchSession.begin(.agy, token: switchToken, from: Traces.owner, directory: "/tmp", at: 0)
+        _ = try switchSession.observe(["mode": "session-start", "launch": switchToken, "event": ["conversationId": "conv-switch"]], at: 1)
+        let opusEvent = Launch.reduced([
+            "conversationId": "conv-switch",
+            "model": ["display_name": "Claude Opus 5.5", "id": "claude-opus-5-5"],
+            "quota": mixedQuota
+        ])
+        _ = try switchSession.observe(["mode": "statusline", "launch": switchToken, "stamp": "1", "event": opusEvent], at: 2)
+        expect(switchSession.state.telemetry.quotaPct == 0 && switchSession.state.telemetry.quotaResetSec == 149_280)
+        let carbonNoQuota = Launch.reduced([
+            "conversationId": "conv-switch",
+            "model": ["display_name": "Gemini Carbon (Medium)", "id": "gemini-carbon-med"]
+        ])
+        _ = try switchSession.observe(["mode": "statusline", "launch": switchToken, "stamp": "2", "event": carbonNoQuota], at: 3)
+        expect(switchSession.state.telemetry.quotaPct == nil && switchSession.state.telemetry.quotaResetSec == nil)
+        let carbonWithQuota = Launch.reduced([
+            "conversationId": "conv-switch",
+            "model": ["display_name": "Gemini Carbon (Medium)", "id": "gemini-carbon-med"],
+            "quota": mixedQuota
+        ])
+        _ = try switchSession.observe(["mode": "statusline", "launch": switchToken, "stamp": "3", "event": carbonWithQuota], at: 4)
+        expect(switchSession.state.telemetry.quotaPct == 73 && switchSession.state.telemetry.quotaResetSec == 6_300)
+
         let claudePayload: JSON = [
             "model": ["display_name": "Claude 4.6 Opus (Max)", "id": "claude-opus-4-6"],
             "agent_state": "thinking",
@@ -1406,34 +1483,65 @@ enum Traces {
         expect(serialized.contains("\"model_name\":\"gpt-6.3-astra\""))
         expect(serialized.contains("\"before\":\"running/running\"") && serialized.contains("\"after\":\"approve/running\""))
 
-        // 2. Real Codex Persistent replay: model updates from hooks, PermissionRequest omits tool_use_id,
-        // PostToolUse clears it, and Interrupt clears both running work and any open root prompt.
+        // 2. Real Codex Persistent replay:
+        //    - PermissionRequest without Geju ToolReview (e.g. Codex auto_review guardian)
+        //      stays running with no false Needs input / red glow.
+        //    - Actual human prompts arrive via Action Required TUI title / OSC approval
+        //      notification, PreToolUse(request_user_input), or Geju ToolReview.
         let codexLaunch = id()
         var codex = Session()
         try codex.begin(.codex, token: codexLaunch, from: Traces.owner, directory: "/tmp", at: 1_000)
         var t: Int64 = 1_000
-        func sendCodex(_ mode: String, _ seq: UInt64, _ payload: JSON) throws {
+        func sendCodex(_ mode: String, _ seq: UInt64, _ payload: JSON, reviewPermission: Bool = false) throws {
             t += 50
             let body: JSON = ["mode": mode, "launch": codexLaunch, "stamp": String(seq), "event": Launch.reduced(payload)]
-            _ = try codex.observe(body, at: t)
+            _ = try codex.observe(body, at: t, reviewPermission: reviewPermission)
         }
         try sendCodex("SessionStart", 1, ["session_id": "codex-1", "model": "gpt-6.3-astra"])
         expect(codex.state.strip == .ready && codex.state.telemetry.model == "gpt-6.3-astra")
         try sendCodex("UserPromptSubmit", 2, ["session_id": "codex-1", "model": "gpt-6.3-astra"])
         expect(codex.state.strip == .running)
+        // Auto-reviewed Bash command: PermissionRequest fires before auto_review, must NOT enter .approve.
         try sendCodex("PreToolUse", 3, ["session_id": "codex-1", "tool_name": "Bash", "tool_use_id": "call_1"])
         try sendCodex("PermissionRequest", 4, ["session_id": "codex-1", "tool_name": "Bash"])
-        expect(codex.state.strip == .approve && codex.state.pending["root/"] != nil)
+        expect(codex.state.strip == .running && codex.state.pending.isEmpty && !codex.state.unread)
         try sendCodex("PostToolUse", 5, ["session_id": "codex-1", "tool_name": "Bash", "tool_use_id": "call_1"])
         expect(codex.state.strip == .running && codex.state.pending.isEmpty && !codex.state.unread)
-        // Manual Interrupt while a prompt is open clears pending and settles without a fake result alert.
-        try sendCodex("PermissionRequest", 6, ["session_id": "codex-1", "tool_name": "Bash"])
-        expect(codex.state.strip == .approve)
+        // Real TUI approval prompt via terminal title: enters .approve once, blink does not re-alert, spinner clears.
+        expect(SurfaceState.isCodexActionRequiredTitle("[ ! ] Action Required | LivingInk"))
+        expect(SurfaceState.isCodexActionRequiredTitle("[ . ] Action Required"))
+        expect(!SurfaceState.isCodexActionRequiredTitle("⠇ Improve performance 100x"))
+        expect(SurfaceState.isCodexApprovalNotification("Approval requested: git push"))
+        expect(!SurfaceState.isCodexApprovalNotification("Agent turn complete"))
+        t += 50
+        expect(codex.setTuiPrompt(true, at: t))
+        expect(codex.state.strip == .approve && codex.state.pending[SurfaceState.tuiPromptKey] != nil && codex.state.unread)
+        let tuiAttn = codex.state.attention
+        t += 500
+        expect(!codex.setTuiPrompt(true, at: t))
+        expect(codex.state.attention == tuiAttn)
+        t += 500
+        expect(codex.setTuiPrompt(false, at: t))
+        expect(codex.state.strip == .running && codex.state.pending.isEmpty && !codex.state.unread)
+        // OSC approval notification opens TUI prompt and PostToolUse clears it.
+        t += 50
+        expect(codex.setTuiPrompt(true, title: "Approval requested: git push", at: t))
+        expect(codex.state.strip == .approve && codex.state.unread)
+        try sendCodex("PostToolUse", 6, ["session_id": "codex-1", "tool_name": "Bash", "tool_use_id": "call_2"])
+        expect(codex.state.strip == .running && codex.state.pending.isEmpty && !codex.state.unread)
+        // Structured user question via PreToolUse(request_user_input) still opens .approve directly.
+        try sendCodex("PreToolUse", 7, ["session_id": "codex-1", "tool_name": "request_user_input", "tool_use_id": "ask_1"])
+        expect(codex.state.strip == .approve && codex.state.pending["root/ask_1"] != nil)
+        try sendCodex("PostToolUse", 8, ["session_id": "codex-1", "tool_name": "request_user_input", "tool_use_id": "ask_1"])
+        expect(codex.state.strip == .running && codex.state.pending.isEmpty && !codex.state.unread)
+        // Geju ToolReview active (reviewPermission: true): PermissionRequest enters .approve and Interrupt clears it.
+        try sendCodex("PermissionRequest", 9, ["session_id": "codex-1", "tool_name": "Bash"], reviewPermission: true)
+        expect(codex.state.strip == .approve && codex.state.pending["root/"] != nil)
         let attnBeforeInterrupt = codex.state.attention
-        try sendCodex("Interrupt", 7, ["session_id": "codex-1"])
+        try sendCodex("Interrupt", 10, ["session_id": "codex-1"])
         expect(codex.state.strip == .ready && codex.state.pending.isEmpty && !codex.state.unread)
         expect(codex.state.attention == attnBeforeInterrupt)
-        try sendCodex("SessionEnd", 8, ["session_id": "codex-1"])
+        try sendCodex("SessionEnd", 11, ["session_id": "codex-1"])
         expect(codex.state.adapter == .shell)
 
         // 3. Real AgY bridge replay: forwarded pre-ask / post-ask + statusline overlap + USER_CANCELED Stop.
@@ -1792,5 +1900,77 @@ enum Traces {
         ) == nil)
 
         print("Passed terminal path extraction, OSC-8 link, and git-root filesystem inference")
+    }
+
+    static func repoIdentity() throws {
+        let fm = FileManager.default
+        let tmp = fm.temporaryDirectory.appendingPathComponent("geju-repo-id-\(UUID().uuidString)")
+        try fm.createDirectory(at: tmp, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: tmp) }
+
+        // 1. Standard git repository and nested subdirectory share canonical repoRoot & memoryKey.
+        let mainRepo = tmp.appendingPathComponent("MainRepo")
+        let nested = mainRepo.appendingPathComponent("src/nested")
+        try fm.createDirectory(at: mainRepo.appendingPathComponent(".git/worktrees/wt1"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: mainRepo.appendingPathComponent(".git/modules/sub"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: nested, withIntermediateDirectories: true)
+        try "ref: refs/heads/main\n".write(to: mainRepo.appendingPathComponent(".git/HEAD"), atomically: true, encoding: .utf8)
+
+        let mainInfo = RepoIdentity.resolve(mainRepo.path)
+        let nestedInfo = RepoIdentity.resolve(nested.path)
+        expect(mainInfo.branch == "main")
+        expect(!mainInfo.repoRoot.isEmpty)
+        expect(nestedInfo == mainInfo)
+
+        let mainKey = RepoIdentity.memoryKey(for: mainInfo.repoRoot)
+        expect(mainKey.hasPrefix("repo_") && mainKey.count == 37)
+
+        // 2. Symlink pointing into the repo resolves to the exact same canonical repoRoot & memoryKey.
+        let symlink = tmp.appendingPathComponent("MainRepoLink")
+        try fm.createSymbolicLink(at: symlink, withDestinationURL: mainRepo)
+        let linkInfo = RepoIdentity.resolve(symlink.appendingPathComponent("src").path)
+        expect(linkInfo.repoRoot == mainInfo.repoRoot)
+        expect(RepoIdentity.memoryKey(for: linkInfo.repoRoot) == mainKey)
+
+        // 3. Linked git worktree resolves via commondir to the main repository's canonical repoRoot & memoryKey.
+        let wtDir = tmp.appendingPathComponent("MainRepo-wt1")
+        let wtSub = wtDir.appendingPathComponent("pkg")
+        try fm.createDirectory(at: wtSub, withIntermediateDirectories: true)
+        let wtGitDir = mainRepo.appendingPathComponent(".git/worktrees/wt1")
+        try "gitdir: \(wtGitDir.path)\n".write(to: wtDir.appendingPathComponent(".git"), atomically: true, encoding: .utf8)
+        try "ref: refs/heads/feature/mem\n".write(to: wtGitDir.appendingPathComponent("HEAD"), atomically: true, encoding: .utf8)
+        try "../..\n".write(to: wtGitDir.appendingPathComponent("commondir"), atomically: true, encoding: .utf8)
+
+        let wtInfo = RepoIdentity.resolve(wtSub.path)
+        expect(wtInfo.branch == "feature/mem")
+        expect(wtInfo.repoRoot == mainInfo.repoRoot)
+        expect(RepoIdentity.memoryKey(for: wtInfo.repoRoot) == mainKey)
+
+        // 4. Git submodule (gitdir without commondir) keeps its own root distinct from parent repo.
+        let subDir = mainRepo.appendingPathComponent("vendor/sub")
+        try fm.createDirectory(at: subDir, withIntermediateDirectories: true)
+        let subGitDir = mainRepo.appendingPathComponent(".git/modules/sub")
+        try "gitdir: ../../.git/modules/sub\n".write(to: subDir.appendingPathComponent(".git"), atomically: true, encoding: .utf8)
+        try "0123456789abcdef0123456789abcdef01234567\n".write(to: subGitDir.appendingPathComponent("HEAD"), atomically: true, encoding: .utf8)
+
+        let subInfo = RepoIdentity.resolve(subDir.path)
+        expect(subInfo.branch == "01234567")
+        expect(!subInfo.repoRoot.isEmpty && subInfo.repoRoot != mainInfo.repoRoot)
+        expect(RepoIdentity.memoryKey(for: subInfo.repoRoot) != mainKey)
+
+        // 5. Non-git directory yields empty repoRoot and empty memoryKey.
+        let plain = tmp.appendingPathComponent("PlainFolder")
+        try fm.createDirectory(at: plain, withIntermediateDirectories: true)
+        let plainInfo = RepoIdentity.resolve(plain.path)
+        expect(plainInfo.branch.isEmpty && plainInfo.repoRoot.isEmpty)
+        expect(RepoIdentity.memoryKey(for: plainInfo.repoRoot).isEmpty)
+
+        // 6. workspaceRepoRoot uses majority vote across panes, tie-breaks to active pane, and falls back to homeRoot.
+        expect(RepoIdentity.workspaceRepoRoot(homeRoot: "/r/home", activePaneRoot: "", paneRoots: ["", ""]) == "/r/home")
+        expect(RepoIdentity.workspaceRepoRoot(homeRoot: "", activePaneRoot: "/r/a", paneRoots: ["/r/b", "/r/b", "/r/a"]) == "/r/b")
+        expect(RepoIdentity.workspaceRepoRoot(homeRoot: "", activePaneRoot: "/r/b", paneRoots: ["/r/a", "/r/b"]) == "/r/b")
+        expect(RepoIdentity.workspaceRepoRoot(homeRoot: "", activePaneRoot: "/r/a", paneRoots: ["/r/a", "/r/b"]) == "/r/a")
+
+        print("Passed canonical git repo identity, linked worktree, submodule, and workspace root resolution")
     }
 }

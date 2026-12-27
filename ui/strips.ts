@@ -37,7 +37,25 @@ function relativeDir(p:Pane,root:string) {
 }
 
 const bare=/^-?(zsh|bash|fish|sh|tcsh|nu)$/i
-const boilerplate=/^(?:(?:openai )?codex|claude(?: code)?|gemini(?: cli)?|antigravity|agy|working[. …]*|ready(?: for input)?|idle|needs input|action required)$/i
+const boilerplate=/^(?:(?:openai )?codex|claude(?: code)?|gemini(?: cli)?|antigravity|agy|working[. …]*|ready(?: for input)?|idle|needs input|needs your input|action required)$/i
+
+function cleanAgentTitle(p:Pane,raw:string|undefined,root=''):string {
+  if (!raw) return ''
+  const isFolder=(s:string)=>s===base(p.cwd) || (!!root && s===base(root))
+  let name=raw.trim().replace(/^⚡\d+\s*·\s*/,'')
+  if (p.agent==='codex') {
+    name=name.replace(/^(?:[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]|\[ [!.] \] Action Required)\s*(?:\|\s*)?/,'')
+    const last=name.lastIndexOf(' | ')
+    if (last>=0 && isFolder(name.slice(last+3))) name=name.slice(0,last)
+  }
+  if (/^[●◆◈○]\s/.test(name)) name=name.split(' — ').slice(1).join(' — ')
+  name=name.replace(/^(?:antigravity|agy|claude|codex|gemini)\s*[·:\-–]\s*/i,'')
+    .replace(/^#+\s+|[*][*]|\x60/g,'').replace(/\s+/g,' ').trim()
+  if (!name || isFolder(name) || bare.test(name) || boilerplate.test(name) ||
+      /^(?:(?:agy|claude|codex|gemini)\s+(?:-|exec\b|resume\b|continue\b)|\/|~\/|…\/)/i.test(name)) return ''
+  return name
+}
+
 export function stripName(p:Pane,root:string,fallback:string) {
   if (p.alias) return p.alias
   if (p.agent==='shell') {
@@ -46,23 +64,28 @@ export function stripName(p:Pane,root:string,fallback:string) {
     if (!name || name===base(p.cwd) || name===shortPath(p.cwd) || /^(?:\/|~(?:\/|$)|…\/|\.\.\.\/)/.test(name)) return 'zsh'
     return name
   }
-  const isFolder=(s:string)=>s===base(p.cwd) || s===base(root)
-  for (const raw of [p.terminalTitle,p.title]) {
-    if (!raw) continue
-    let name=raw.trim().replace(/^⚡\d+\s*·\s*/,'')
-    if (p.agent==='codex') {
-      name=name.replace(/^(?:[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]|\[ [!.] \] Action Required)\s*(?:\|\s*)?/,'')
-      const last=name.lastIndexOf(' | ')
-      if (last>=0 && isFolder(name.slice(last+3))) name=name.slice(0,last)
-    }
-    if (/^[●◆◈○]\s/.test(name)) name=name.split(' — ').slice(1).join(' — ')
-    name=name.replace(/^(?:antigravity|agy|claude|codex|gemini)\s*[·:\-–]\s*/i,'')
-      .replace(/^#+\s+|[*][*]|\x60/g,'').replace(/\s+/g,' ').trim()
-    if (!name || isFolder(name) || bare.test(name) || boilerplate.test(name) ||
-        /^(?:(?:agy|claude|codex|gemini)\s+(?:-|exec\b|resume\b|continue\b)|\/|~\/|…\/)/i.test(name)) continue
-    return name
+  for (const raw of [p.sessionTitle,p.terminalTitle,p.title]) {
+    const name=cleanAgentTitle(p,raw,root)
+    if (name) return name
   }
   return fallback
+}
+
+// Secondary live summary for a single-agent pane header (most recent task,
+// active question, or notice), suppressing duplicates of the displayed title.
+export function paneSummary(p:Pane,displayTitle:string) {
+  if (p.agent==='shell') return ''
+  const shown=displayTitle.trim().toLowerCase()
+  const fresh=(s:string)=>!!s && s.toLowerCase()!==shown
+  const question=(p.questions[0]||'').replace(/\s+/g,' ').trim()
+  if (question && !boilerplate.test(question) && fresh(question)) return question
+  const notice=cleanAgentTitle(p,p.notice)
+  if (fresh(notice)) return notice
+  for (const raw of [p.sessionTitle,p.terminalTitle]) {
+    const cleaned=cleanAgentTitle(p,raw)
+    if (fresh(cleaned)) return cleaned
+  }
+  return ''
 }
 
 // The reason for asking a person to look is independent from execution.

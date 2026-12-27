@@ -39,7 +39,7 @@ struct Request: Equatable {
 // The hook payload has already been scoped to this launch by the socket. Untrusted
 // hook data can affect indicators, never the foreground process or input authority.
 struct Observation {
-    let event: String
+    var event: String
     var conversation = ""
     var root = ""
     var child = ""
@@ -48,8 +48,10 @@ struct Observation {
     var detached = false
     var submitted = false
     var toolFinished = false
+    var permissionRequest = false
     var request = ""
     var title = ""
+    var conversationTitle = ""
     var toolName = ""
     var reason = ""
     var fullyIdle: Bool?
@@ -105,7 +107,10 @@ struct Observation {
         case "preinvocation","promptsubmit","userpromptsubmit","beforeagent","turnstart": event = "begin"
         case "subagentstart","childstart": event = "spawn"
         case "subagentstop","childstop": event = "finish"
-        case "permissionrequest","preask","approve": event = "ask"
+        case "permissionrequest":
+            event = "ask"
+            permissionRequest = true
+        case "preask","approve": event = "ask"
         case "pretooluse","beforetool": event = isQuestion ? "ask" : "activity"
         case "posttooluse","aftertool","postask","posttoolusefailure": event = "answer"
         case "notification":
@@ -125,7 +130,8 @@ struct Observation {
             .contains { StatusLine.boolValue(p[$0]) == true }
         request = first(tool["id"],p["tool_use_id"],p["toolUseId"],p["toolCallId"],p["request_id"])
         self.toolName = toolName
-        title = first(p["conversation_title"],p["title"],toolName)
+        conversationTitle = first(p["conversation_title"],p["title"])
+        title = conversationTitle.isEmpty ? toolName : conversationTitle
         reason = first(p["terminationReason"],p["termination_reason"])
         if normalized == "interrupt" && reason.isEmpty { reason = "interrupted" }
         fullyIdle = StatusLine.boolValue(p["fullyIdle"] ?? p["fully_idle"])
@@ -137,7 +143,22 @@ struct Observation {
 
 struct SurfaceState {
     static let continuing: Set<String> = ["NO_TOOL_CALL","EARLY_CONTINUE","CHAINED","INJECTED_RESPONSE","TERMINAL_CUSTOM_HOOK","SwarmWait"]
+    static let tuiPromptKey = "tui"
+    static func isCodexActionRequiredTitle(_ raw: String) -> Bool {
+        let s = clean(raw)
+        return s.hasPrefix("[ ! ] Action Required") || s.hasPrefix("[ . ] Action Required")
+            || s.contains("| [ ! ] Action Required") || s.contains("| [ . ] Action Required")
+    }
+    static func isCodexApprovalNotification(_ raw: String) -> Bool {
+        let s = clean(raw)
+        return s.hasPrefix("Approval requested:") || s.hasPrefix("Approval requested by ")
+            || s.hasPrefix("Codex wants to edit ") || s.hasPrefix("Plan mode prompt:")
+            || s.hasPrefix("Question:")
+    }
     private(set) var incarnation: UInt64 = 1
+    init(incarnation: UInt64 = 1) {
+        self.incarnation = max(1, incarnation)
+    }
     private(set) var adapter: Agent = .shell
     private(set) var launch = ""
     private(set) var conversation = ""
@@ -210,14 +231,22 @@ struct SurfaceState {
             if authoritativeModel || !incoming.effort.isEmpty || modelChanged {
                 next.effort = incoming.effort
             }
+            if modelChanged {
+                next.quotaPct = nil
+                next.quotaResetSec = nil
+            }
         } else if !incoming.effort.isEmpty {
             next.effort = incoming.effort
         }
         if !incoming.mode.isEmpty { next.mode = incoming.mode }
         if let ctx = incoming.contextPct { next.contextPct = ctx }
         if let over200k = incoming.exceeds200k { next.exceeds200k = over200k }
-        if let quota = incoming.quotaPct { next.quotaPct = quota }
-        if let resetSec = incoming.quotaResetSec { next.quotaResetSec = resetSec }
+        if let quota = incoming.quotaPct {
+            next.quotaPct = quota
+            next.quotaResetSec = incoming.quotaResetSec
+        } else if let resetSec = incoming.quotaResetSec {
+            next.quotaResetSec = resetSec
+        }
         if let sandbox = incoming.sandbox { next.sandbox = sandbox }
         if let cost = incoming.costUsd {
             next.costUsd = cost
@@ -461,6 +490,25 @@ struct SurfaceState {
     mutating func acknowledgeActivity(_ target: UInt64) {
         activityAcked = max(activityAcked,min(activity,target))
     }
+    @discardableResult
+    mutating func setTuiPrompt(_ active: Bool, title: String = "Action required", at time: Int64) -> Bool {
+        guard adapter == .codex, !stale, execution != .unknown else { return false }
+        if active {
+            guard pending.isEmpty else { return false }
+            provisional = nil
+            ask(Self.tuiPromptKey, owner: "root", title: title.isEmpty ? "Action required" : title, at: time)
+            revision += 1
+            changedAt = time
+            lastEvidence = time
+            return true
+        }
+        guard pending.removeValue(forKey: Self.tuiPromptKey) != nil else { return false }
+        reconcilePrompts()
+        settleWorkers()
+        revision += 1
+        changedAt = time
+        return true
+    }
     // A disappearing question retires only its own alert. Other unread results,
     // manual marks and sibling prompts must survive it, even after a delayed read.
     private mutating func reconcilePrompts() {
@@ -595,11 +643,16 @@ struct SurfaceState {
                     }
                     reconcilePrompts()
                 }
+                if !sub, o.event == "activity", let tui = pending[Self.tuiPromptKey],
+                   time >= tui.time + 1_500 {
+                    pending.removeValue(forKey: Self.tuiPromptKey)
+                    reconcilePrompts()
+                }
                 if fresh && pending.isEmpty { acknowledge(attention) }
                 execution = .running
             case "ask":
                 guard pending[key] == nil, pending.count < 64 else { return false }
-                if !sub { pending["status"] = nil; provisional = nil }
+                if !sub { pending["status"] = nil; pending[Self.tuiPromptKey] = nil; provisional = nil }
                 ask(key,owner:owner,title:o.title,toolName:o.toolName,at:time)
             case "answer":
                 if pending.removeValue(forKey:key) == nil {
@@ -615,6 +668,10 @@ struct SurfaceState {
                         if let stamp = sequence {
                             requestTimes[anonKey] = max(requestTimes[anonKey] ?? 0, stamp)
                         }
+                        if let candidate = provisional, let stamp = sequence, stamp > candidate.stamp {
+                            provisional = nil
+                        }
+                    } else if !sub, o.toolFinished, pending.removeValue(forKey: Self.tuiPromptKey) != nil {
                         if let candidate = provisional, let stamp = sequence, stamp > candidate.stamp {
                             provisional = nil
                         }

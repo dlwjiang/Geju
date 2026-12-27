@@ -29,7 +29,8 @@ struct Session {
     private(set) var unsupportedCallbacks = 0
     private var previous:ResumePoint?
     private var launchDirectory = ""
-    init(restoring point:ResumePoint? = nil) {
+    init(restoring point:ResumePoint? = nil, incarnation:UInt64 = 1) {
+        self.state = SurfaceState(incarnation: incarnation)
         if point?.valid == true { previous = point }
     }
     var bookmark:ResumePoint? {
@@ -77,14 +78,22 @@ struct Session {
         return true
     }
 
-    mutating func observe(_ body:JSON, at time:Int64, deferCompletion:Bool = false) throws -> Bool {
+    mutating func observe(_ body:JSON, at time:Int64, deferCompletion:Bool = false, reviewPermission:Bool = false) throws -> Bool {
         guard let token = body["launch"] as? String, !token.isEmpty, state.launch == token, owner != nil,
               let payload = body["event"] as? JSON else { throw LocalRejection("stale_launch") }
         guard Launch.validLifecycle(payload) else {
             unsupportedCallbacks += 1
             return false
         }
-        let observation = Observation(payload:payload,mode:body["mode"] as? String ?? "")
+        var observation = Observation(payload:payload,mode:body["mode"] as? String ?? "")
+        // Codex invokes PermissionRequest hooks before its own approvals_reviewer
+        // (e.g. auto_review guardian) and only sends PostToolUse after execution.
+        // Without an active Geju ToolReview holding the hook open, treat Codex
+        // PermissionRequest as tool activity; real human prompts arrive via
+        // Codex's Action Required TUI title/notification or PreToolUse(request_user_input).
+        if state.adapter == .codex && observation.permissionRequest && !reviewPermission {
+            observation.event = "activity"
+        }
         if (observation.event == "spawn" || observation.event == "finish") && observation.child.isEmpty {
             unsupportedCallbacks += 1
             return false
@@ -132,6 +141,9 @@ struct Session {
         } else {
             lifecycleChanged = state.hook(observation,launch:token,sequence:sequence,at:time,deferCompletion:deferCompletion)
             telemetryChanged = false
+            if lifecycleChanged && sequence >= state.lastRootTime && !observation.conversationTitle.isEmpty {
+                title = observation.conversationTitle
+            }
         }
         if lifecycleChanged { gate.cancel() }
         return lifecycleChanged || telemetryChanged
@@ -142,6 +154,12 @@ struct Session {
         let request=String(key.dropFirst("root/".count))
         _ = state.hook(Observation("answer",request:request),launch:state.launch,sequence:mono(),at:t)
         gate.cancel()
+    }
+    @discardableResult
+    mutating func setTuiPrompt(_ active:Bool, title:String = "Action required", at t:Int64) -> Bool {
+        guard owner != nil, state.setTuiPrompt(active, title: title, at: t) else { return false }
+        gate.cancel()
+        return true
     }
     mutating func note(_ reason:AttentionReason? = nil) { state.notify(reason ?? (state.adapter == .shell ? .manual : .activity)) }
     mutating func ack(_ attention:UInt64) { state.acknowledge(attention) }

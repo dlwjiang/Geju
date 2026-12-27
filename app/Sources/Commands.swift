@@ -55,6 +55,7 @@ extension Desktop {
         zoomed = false
         searchVisible = false
         mount()
+        probe()
         markLayout()
         if webReady { recordPendingSplit(type:effectiveType,parentKey:parentKey,parentRect:parentRect,childKey:key) }
         return key
@@ -78,7 +79,10 @@ extension Desktop {
         let structural = mode != "terminal" || zoomed || old != layout.visible || searchVisible
         zoomed = false
         mode = "terminal"
-        if let p = focused { acknowledge(p,seen ?? p.state.attention,activity:seen == nil ? p.state.activity : activity) }
+        if let p = focused {
+            acknowledge(p,seen ?? p.state.attention,activity:seen == nil ? p.state.activity : activity)
+            notifications.clear(pane:p.key)
+        }
         searchVisible = false
         markLayout(structural:structural)
     }
@@ -157,6 +161,7 @@ extension Desktop {
         toolGrants = toolGrants.filter { remaining.contains($0.key) }
         zoomed = false
         mount()
+        probe()
         markLayout()
     }
 
@@ -210,6 +215,7 @@ extension Desktop {
         zoomed = false
         searchVisible = false
         mount()
+        probe()
         markLayout()
 
         let label = clean(closed.label, limit:48)
@@ -218,6 +224,127 @@ extension Desktop {
         } else {
             inform("Restored “\(label)”")
         }
+    }
+
+    enum ResumeOutcome {
+        case resumed
+        case alreadyOpen(String)
+        case missingDirectory
+        case busyShell
+        case notResumable
+    }
+
+    func isBusyShell(_ p:Pane) -> Bool {
+        guard p.state.adapter == .shell, !p.closed else { return false }
+        if !p.state.ports.isEmpty { return true }
+        let fg = p.view.foreground
+        return p.shell > 1 && fg > 1 && fg != p.shell
+    }
+
+    var hasResumablePanes:Bool {
+        panes.values.contains { $0.key != chiefKey && $0.state.adapter == .shell && $0.session.bookmark?.valid == true }
+    }
+
+    func resumePaneInPlace(_ key:String, allowBusy:Bool = false, startedConversations:inout Set<String>) -> ResumeOutcome {
+        guard key != chiefKey, let p = panes[key], p.state.adapter == .shell,
+              let point = p.session.bookmark, point.valid else { return .notResumable }
+        let convKey = "\(point.agent.rawValue):\(point.conversation)"
+        if let other = panes.values.first(where: { $0.key != key && $0.state.adapter == point.agent && $0.state.conversation == point.conversation }) {
+            p.session.clearBookmark()
+            _ = layout.remember(nil,for:key)
+            return .alreadyOpen(other.key)
+        }
+        if startedConversations.contains(convKey) {
+            p.session.clearBookmark()
+            _ = layout.remember(nil,for:key)
+            return .alreadyOpen("")
+        }
+        var isDir:ObjCBool = false
+        guard FileManager.default.fileExists(atPath:point.directory,isDirectory:&isDir), isDir.boolValue else {
+            return .missingDirectory
+        }
+        if !allowBusy && isBusyShell(p) {
+            return .busyShell
+        }
+
+        let oldFrame = p.view.frame
+        let wasVisible = !p.view.isHidden
+        let nextIncarnation = p.state.incarnation + 1
+
+        pendingStart[key] = nil
+        briefCapture.closed(key)
+        if chiefPeek?.surface == key { chiefPeek = nil }
+        chiefStaged.removeAll { $0.target == key }
+
+        panes.removeValue(forKey:key)
+        p.shutdown()
+
+        layout.directories[key] = point.directory
+        _ = layout.remember(nil,for:key)
+        startedConversations.insert(convKey)
+
+        let replacement = makePane(key:key,directory:point.directory,restoring:nil,incarnation:nextIncarnation)
+        if oldFrame.width >= 1 && oldFrame.height >= 1 {
+            replacement.view.frame = oldFrame
+        } else if let ws = layout.spaces.first(where: { $0.tree.all.contains(key) }) {
+            let b = stage.bounds
+            let area = NSRect(x:4,y:36,width:max(320,b.width-8),height:max(200,b.height-40))
+            if let fallback = PaneFrame.fallback(ws.tree,area).first(where: { $0.key == key }) {
+                replacement.view.frame = fallback.rect
+            }
+        }
+        panes[key] = replacement
+        pendingStart[key] = (point.agent,point.conversation)
+        attach(replacement)
+        if wasVisible && mode == "terminal" && visible.contains(key) {
+            replacement.view.show(true,dim:key != layout.active)
+        }
+        return .resumed
+    }
+
+    func resumeMany(_ keys:[String], scopeLabel:String = "") {
+        var started = Set<String>()
+        var resumed = 0, already = 0, busy = 0, missing = 0
+        for key in keys {
+            switch resumePaneInPlace(key,allowBusy:false,startedConversations:&started) {
+            case .resumed: resumed += 1
+            case .alreadyOpen: already += 1
+            case .busyShell: busy += 1
+            case .missingDirectory: missing += 1
+            case .notResumable: break
+            }
+        }
+        if resumed > 0 || already > 0 {
+            probe()
+            markLayout(focus:mode == "terminal",structural:true)
+        }
+        var notes:[String] = []
+        if busy > 0 { notes.append("\(busy) busy \(busy == 1 ? "shell" : "shells") skipped") }
+        if missing > 0 { notes.append("\(missing) missing \(missing == 1 ? "folder" : "folders")") }
+        let suffix = notes.isEmpty ? "" : " (\(notes.joined(separator:", ")))"
+        let place = scopeLabel.isEmpty ? "" : " in \(scopeLabel)"
+        if resumed > 0 {
+            let noun = resumed == 1 ? "session" : "sessions"
+            inform("Resumed \(resumed) \(noun)\(place) in place\(suffix).")
+        } else if !notes.isEmpty {
+            inform("Couldn’t resume\(place): \(notes.joined(separator:", ")).")
+        } else if already > 0 {
+            inform("Saved \(already == 1 ? "session is" : "sessions are") already open.")
+        }
+    }
+
+    func dismissBookmarks(_ keys:[String]) {
+        var changedAny = false
+        for key in keys {
+            guard let p = panes[key], p.state.adapter == .shell, p.session.bookmark != nil else { continue }
+            p.session.clearBookmark()
+            _ = layout.remember(nil,for:key)
+            changedAny = true
+            dirtyPanes.insert(key)
+        }
+        guard changedAny else { return }
+        persistence.write(layout)
+        changed("bookmark")
     }
 
     func cycle(_ items:[String],_ dir:Int) {
@@ -257,25 +384,40 @@ extension Desktop {
             create("tab",launch:agent)
         case "resume":
             guard let p = target, p.state.adapter == .shell, let point = p.session.bookmark, point.valid else { return }
-            if let other = panes.values.first(where: { $0.state.adapter == point.agent && $0.state.conversation == point.conversation }) {
-                p.session.clearBookmark()
-                if layout.remember(nil,for:key) { persistence.write(layout) }
-                changed("bookmark",key)
-                reveal(other.key)
-                return
+            let busy = isBusyShell(p)
+            if busy {
+                let label = clean(layout.names[key] ?? p.name,limit:48)
+                let details = "A command is currently running in “\(label)”. Resuming \(point.agent.rawValue) will replace it in place without changing your layout."
+                guard confirm("Replace active shell to resume \(point.agent.rawValue)?",details,"Resume in Place"),
+                      panes[key] === p, p.state.adapter == .shell, p.session.bookmark == point else { return }
             }
-            var isDir:ObjCBool = false
-            guard FileManager.default.fileExists(atPath:point.directory,isDirectory:&isDir), isDir.boolValue else {
+            var started = Set<String>()
+            switch resumePaneInPlace(key,allowBusy:busy,startedConversations:&started) {
+            case .resumed:
+                probe()
+                markLayout(focus:mode == "terminal" && visible.contains(key),structural:true)
+            case let .alreadyOpen(otherKey):
+                persistence.write(layout)
+                changed("bookmark",key)
+                if !otherKey.isEmpty { reveal(otherKey) }
+            case .missingDirectory:
                 inform("The original folder is unavailable. Open it before resuming.")
-                return
+            case .busyShell, .notResumable:
+                break
             }
-            let details = "Conversation \(point.conversation)\n\(point.directory)\n\nThis starts a new process in a new pane."
-            guard confirm("Resume \(point.agent.rawValue)?", details, "Resume"), panes[key] === p,
-                  p.state.adapter == .shell, p.session.bookmark == point, layout.select(key) else { return }
-            if create("tab",path:point.directory,launch:point.agent,resume:point.conversation) != nil {
-                p.session.clearBookmark()
-                if layout.remember(nil,for:key) { persistence.write(layout) }
-                changed("bookmark",key)
+        case "resumeWorkspace":
+            let spaceID = (data["target"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? current.key
+            guard let ws = layout.spaces.first(where: { $0.key == spaceID }) else { return }
+            let label = ws.name.isEmpty ? URL(fileURLWithPath:ws.home).lastPathComponent : ws.name
+            resumeMany(ws.tree.all,scopeLabel:clean(label,limit:40))
+        case "resumeAll":
+            resumeMany(layout.spaces.flatMap(\.tree.all))
+        case "dismissResume":
+            let spaceID = data["target"] as? String ?? ""
+            if spaceID.isEmpty {
+                dismissBookmarks(layout.spaces.flatMap(\.tree.all))
+            } else if let ws = layout.spaces.first(where: { $0.key == spaceID }) {
+                dismissBookmarks(ws.tree.all)
             }
         case "close":
             if mode == "chief" && (data["target"] == nil || key == chiefKey) {
@@ -358,6 +500,39 @@ extension Desktop {
             layout.completionColor = color
             persistence.write(layout)
             schedule()
+        case "desktopNotifications":
+            guard mode == "settings" else { return }
+            let enabled = (data["value"] as? Bool) ?? (text == "on" || !layout.resolvedDesktopNotifications)
+            layout.desktopNotifications = enabled
+            persistence.write(layout)
+            if enabled {
+                for p in panes.values { notifications.recordSeen(pane:p.key, attention:p.state.attention) }
+                if notifications.permission == "notDetermined" {
+                    notifications.requestPermission { [weak self] in self?.schedule() }
+                }
+            }
+            updateNotificationBadge()
+            schedule()
+        case "desktopNotificationSound":
+            guard mode == "settings" else { return }
+            let sound = (data["value"] as? Bool) ?? (text == "on" || !layout.resolvedDesktopNotificationSound)
+            layout.desktopNotificationSound = sound
+            notifications.setSound(sound)
+            persistence.write(layout)
+            schedule()
+        case "desktopNotificationTest":
+            guard mode == "settings" else { return }
+            notifications.sendTest(sound:layout.resolvedDesktopNotificationSound) { [weak self] message in
+                self?.inform(message)
+                self?.schedule()
+            }
+        case "desktopNotificationSettings":
+            guard mode == "settings" else { return }
+            if notifications.permission == "notDetermined" {
+                notifications.requestPermission { [weak self] in self?.schedule() }
+            } else {
+                notifications.openSystemSettings()
+            }
         case "agySetup":
             guard mode == "settings" else { return }
             let status = AgySetup.inspect()
@@ -563,7 +738,20 @@ extension Desktop {
                 let names = ["bigger":"increase_font_size:1","smaller":"decrease_font_size:1","resetFont":"reset_font_size","clear":"clear_screen"]
                 pane.view.binding(names[action]!)
             }
-        case "reload": webFailures.removeAll(); loadUI(profile.versions().ui)
+        case "reload":
+            webFailures.removeAll()
+            let nextStatus = profile.devStatus()
+            if nextStatus != devStatus { devStatus = nextStatus }
+            loadUI(profile.versions().ui)
+            if profile.dev, let s = nextStatus {
+                switch s.state {
+                case "stopped": inform("Reloaded UI · Watcher off — run npm run dev for live updates.")
+                case "paused": inform("Reloaded UI · Swift + protocol changed — quit & rerun npm run dev.")
+                case "rebuild": inform("Reloaded UI · Swift changes still need restarting npm run dev.")
+                case "error": inform("Reloaded last good UI · \(s.reason)")
+                default: inform("Reloaded UI.")
+                }
+            }
         case "restart": supervisor.restart(profile.versions().core)
         case "toolReview":
             let space=current.key

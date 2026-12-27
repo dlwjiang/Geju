@@ -183,6 +183,7 @@ enum StatusLine {
         let effortLevel: Int
         let family: Family
         let isFast: Bool
+        let tokens: Set<String>
     }
 
     private static func parseModel(_ payload: JSON) -> ParsedModel {
@@ -203,7 +204,7 @@ enum StatusLine {
         }
 
         guard !rawName.isEmpty else {
-            return ParsedModel(shortName: "", effortLabel: "", effortLevel: 0, family: .idle, isFast: false)
+            return ParsedModel(shortName: "", effortLabel: "", effortLevel: 0, family: .idle, isFast: false, tokens: [])
         }
 
         if rawName.hasSuffix(")"), let open = rawName.lastIndex(of: "(") {
@@ -245,7 +246,7 @@ enum StatusLine {
         }
 
         return ParsedModel(shortName: finalName, effortLabel: effortLabel, effortLevel: effortLevel,
-                           family: family, isFast: isFast)
+                           family: family, isFast: isFast, tokens: tokens)
     }
 
     static func normalizeMode(_ payload: JSON) -> String {
@@ -270,24 +271,100 @@ enum StatusLine {
         return Int(max(0, min(100, used)).rounded())
     }
 
-    private static func parseQuota(_ payload: JSON) -> (pct: Int, resetSeconds: Double?)? {
+    private enum QuotaPool { case gemini, thirdParty, generic }
+
+    private static let specificModelQuotaTokens: Set<String> = [
+        "neon", "carbon", "argon", "hydrogen", "helium", "flash", "lite", "pro",
+        "opus", "sonnet", "haiku", "astra", "sol", "codex", "o1", "o3", "o4"
+    ]
+    private static let geminiQuotaTokens: Set<String> = [
+        "gemini", "neon", "carbon", "argon", "hydrogen", "helium", "flash", "lite", "pro", "orchestrator", "1p", "google"
+    ]
+    private static let thirdPartyQuotaTokens: Set<String> = [
+        "3p", "third", "thirdparty", "claude", "anthropic", "opus", "sonnet", "haiku",
+        "gpt", "openai", "codex", "astra", "sol", "o1", "o3", "o4"
+    ]
+
+    private static func quotaPool(for family: Family) -> QuotaPool {
+        switch family {
+        case .geminiLight, .neon, .argon, .carbon: return .gemini
+        case .openai, .astra, .claudeLight, .claude, .opus: return .thirdParty
+        case .defaultFamily, .idle: return .generic
+        }
+    }
+
+    private static func quotaPool(forKeyTokens keyTokens: Set<String>) -> QuotaPool {
+        let is3p = !keyTokens.isDisjoint(with: thirdPartyQuotaTokens)
+        let isGemini = !keyTokens.isDisjoint(with: geminiQuotaTokens)
+        if is3p && !isGemini { return .thirdParty }
+        if isGemini && !is3p { return .gemini }
+        return .generic
+    }
+
+    private static func parseQuota(_ payload: JSON, model: ParsedModel) -> (pct: Int, resetSeconds: Double?)? {
         if let n = numInt(payload["quota_pct"]) {
             let reset = numDouble(payload["quota_reset_seconds"]).flatMap { $0 > 0 ? $0 : nil }
             return (max(0, min(100, n)), reset)
         }
         guard let quota = payload["quota"] as? JSON, !quota.isEmpty else { return nil }
-        var lowestFrac: Double?
-        var lowestReset: Double?
-        for value in quota.values {
-            guard let bucket = value as? JSON, let frac = numDouble(bucket["remaining_fraction"]) else { continue }
-            if lowestFrac == nil || frac < lowestFrac! {
-                lowestFrac = frac
-                lowestReset = numDouble(bucket["reset_in_seconds"])
+        struct Entry {
+            let keyTokens: Set<String>
+            let pool: QuotaPool
+            let frac: Double
+            let reset: Double?
+        }
+        var entries: [Entry] = []
+        for (key, value) in quota {
+            guard let bucket = value as? JSON else { continue }
+            if boolValue(bucket["disabled"]) == true { continue }
+            guard let frac = numDouble(bucket["remaining_fraction"]) else { continue }
+            let keyTokens = words(key)
+            let reset = numDouble(bucket["reset_in_seconds"]).flatMap { $0 > 0 ? $0 : nil }
+            entries.append(Entry(keyTokens: keyTokens, pool: quotaPool(forKeyTokens: keyTokens), frac: frac, reset: reset))
+        }
+        guard !entries.isEmpty else { return nil }
+
+        let activeSpecific = model.tokens.intersection(specificModelQuotaTokens)
+        let exactMatches = activeSpecific.isEmpty ? [] : entries.filter { !$0.keyTokens.isDisjoint(with: activeSpecific) }
+        let candidates: [Entry]
+        if !exactMatches.isEmpty {
+            candidates = exactMatches
+        } else {
+            let activePool = quotaPool(for: model.family)
+            if activePool != .generic {
+                let poolMatches = entries.filter { $0.pool == activePool }
+                if !poolMatches.isEmpty {
+                    candidates = poolMatches
+                } else {
+                    let genericMatches = entries.filter { $0.pool == .generic }
+                    guard !genericMatches.isEmpty else { return nil }
+                    candidates = genericMatches
+                }
+            } else {
+                candidates = entries
             }
         }
-        guard let frac = lowestFrac else { return nil }
-        let pct = Int((max(0, min(1, frac)) * 100.0).rounded())
-        return (pct, lowestReset)
+
+        var best: Entry?
+        for entry in candidates {
+            guard let current = best else { best = entry; continue }
+            if entry.frac < current.frac - 1e-9 {
+                best = entry
+            } else if abs(entry.frac - current.frac) <= 1e-9 {
+                if let r = entry.reset, let cr = current.reset {
+                    // When exhausted (0%), the longer reset governs when the user is unblocked;
+                    // otherwise prefer the nearer window.
+                    if (entry.frac <= 1e-4 && r > cr) || (entry.frac > 1e-4 && r < cr) {
+                        best = entry
+                    }
+                } else if entry.reset != nil && current.reset == nil {
+                    best = entry
+                }
+            }
+        }
+        guard let picked = best else { return nil }
+        let pct = Int((max(0, min(1, picked.frac)) * 100.0).rounded())
+        return (pct, picked.reset)
     }
 
     private static func parseSandbox(_ payload: JSON) -> Bool? {
@@ -309,7 +386,7 @@ enum StatusLine {
 
     static func telemetry(_ payload: JSON) -> AgentTelemetry {
         let m = parseModel(payload)
-        let q = parseQuota(payload)
+        let q = parseQuota(payload, model: m)
         let resetSec = q?.resetSeconds.flatMap { s -> Int? in
             guard s > 0, s <= 2_592_000 else { return nil }
             return Int(s.rounded())
@@ -537,7 +614,7 @@ enum StatusLine {
             rightItems.append((1, ctx))
         }
 
-        if let q = parseQuota(payload) {
+        if let q = parseQuota(payload, model: model) {
             let col: String
             let glyph: String
             if q.pct <= 15 { col = critCol; glyph = "◔" }

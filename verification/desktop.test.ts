@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { ActivityMark, Tree } from '../protocol/types.ts'
 import { buildBars } from '../ui/activity.ts'
-import { clamp, gap, limits, paneZone, sizeTree } from '../ui/layout.ts'
-import { actionable, attentionSummary, card, paneLabel, paneSignal, quietActivity, shortPath, statusLabel, stripName, workspaceRoot } from '../ui/strips.ts'
+import { clamp, computeSlotTops, gap, limits, paneZone, peerShift, resolveTargetSlot, rubberBand, sizeTree } from '../ui/layout.ts'
+import { actionable, attentionSummary, card, paneLabel, paneSignal, paneSummary, quietActivity, shortPath, statusLabel, stripName, workspaceRoot } from '../ui/strips.ts'
 import { pane, workspace } from './fake.ts'
 
 const leaf=(key:string):Tree=>({key,tabs:[key],tab:0})
@@ -19,6 +19,42 @@ test('pane drops use relative edge bands, prefer the nearest edge and reject off
   for (const [x,y] of [[-.01,.5],[.1,-1],[1.001,0],[0,2],[NaN,.2],[.5,Infinity]]) {
     assert.equal(paneZone(x,y),null)
   }
+})
+
+test('workspace reorder slot math preserves exact gaps across variable card heights with monotonic target switching',()=>{
+  const cardGap = 8
+  const items = [
+    { top: 0, height: 100 },
+    { top: 108, height: 60 },
+    { top: 176, height: 140 },
+  ]
+  // Dragging tall card 0 across shorter card 1 and taller card 2.
+  const from0 = computeSlotTops(items, 0)
+  assert.deepEqual(from0, [0, 68, 216])
+  assert.equal(resolveTargetSlot(from0, 33), 0)
+  assert.equal(resolveTargetSlot(from0, 34), 1)
+  assert.equal(resolveTargetSlot(from0, 141), 1)
+  assert.equal(resolveTargetSlot(from0, 142), 2)
+  assert.equal(peerShift(1, 0, 2, items[0].height + cardGap), -108)
+  assert.equal(peerShift(2, 0, 2, items[0].height + cardGap), -108)
+
+  // Dragging short card 1 up to 0 or down to 2 preserves exact 8px gaps in both directions.
+  const from1 = computeSlotTops(items, 1)
+  assert.deepEqual(from1, [0, 108, 256])
+  assert.equal(peerShift(0, 1, 0, items[1].height + cardGap), 68)
+  assert.equal(peerShift(2, 1, 0, items[1].height + cardGap), 0)
+  assert.equal(peerShift(2, 1, 2, items[1].height + cardGap), -68)
+
+  // Dragging bottom card 2 up to top.
+  const from2 = computeSlotTops(items, 2)
+  assert.deepEqual(from2, [0, 108, 176])
+  assert.equal(resolveTargetSlot(from2, 53), 0)
+  assert.equal(resolveTargetSlot(from2, 54), 1)
+
+  // Rubber-band clamping is 1:1 inside bounds and smoothly damped outside.
+  assert.equal(rubberBand(40, 0, 100), 40)
+  assert.ok(rubberBand(-50, 0, 100) < 0 && rubberBand(-50, 0, 100) >= -26)
+  assert.ok(rubberBand(300, 0, 100) > 100 && rubberBand(300, 0, 100) <= 126)
 })
 
 test('edge hints measure the final tree, including the room reclaimed by removing a source pane',()=>{
@@ -109,6 +145,38 @@ test('strip labels use the thread title without clobbering aliases or inferring 
   const shell=pane('b','shell')
   shell.title='project'
   assert.equal(stripName(shell,'/work/project','Shell'),'zsh')
+})
+
+test('paneSummary surfaces recent agent activity alongside custom aliases without duplicating the title or boilerplate',()=>{
+  const p=pane('pearl')
+  p.cwd='/work/yubai'
+  p.alias='Pearl'
+  p.title='Pearl'
+  p.terminalTitle='⠋ | W5 Candlelit Belly optical layers | yubai'
+  assert.equal(paneSummary(p,'Pearl'),'W5 Candlelit Belly optical layers')
+  // sessionTitle takes precedence over terminalTitle when distinct from displayTitle
+  p.sessionTitle='Upgrade FutureIcon optical layers'
+  assert.equal(paneSummary(p,'Pearl'),'Upgrade FutureIcon optical layers')
+  // notice takes precedence over sessionTitle unless boilerplate
+  p.notice='Needs your input'
+  assert.equal(paneSummary(p,'Pearl'),'Upgrade FutureIcon optical layers')
+  p.notice='Edited Icons.tsx & yubai.css'
+  assert.equal(paneSummary(p,'Pearl'),'Edited Icons.tsx & yubai.css')
+  // specific question takes highest precedence, generic prompt placeholder is ignored
+  p.questions=['Needs your input']
+  assert.equal(paneSummary(p,'Pearl'),'Edited Icons.tsx & yubai.css')
+  p.questions=['Approve git push to main?']
+  assert.equal(paneSummary(p,'Pearl'),'Approve git push to main?')
+  // suppresses summary when it duplicates the visible display title
+  const same=pane('same')
+  same.cwd='/work/geju'
+  same.sessionTitle='Audit layout'
+  same.terminalTitle='⠋ | Audit layout | geju'
+  assert.equal(paneSummary(same,'Audit layout'),'')
+  // shells never show an agent summary
+  const shell=pane('sh','shell')
+  shell.notice='Edited file'
+  assert.equal(paneSummary(shell,'zsh'),'')
 })
 
 test('blocked agents, workers, ready sessions and serving shells have stable priorities and ages',()=>{

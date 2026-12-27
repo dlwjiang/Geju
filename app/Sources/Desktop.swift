@@ -54,6 +54,7 @@ final class Pane {
     let created = nowMs()
     var directory:String
     var branch = ""
+    var repoRoot = ""
     var title = ""
     var notice = ""
     var session = Session()
@@ -127,6 +128,8 @@ final class Pane {
         p["title"] = alias ?? name
         if !forCore {
             p["terminalTitle"] = title
+            if !session.title.isEmpty { p["sessionTitle"] = session.title }
+            if !state.conversation.isEmpty { p["conversation"] = state.conversation }
             if session.unsupportedCallbacks > 0 { p["unsupportedCallbacks"] = session.unsupportedCallbacks }
         }
         p["alias"] = alias ?? ""
@@ -178,9 +181,12 @@ final class Desktop:NSObject, NSWindowDelegate {
     var controllerListener:LocalListener?
     var poll:Timer?
     var probeTimer:Timer?
+    var probePending = false
+    var homeRepoRoots:[String:String] = [:]
     var liveSource:DispatchSourceFileSystemObject?
     let liveReader = DispatchQueue(label:"geju.live",qos:.userInitiated)
     var uiRevision = ""
+    var devStatus:Profile.DevStatus?
     var loadingAssets:String?
     var brokenUI:String?
     var compositions:[String:String] = [:]
@@ -221,6 +227,12 @@ final class Desktop:NSObject, NSWindowDelegate {
     var mode = "terminal" {
         didSet {
             if oldValue == "settings" && mode != "settings" { agentSetup.dismiss() }
+            if mode == "settings" && oldValue != "settings" {
+                notifications.refreshPermission { [weak self] _ in
+                    guard let self, self.mode == "settings" else { return }
+                    self.schedule()
+                }
+            }
         }
     }
     var chief = false
@@ -255,6 +267,7 @@ final class Desktop:NSObject, NSWindowDelegate {
     var probing = false
     var closedTerminals:[ClosedTerminal] = []
     var canUndoClose:Bool { !closedTerminals.isEmpty }
+    let notifications = DesktopNotifications()
     let disk = DispatchQueue(label:"geju.probe",qos:.utility)
     var current: Workspace { layout.spaces[layout.current] }
     var focused: Pane? { panes[layout.active] }
@@ -312,6 +325,15 @@ final class Desktop:NSObject, NSWindowDelegate {
             return try self.handleSocket(body,pid:pid)
         }
         try profile.prepareShell()
+        notifications.start(
+            enabled:layout.resolvedDesktopNotifications,
+            sound:layout.resolvedDesktopNotificationSound,
+            onReveal:{ [weak self] key in self?.revealFromNotification(key) },
+            onStatusChange:{ [weak self] in
+                guard let self, self.mode == "settings" else { return }
+                self.schedule()
+            }
+        )
         observeController()
         prepareWindow(saveFrame:true)
         let versions = profile.versions()
@@ -392,35 +414,41 @@ final class Desktop:NSObject, NSWindowDelegate {
         if agentSetup.open { window.makeFirstResponder(web) }
     }
 
+    func makePane(key:String, directory:String, restoring point:ResumePoint? = nil, incarnation:UInt64 = 1) -> Pane {
+        let pane = Pane(key:key,runtime:runtime,directory:directory)
+        pane.session = Session(restoring:point,incarnation:incarnation)
+        let view = pane.view
+        view.receive = { [weak self] in self?.terminal(key,$0) }
+        view.onFocus = { [weak self] in self?.activated(key) }
+        view.baseDirectories = { [weak self, weak pane] in
+            guard let self, let pane else { return [] }
+            var dirs = [pane.directory]
+            if let ws = self.layout.spaces.first(where: { $0.tree.all.contains(key) }),
+               !dirs.contains(ws.home) { dirs.append(ws.home) }
+            return dirs
+        }
+        view.onHuman = { [weak self, weak pane] in
+            guard let self, let pane else { return }
+            pane.session.human()
+            pane.remote = nil
+            if let review = pane.review {
+                pane.review = nil
+                if pane.state.adapter == .codex { pane.session.resolved(review.request, at: nowMs()) }
+                self.changed("preempt",key)
+            }
+            if !self.applyingFocus && !pane.view.isHidden { self.acknowledge(pane,pane.state.attention,activity:pane.state.activity) }
+        }
+        stage.addSubview(view, positioned:.above,relativeTo:web)
+        view.show(false)
+        return pane
+    }
+
     func mount() {
         for w in layout.spaces {
             for key in w.tree.all where panes[key] == nil {
                 let path = layout.directories[key] ?? w.home
                 let cwd = Self.acceptable(path) ? path : NSHomeDirectory()
-                let pane = Pane(key:key,runtime:runtime,directory:cwd)
-                pane.session = Session(restoring:layout.bookmarks?[key])
-                let view = pane.view
-                view.receive = { [weak self] in self?.terminal(key,$0) }
-                view.onFocus = { [weak self] in self?.activated(key) }
-                view.baseDirectories = { [weak self, weak pane] in
-                    guard let self, let pane else { return [] }
-                    var dirs = [pane.directory]
-                    if let ws = self.layout.spaces.first(where: { $0.tree.all.contains(key) }),
-                       !dirs.contains(ws.home) { dirs.append(ws.home) }
-                    return dirs
-                }
-                view.onHuman = { [weak self, weak pane] in
-                    guard let self, let pane else { return }
-                    pane.session.human()
-                    pane.remote = nil
-                    if pane.review != nil {
-                        pane.review = nil
-                        self.changed("preempt",key)
-                    }
-                    if !self.applyingFocus && !pane.view.isHidden { self.acknowledge(pane,pane.state.attention,activity:pane.state.activity) }
-                }
-                stage.addSubview(view, positioned:.above,relativeTo:web)
-                view.show(false)
+                let pane = makePane(key:key,directory:cwd,restoring:layout.bookmarks?[key])
                 panes[key] = pane
                 // Restored, hidden shells stay descriptors until first revealed.
                 // A running surface is never suspended by switching tabs.
@@ -501,6 +529,7 @@ final class Desktop:NSObject, NSWindowDelegate {
             }
             if let review=p.review, !valid(review,p) {
                 p.review=nil
+                if p.state.adapter == .codex { p.session.resolved(review.request, at: nowMs()) }
                 changed("review_expired",p.key)
             }
             p.view.context.output.expire()
@@ -522,27 +551,51 @@ final class Desktop:NSObject, NSWindowDelegate {
     }
 
     func probe() {
-        guard !stopping && !probing else { return }
+        guard !stopping else { return }
+        if probing { probePending = true; return }
         // Also recover a marker missed during an editor's directory rename.
         if profile.live != nil { monitorAssets() }
         probing = true
+        probePending = false
         let probes = panes.values.map { Probe(id:$0.key,directory:$0.directory,tty:$0.view.tty ?? "") }
+        let homes = Array(Set(layout.spaces.map(\.home)))
         disk.async { [weak self] in
-            var branches:[String:String] = [:]
-            let result = probes.map { q -> (Probe,String,[Int]) in
-                if branches[q.directory] == nil { branches[q.directory] = Probe.git(q.directory) }
-                return (q,branches[q.directory] ?? "",q.ports())
+            var infos:[String:RepoIdentity.GitInfo] = [:]
+            let result = probes.map { q -> (Probe,RepoIdentity.GitInfo,[Int]) in
+                let info = infos[q.directory] ?? {
+                    let resolved = Probe.gitInfo(q.directory)
+                    infos[q.directory] = resolved
+                    return resolved
+                }()
+                return (q,info,q.ports())
+            }
+            var resolvedHomes:[String:String] = [:]
+            for home in homes {
+                let info = infos[home] ?? {
+                    let resolved = Probe.gitInfo(home)
+                    infos[home] = resolved
+                    return resolved
+                }()
+                resolvedHomes[home] = info.repoRoot
             }
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.probing = false
-                for (q,branch,ports) in result {
+                var homeChanged = false
+                for (home, root) in resolvedHomes where self.homeRepoRoots[home] != root {
+                    self.homeRepoRoots[home] = root
+                    homeChanged = true
+                }
+                for (q,info,ports) in result {
                     guard let p = self.panes[q.id], p.directory == q.directory, p.view.tty == q.tty else { continue }
-                    if p.session.refresh(ports,at:nowMs()) || p.branch != branch {
-                        p.branch = branch
+                    if p.session.refresh(ports,at:nowMs()) || p.branch != info.branch || p.repoRoot != info.repoRoot {
+                        p.branch = info.branch
+                        p.repoRoot = info.repoRoot
                         self.changed("metadata",p.key)
                     }
                 }
+                if homeChanged { self.changed("metadata", self.current.active) }
+                if self.probePending { self.probe() }
             }
         }
     }
@@ -569,7 +622,14 @@ final class Desktop:NSObject, NSWindowDelegate {
         guard let p = panes[key], !stopping else { return }
         switch event {
         case let .title(s):
-            if p.title != s { p.title = s; changed("title",key) }
+            let titleChanged = p.title != s
+            if titleChanged { p.title = s }
+            var promptChanged = false
+            if p.state.adapter == .codex && p.activeOwner {
+                promptChanged = p.session.setTuiPrompt(SurfaceState.isCodexActionRequiredTitle(s), at: nowMs())
+            }
+            if promptChanged { changed("observation",key) }
+            else if titleChanged { changed("title",key) }
         case let .directory(path): directory(p,path)
         case let .hoverLink(url):
             p.view.hoveredLink = url
@@ -592,6 +652,12 @@ final class Desktop:NSObject, NSWindowDelegate {
             }
         case let .message(title):
             p.notice = title
+            if p.state.adapter == .codex && p.activeOwner && SurfaceState.isCodexApprovalNotification(title) {
+                if p.session.setTuiPrompt(true, title: title, at: nowMs()) {
+                    changed("observation",key)
+                    return
+                }
+            }
             p.session.note()
             changed("attention",key)
             if p.state.adapter == .shell && !NSApp.isActive { NSApp.requestUserAttention(.informationalRequest) }
@@ -687,8 +753,13 @@ final class Desktop:NSObject, NSWindowDelegate {
                 if bookmarksChanged { persistence.write(layout) }
                 separated = separateAgentTabIfNeeded(key)
             }
+            maybeNotify(p)
         }
-        if kind == "close" { activity.end(key,at:nowMs()) }
+        if kind == "close" {
+            activity.end(key,at:nowMs())
+            notifications.forget(pane:key)
+        }
+        updateNotificationBadge()
         journal.record(kind,surface:key)
         supervisor.invalidate()
         let justPane = ["observation","bind","reclaim","attention","ack","suspend","metadata","directory",
@@ -719,7 +790,89 @@ final class Desktop:NSObject, NSWindowDelegate {
         if main { p.session.ack(target) }
         if muted { p.session.ackActivity(p.state.activity) }
         if !p.state.unread && !p.state.activityUnread { p.notice = "" }
+        if !p.state.unread { notifications.clear(pane:p.key) }
         changed("ack",p.key)
+    }
+    func revealFromNotification(_ key:String) {
+        window.makeKeyAndOrderFront(nil)
+        if key == chiefKey, let cp = chiefPane {
+            mode = "chief"
+            chiefFullManifold = false
+            searchVisible = false
+            acknowledge(cp,cp.state.attention,activity:cp.state.activity)
+            notifications.clear(pane:key)
+            markLayout(focus:true)
+            return
+        }
+        reveal(key)
+    }
+    private func agentDisplayName(_ agent:Agent) -> String {
+        switch agent {
+        case .agy: return "Antigravity"
+        case .claude: return "Claude"
+        case .codex: return "Codex"
+        case .gemini: return "Gemini"
+        case .shell: return "Terminal"
+        }
+    }
+    func maybeNotify(_ p:Pane) {
+        guard p.state.adapter != .shell, !p.closed, p.state.unread,
+              let reason = p.state.attentionReason,
+              reason == .result || reason == .failure || reason == .input else { return }
+        guard notifications.shouldNotify(pane:p.key, attention:p.state.attention) else { return }
+        if isActivelyFocused(p) || !layout.resolvedDesktopNotifications {
+            notifications.recordSeen(pane:p.key, attention:p.state.attention)
+            return
+        }
+        let agentName = agentDisplayName(p.state.adapter)
+        let rawPaneName = clean(layout.names[p.key] ?? p.name, limit:64)
+        let paneName = rawPaneName.isEmpty ? agentName : rawPaneName
+        let spaceName:String = {
+            if p.key == chiefKey { return "Chief" }
+            guard let ws = layout.spaces.first(where:{ $0.tree.all.contains(p.key) }) else { return "" }
+            if !ws.name.isEmpty { return clean(ws.name, limit:48) }
+            let dir = layout.directories[ws.active] ?? p.directory
+            return clean(URL(fileURLWithPath:dir).lastPathComponent, limit:48)
+        }()
+        let title:String
+        if spaceName.isEmpty || spaceName.caseInsensitiveCompare(paneName) == .orderedSame {
+            title = paneName
+        } else {
+            title = "\(spaceName) · \(paneName)"
+        }
+        let subtitle:String
+        let body:String
+        switch reason {
+        case .result:
+            subtitle = "Done · \(agentName)"
+            body = !p.notice.isEmpty ? clean(p.notice, limit:160) : "Finished its turn."
+        case .failure:
+            subtitle = "Failed · \(agentName)"
+            body = !p.notice.isEmpty ? clean(p.notice, limit:160) : "Stopped with an error."
+        case .input:
+            subtitle = "Needs input · \(agentName)"
+            let q = (p.state.presentation()["questions"] as? [String])?.first ?? p.review?.title ?? p.notice
+            body = !q.isEmpty ? clean(q, limit:160) : "Waiting for your approval or reply."
+        default:
+            return
+        }
+        notifications.notify(
+            pane:p.key,
+            attention:p.state.attention,
+            title:title,
+            subtitle:subtitle,
+            body:body,
+            sound:layout.resolvedDesktopNotificationSound
+        )
+    }
+    func updateNotificationBadge() {
+        let count = panes.values.reduce(into:0) { total, p in
+            guard p.state.adapter != .shell, !p.closed else { return }
+            if p.state.strip == .approve || (p.state.unread && (p.state.attentionReason == .result || p.state.attentionReason == .failure || p.state.attentionReason == .input)) {
+                total += 1
+            }
+        }
+        notifications.updateBadge(count:count, enabled:layout.resolvedDesktopNotifications)
     }
     func focusNative() {
         guard !missionControl.isOpen, let p = activeTerminalPane, !p.view.isHidden, !p.closed else { return }
@@ -733,6 +886,10 @@ final class Desktop:NSObject, NSWindowDelegate {
 
     func windowDidBecomeKey(_ notification:Notification) {
         if wantFocus { focusNative() }
+        notifications.refreshPermission { [weak self] _ in
+            guard let self, self.mode == "settings" else { return }
+            self.schedule()
+        }
     }
     func windowDidResignKey(_ notification:Notification) {
         missionControl.dismiss(restoreFocus:false)
@@ -769,6 +926,7 @@ final class Desktop:NSObject, NSWindowDelegate {
     func shutdown() {
         guard !stopping else { return }
         stopping = true
+        notifications.shutdown()
         missionControl.dismiss(restoreFocus:false)
         statusTooltip.dismiss()
         finishSplitAnimation()

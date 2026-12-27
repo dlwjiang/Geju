@@ -420,6 +420,11 @@ export function MemoryIcicle({
           <i className="m-chapter-led" />
           <b>{title(w)}</b>
         </span>
+        {w.memoryKey && (
+          <span className="mono-meta" title="Persisted by canonical git repository — survives closing and reopening workspaces">
+            repo
+          </span>
+        )}
         {mem && (
           <span className="mono-meta">
             {plural(mem.liveCount)}

@@ -55,7 +55,8 @@ export function checkSnapshot(value:unknown,epoch:string):Snapshot {
   for(const w of state.workspaces) {
     requireFact(!spaces.has(w.id),'duplicate_workspace')
     spaces.add(w.id)
-    requireFact(isID(w.id) && Array.isArray(w.panes) && w.panes.length && typeof w.cooperate==='boolean','bad_workspace')
+    requireFact(isID(w.id) && Array.isArray(w.panes) && w.panes.length && typeof w.cooperate==='boolean' &&
+      (w.memoryKey===undefined || isID(w.memoryKey)),'bad_workspace')
     for (const pane of w.panes) {
       requireFact(isID(pane.id) && !ids.has(pane.id) && ids.size<64 && typeof pane.title==='string' &&
         Array.isArray(pane.questions) && Array.isArray(pane.ports),'bad_pane')
@@ -90,6 +91,7 @@ export function checkSnapshot(value:unknown,epoch:string):Snapshot {
 }
 
 export type Workspace = Space<HostPane>
+export const memoryKey = (w:Pick<Workspace,'id'|'memoryKey'>)=>w.memoryKey || w.id
 export type Live = {workspace: Workspace; pane:HostPane}
 export const statuses:TicketStatus[] = ['Todo','Live','Needs You','Review','Done','Interrupted']
 export function facts(pane:HostPane) {

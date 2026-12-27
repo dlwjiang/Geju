@@ -242,6 +242,32 @@ export class ChiefMem {
       { workspace, next_seq:0, revision:0 }
   }
 
+  // One-time lossless migration from a transient workspace UUID into a
+  // canonical repository memory key when the repository partition is empty.
+  migrateKey(from:string, to:string):boolean {
+    if (!from || !to || from === to) return false
+    const src = this.db.one<MetaRow>('SELECT * FROM memory_meta WHERE workspace=?', from)
+    if (!src || src.next_seq === 0) return false
+    const dst = this.db.one<MetaRow>('SELECT * FROM memory_meta WHERE workspace=?', to)
+    if (dst) return false
+    const hasLeaves = this.db.one('SELECT 1 FROM memory_leaves WHERE workspace=? LIMIT 1', from)
+    if (!hasLeaves) return false
+    this.invalidateUndo(from)
+    this.db.run('UPDATE memory_meta SET workspace=? WHERE workspace=?', to, from)
+    this.db.run('UPDATE memory_leaves SET workspace=? WHERE workspace=?', to, from)
+    this.db.run('UPDATE memory_tree SET workspace=? WHERE workspace=?', to, from)
+    const cur = this.cursors.get(from)
+    if (cur) {
+      this.cursors.delete(from)
+      if (!this.cursors.has(to)) this.cursors.set(to, cur)
+    }
+    this.views.delete('desktop:' + from)
+    this.views.delete('relay:' + from)
+    this.views.delete('desktop:' + to)
+    this.views.delete('relay:' + to)
+    return true
+  }
+
   private bumpRevision(workspace:string, nextSeq?:number):{ nextSeq:number; revision:number } {
     this.invalidateUndo(workspace)
     this.views.delete('desktop:' + workspace)

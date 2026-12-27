@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { stripTypeScriptTypes, isBuiltin } from 'node:module'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import ts from 'typescript'
-import { compileUI, publish, publishLive, restyle } from './ui.mjs'
+import { atomicMarker, compileUI, publish, publishLive, restyle } from './ui.mjs'
 import { fingerprint, installedHost } from './revision.mjs'
 import { verify } from '../relay/scripts/setup-termprism.mjs'
 
@@ -32,13 +32,14 @@ function openApp() {
   opening=false
 }
 
+let owner
 if(host) {
   execFileSync('codesign',['--verify','--deep','--strict',path.join(root,'dist/geju DEV.app')],{stdio:'inherit'})
   // One process per signed host revision. SQLite drops the exclusive lock
   // on exit, including a killed watcher. Never terminate another process.
   const {DatabaseSync}=await import('node:sqlite')
   fs.mkdirSync(host.live,{recursive:true})
-  const owner=new DatabaseSync(path.join(host.live,'publisher.sqlite'))
+  owner=new DatabaseSync(path.join(host.live,'publisher.sqlite'))
   try { owner.exec('BEGIN EXCLUSIVE') } catch (e) {
     owner.close()
     if(e.errcode!==5)throw e
@@ -46,12 +47,60 @@ if(host) {
     if(opening)openApp()
     process.exit(once?1:0)
   }
-  process.on('exit',()=>owner.close())
+  process.on('exit',()=>{ try { owner.close() } catch {} })
 }
 
-function compatible() {
+const nativeChanges=new Set()
+let lastStatusKey='',lastNativeNotice=''
+function recordNativeChange(file) {
+  if(!file)return
+  const base=path.basename(file)
+  if(base && !base.startsWith('.'))nativeChanges.add(base)
+}
+function changedNativeFiles() {
+  return [...nativeChanges].slice(0,6)
+}
+function writeStatus(state,reason,files=changedNativeFiles(),pid=once?0:process.pid) {
+  if(!host)return
+  const cleanReason=String(reason||'').split('\n')[0].trim().slice(0,240)
+  const key=JSON.stringify([state,cleanReason,files,pid])
+  if(key===lastStatusKey)return
+  lastStatusKey=key
+  try {
+    atomicMarker(path.join(host.live,'status.json'),JSON.stringify({
+      state,reason:cleanReason,files,pid,updatedAt:Date.now()
+    })+'\n')
+  } catch {}
+}
+function describeNative(files,suffix) {
+  const list=files.length?` (${files.slice(0,3).join(', ')}${files.length>3?'…':''})`:''
+  return `Native sources changed${list}. ${suffix}`
+}
+function syncHostStatus(current, { preservePaused=false }={}) {
+  if(!host)return
+  if(!current.nativeDirty) {
+    nativeChanges.clear()
+    lastNativeNotice=''
+    writeStatus('live','CSS, UI, and controller edits hot-reload live.',[])
+    return
+  }
+  const files=changedNativeFiles()
+  if(current.protocolDirty || preservePaused) {
+    const msg=describeNative(files,'Protocol also changed — JS/Core paused (CSS still live). Quit DEV and rerun npm run dev.')
+    writeStatus('paused',msg,files)
+    return
+  }
+  const msg=describeNative(files,'CSS & UI still hot-reload; quit DEV and rerun npm run dev for Swift changes.')
+  if(msg!==lastNativeNotice) {
+    lastNativeNotice=msg
+    console.warn(msg)
+  }
+  writeStatus('rebuild',msg,files)
+}
+
+function compatible(mode='full') {
   if(fingerprint(root,tooling)!==tools)throw new Error('Build tools or dependencies changed. Stop this watcher and rerun npm run dev.')
-  host?.check()
+  return host?.check(mode)
 }
 
 function services() {
@@ -101,12 +150,13 @@ async function update() {
   queued=new Set()
   try {
     if (!once && checkedUI && work.size===1 && work.has('style')) {
-      compatible()
-      const {ui}=publishLive(host.live,{ui:restyle(checkedUI)},compatible)
+      const current=compatible('style')
+      const {ui}=publishLive(host.live,{ui:restyle(checkedUI)},()=>compatible('style'))
       console.log('CSS',ui)
+      if(current && failed.size===0)syncHostStatus(current,{preservePaused:current.nativeDirty && current.protocolDirty})
       return
     }
-    compatible()
+    const current=compatible('full')
     const before=fingerprint(root,[...ui,...core])
     const buildUI=work.has('ui')||work.has('style')?compileUI():null
     const buildCore=work.has('core')?services():null
@@ -117,17 +167,24 @@ async function update() {
       return
     }
     if(output) {
-      compatible()
+      compatible('full')
       console.log('UI',publish('ui',buildUI,output))
       console.log('Core',publish('core',buildCore,output))
     } else {
-      const versions=publishLive(host.live,{ui:buildUI,core:buildCore},compatible)
+      let publishedState=current
+      const versions=publishLive(host.live,{ui:buildUI,core:buildCore},()=>{ publishedState=compatible('full') })
       if(buildUI)console.log('UI',versions.ui)
       if(buildCore)console.log('Core',versions.core)
+      if(publishedState)syncHostStatus(publishedState)
     }
     if(buildUI)checkedUI=buildUI
     if(opening)openApp()
   } catch(e) {
+    if(host) {
+      const msg=e.message||'Hot reload check failed.'
+      const isPaused=/Native and protocol sources changed|installed DEV host changed|Build tools or dependencies changed/.test(msg)
+      writeStatus(isPaused?'paused':'error',msg)
+    }
     console.error(e.message)
     if(once)process.exitCode=1
     else {
@@ -189,7 +246,15 @@ if (!once) {
     for(const watch of watches)watch.close()
     polling=setInterval(()=>{
       const next=pollState()
-      if(previous.native!==next.native || previous.protocol!==next.protocol)retryAll()
+      if(previous.native!==next.native) {
+        try {
+          const prevMap=new Map(JSON.parse(previous.native).map(([f,...rest])=>[f,JSON.stringify(rest)]))
+          for(const [f,...rest] of JSON.parse(next.native)) {
+            if(prevMap.get(f)!==JSON.stringify(rest))recordNativeChange(f)
+          }
+        } catch {}
+        retryAll()
+      } else if(previous.protocol!==next.protocol)retryAll()
       else for(const key of ['ui','core','style'])if(previous[key]!==next[key])enqueue(key)
       previous=next
     },500)
@@ -205,6 +270,7 @@ if (!once) {
   for(const folder of ['app','scripts','relay/scripts','.'])listen(folder,(_,file)=>{
     if(file && (file.startsWith('Tests/') || file.endsWith('.DS_Store')))return
     if(folder==='.' && !tooling.includes(file))return
+    if(folder==='app' || folder==='scripts')recordNativeChange(file)
     retryAll()
   })
   for(const dir of [...ui,...core]){
@@ -214,7 +280,21 @@ if (!once) {
       enqueue(ui.includes(dir)?(file==='workspace.css'?'style':'ui'):'core')
     })
   }
-  if(keepHost)console.warn('Keeping the installed DEV host. Only publish changes compatible with that host. Swift changes require a rebuild.')
+  const shutdown=()=>{
+    if(host) {
+      let pending=false
+      try { pending=host.state().nativeDirty } catch {}
+      writeStatus('stopped',pending
+        ? 'Watcher stopped (native changes pending). Quit DEV and rerun npm run dev to rebuild.'
+        : 'Watcher stopped. Run npm run dev to resume hot reload.',
+        pending?changedNativeFiles():[],0)
+    }
+    try { owner?.close() } catch {}
+    process.exit(0)
+  }
+  process.on('SIGINT',shutdown)
+  process.on('SIGTERM',shutdown)
+  if(keepHost)console.warn('Keeping the installed DEV host. Compatible CSS/UI/Core edits hot-reload live; Swift changes require a rebuild.')
   console.log('Watching desktop and controller sources for geju DEV. Ctrl+C stops watching and leaves the app open.')
 }
 await update()

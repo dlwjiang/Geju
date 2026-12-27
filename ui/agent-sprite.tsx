@@ -735,10 +735,18 @@ export const AgentSprite = React.memo(function AgentSprite({
     drawFrame(canvas, provider, frames[idx], size)
   }, [provider, state, size, animate, tick])
 
+  const isStale = Boolean(stale && status !== 'approve')
+  const isInactive = state === 'ready' && !isStale && status !== 'done'
+  const isActive = !isStale && !isInactive
+
   return (
     <canvas
       ref={ref}
-      className={'agent-sprite' + (stale && status !== 'approve' ? ' is-stale' : '') + (className ? ' ' + className : '')}
+      className={
+        'agent-sprite' +
+        (isStale ? ' is-stale' : isInactive ? ' is-inactive' : isActive ? ' is-active' : '') +
+        (className ? ' ' + className : '')
+      }
       style={{ width: size, height: size }}
       aria-hidden="true"
     />

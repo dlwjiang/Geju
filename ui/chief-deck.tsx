@@ -5,7 +5,7 @@ import { Icon, Tool } from './icons'
 import { PaneCockpit } from './cockpit'
 import { MemoryIcicle } from './memory-icicle'
 import { readyForScope } from './activity'
-import { BriefingTab, PanesTab, SearchTab, TimelineTab, type ManifoldTab } from './manifold-views'
+import { BriefingTab, SearchTab, TimelineTab, type ManifoldTab } from './manifold-views'
 
 const GUARD_LABEL: Record<ChiefGuardrail, string> = {
   observe: 'Observer',
@@ -113,7 +113,6 @@ export function ChiefDeck({ s, w }: { s: DesktopSnapshot; w: Space }) {
   const tabs: { id: ManifoldTab; label: string; icon: Parameters<typeof Icon>[0]['name'] }[] = [
     { id: 'briefing', label: 'Briefing', icon: 'layers' },
     { id: 'timeline', label: 'Timeline', icon: 'clock' },
-    { id: 'panes', label: 'Panes', icon: 'grid' },
     { id: 'memory', label: 'Memory', icon: 'chief' },
     { id: 'search', label: 'Search', icon: 'search' }
   ]
@@ -439,7 +438,6 @@ export function ChiefDeck({ s, w }: { s: DesktopSnapshot; w: Space }) {
             <BriefingTab s={view} scopeWs={scopeWs} onSelectTab={setTab} onScope={handleScope} />
           )}
           {tab === 'timeline' && <TimelineTab key={scopeId} s={view} scopeWs={scopeWs} onScope={handleScope} />}
-          {tab === 'panes' && <PanesTab s={s} scopeWs={scopeWs} onScope={handleScope} />}
           {tab === 'memory' && (
             <MemoryIcicle key={memWs.id} s={view} w={memWs} scopeWs={scopeWs} mem={mem} onScope={handleScope} recallSeed={recallSeed?.workspace === memWs.id ? recallSeed : null} />
           )}

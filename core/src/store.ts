@@ -5,7 +5,7 @@ import { Ledger } from './database.ts'
 import { Mailbox } from './mailbox.ts'
 import { ChiefMem, QUERY_LIMIT, WAKE_BUDGET_CHARS } from './memory.ts'
 import {
-  type Fields, type Workspace, clean, extractDirective, facts, hash, id, isID, message, record, requireFact, sliceUnits, statuses, summary, u64
+  type Fields, type Workspace, clean, extractDirective, facts, hash, id, isID, memoryKey, message, record, requireFact, sliceUnits, statuses, summary, u64
 } from './domain.ts'
 
 const ticketQuery = 'SELECT id,workspace,surface,incarnation,agent,coalesce(title_override,title) AS title,'+
@@ -50,6 +50,9 @@ export class Store {
           if(next.activityHead===undefined)this.recordActivity(item.workspace,item.surface,item.agent,'Interrupted',item.title,'Session ended',now)
         }
       }
+      for(const w of next.workspaces) {
+        if (w.memoryKey && w.memoryKey !== w.id) this.mem.migrateKey(w.id, w.memoryKey)
+      }
       for(const w of next.workspaces) for (const pane of w.panes) {
         if(pane.agent==='shell') continue
         const binding = hash(next.epoch,w.id,pane.id,pane.incarnation)
@@ -80,7 +83,7 @@ export class Store {
         }
         if(fact.status==='Needs You' && pane.questions[0] && (!prior || prior.fact!=='Needs You' || prior.note!==fact.note)) {
           this.mem.append({
-            workspace:w.id, kind:'question', origin:'system', tainted:true,
+            workspace:memoryKey(w), kind:'question', origin:'system', tainted:true,
             text:`${fact.title}: Needs input — ${clean(pane.questions[0],180)}`,
             tickets:[ticketID], surfaces:[pane.id], agents:[pane.agent],
             dedupeKey:`question:${ticketID}:${fact.note}`, now
@@ -95,7 +98,7 @@ export class Store {
       last.memoryWorkspace!==next.memoryWorkspace || last.chiefScope!==next.chiefScope || last.compactBoard!==next.compactBoard ||
       last.workspaces.length!==next.workspaces.length || last.workspaces.some((w,i)=>{
         const nextSpace=next.workspaces[i]
-        return w.id!==nextSpace.id || w.cooperate!==nextSpace.cooperate || w.cooperationId!==nextSpace.cooperationId
+        return w.id!==nextSpace.id || w.memoryKey!==nextSpace.memoryKey || w.cooperate!==nextSpace.cooperate || w.cooperationId!==nextSpace.cooperationId
       })
   }
   private recordActivity(workspace:string,surface:string,agent:string,status:string,title:string,note:string,now:number) {
@@ -146,8 +149,11 @@ export class Store {
     const memOverride = audience === 'desktop' && this.state?.memoryWorkspace && allowed.has(this.state.memoryWorkspace)
       ? this.state.memoryWorkspace : undefined
     const memSpace = memOverride ?? scope ?? (this.state?.current && allowed.has(this.state.current) ? this.state.current : spaces[0])
+    const memWs = this.state?.workspaces.find(w=>w.id===memSpace)
+    const memStorageKey = memWs ? memoryKey(memWs) : memSpace
     const compact=audience==='desktop' && this.state?.compactBoard===true
-    const memory = forBoard(this.mem.project(compact?'':memSpace,audience))
+    const projectedMem = this.mem.project(compact?'':memStorageKey,audience)
+    const memory = forBoard(compact ? projectedMem : { ...projectedMem, workspace: memSpace })
     const board:Board = {tickets,approvals,tasks,chat,memory,relayRunning}
     const ws=this.state?.workspaces.find(w=>w.id===scope)
     if(audience==='desktop' && ws?.cooperate && ws.cooperationId) {
@@ -257,7 +263,7 @@ export class Store {
     switch(r.method) {
       case 'fleet_memory': {
         const summaries = state.workspaces.map(space => {
-          const view = this.mem.project(space.id, 'relay')
+          const view = this.mem.project(memoryKey(space), 'relay')
           return {
             workspace: space.id,
             name: space.name,
@@ -272,23 +278,24 @@ export class Store {
         const target = resolveWorkspace()
         const budget = args.budget !== undefined && args.budget !== '' ? Number(args.budget) : WAKE_BUDGET_CHARS
         requireFact(Number.isInteger(budget) && budget >= 200 && budget <= 6400, 'bad_range')
-        const { items, chars } = this.mem.wake(target.id, budget)
+        const { items, chars } = this.mem.wake(memoryKey(target), budget)
         return { workspace:target.id, name:target.name, chars, items }
       }
       case 'memory_zoom': {
         const target = resolveWorkspace()
-        return { workspace:target.id, name:target.name, ...this.mem.zoom(target.id, args.level, args.lo) }
+        return { workspace:target.id, name:target.name, ...this.mem.zoom(memoryKey(target), args.level, args.lo) }
       }
       case 'memory_recall': {
         const target = resolveWorkspace()
         const q = message(args.query, QUERY_LIMIT * 2)
-        return { workspace:target.id, name:target.name, ...this.mem.recall(target.id, q, 16) }
+        return { workspace:target.id, name:target.name, ...this.mem.recall(memoryKey(target), q, 16) }
       }
       case 'memory_note': {
         requireFact(r.guardrail !== 'observe', 'guardrail_observe_only')
         const target = resolveWorkspace()
-        this.mem.checkAgentRate(target.id, 'chief', now)
-        const leaf = this.mem.note(target.id, 'cli', args.text, now, {
+        const key = memoryKey(target)
+        this.mem.checkAgentRate(key, 'chief', now)
+        const leaf = this.mem.note(key, 'cli', args.text, now, {
           surfaces:typeof r.actor === 'string' && r.actor ? [r.actor] : [],
           tickets:typeof args.ticket === 'string' && args.ticket ? [args.ticket] : []
         })
@@ -302,21 +309,22 @@ export class Store {
     const pane = w.panes.find(p=>p.id===r.actor && p.incarnation===r.incarnation)
     requireFact(w.cooperate && pane,'cooperation_disabled')
     const args = record(r.args)
+    const key = memoryKey(w)
     switch(r.method) {
       case 'memory_wake': {
         const budget = args.budget !== undefined && args.budget !== '' ? Number(args.budget) : WAKE_BUDGET_CHARS
         requireFact(Number.isInteger(budget) && budget >= 200 && budget <= 6400, 'bad_range')
-        const { items, chars } = this.mem.wake(w.id, budget)
+        const { items, chars } = this.mem.wake(key, budget)
         return { workspace:w.id, chars, items }
       }
-      case 'memory_zoom': return { ...this.mem.zoom(w.id, args.level, args.lo) }
+      case 'memory_zoom': return { ...this.mem.zoom(key, args.level, args.lo) }
       case 'memory_recall': {
         const q = message(args.query, QUERY_LIMIT * 2)
-        return { ...this.mem.recall(w.id, q, 16) }
+        return { ...this.mem.recall(key, q, 16) }
       }
       case 'memory_note': {
-        this.mem.checkAgentRate(w.id, pane.id, now)
-        const leaf = this.mem.note(w.id, 'cli', args.text, now, {
+        this.mem.checkAgentRate(key, pane.id, now)
+        const leaf = this.mem.note(key, 'cli', args.text, now, {
           surfaces:[pane.id],
           tickets:typeof args.ticket === 'string' && args.ticket ? [args.ticket] : []
         })
@@ -328,8 +336,9 @@ export class Store {
   private enrich(w:Workspace,r:Fields,now:number) {
     requireFact(w.disclose,'local_only')
     const text=message(r.text,16384)
+    const key=memoryKey(w)
     if(r.kind==='memory') {
-      this.mem.enrichNode(w.id,r.level,r.lo,r.revision,text,now)
+      this.mem.enrichNode(key,r.level,r.lo,r.revision,text,now)
       return {ok:true}
     }
     if(r.enrich===true) {
@@ -342,7 +351,7 @@ export class Store {
       this.say(w,'you',q,now)
       this.say(w,'provider',sliceUnits(text,4096),now)
       this.mem.append({
-        workspace:w.id, kind:'decision', origin:'provider', tainted:true,
+        workspace:key, kind:'decision', origin:'provider', tainted:true,
         text:'Chief (OpenAI): '+clean(text.split('\n')[0]||text,220),
         dedupeKey:'provider:'+hash(q,sliceUnits(text,240)), now
       })
@@ -351,6 +360,7 @@ export class Store {
     return {ok:true}
   }
   private execute(w:Workspace,r:Fields,now:number):Fields {
+    const memSpace = memoryKey(w)
     switch(r.action) {
       case 'clearChat': this.db.run('DELETE FROM chat WHERE workspace=?',w.id);return {ok:true}
       case 'askChief': {
@@ -359,16 +369,16 @@ export class Store {
         let recordedSeq:number|null=null
         if(directive) {
           recordedSeq=this.mem.append({
-            workspace:w.id, kind:'decision', origin:'human', tainted:false,
+            workspace:memSpace, kind:'decision', origin:'human', tainted:false,
             text:`Founder context: ${directive}`,
             dedupeKey:'coo.directive:'+hash(directive.toLowerCase()), now
           })
         }
         const pending=Number(this.db.one('SELECT COUNT(*) AS n FROM tasks WHERE workspace=? AND '+activeTasks,w.id)?.n)
         const reviews=Number(this.db.one("SELECT COUNT(*) AS n FROM approvals WHERE workspace=? AND state='Pending'",w.id)?.n)
-        const liveCount=Number(this.db.one('SELECT COUNT(*) AS n FROM memory_leaves WHERE workspace=? AND redacted=0',w.id)?.n)
-        const wake=this.mem.wake(w.id,WAKE_BUDGET_CHARS).items
-        const matches=this.mem.recall(w.id,q,4).items
+        const liveCount=Number(this.db.one('SELECT COUNT(*) AS n FROM memory_leaves WHERE workspace=? AND redacted=0',memSpace)?.n)
+        const wake=this.mem.wake(memSpace,WAKE_BUDGET_CHARS).items
+        const matches=this.mem.recall(memSpace,q,4).items
         const answer=summary(w,q,pending,reviews,{liveCount,wake,matches,recordedSeq,directive})
         this.say(w,'you',q,now)
         this.say(w,'chief',answer,now)
@@ -378,7 +388,7 @@ export class Store {
         const key=id(),title=clean(message(r.text,600),140)
         this.db.run("INSERT INTO tickets(id,workspace,surface,incarnation,agent,title,note,fact,updated,live) VALUES(?,?,'','0','shell',?,'','Todo',?,0)",key,w.id,title,now)
         this.mem.append({
-          workspace:w.id, kind:'ticket', origin:'human', tainted:false,
+          workspace:memSpace, kind:'ticket', origin:'human', tainted:false,
           text:`Created ticket: ${title}`, tickets:[key], dedupeKey:'ticket.created:'+key, now
         })
         return {ok:true,ticket:key}
@@ -406,7 +416,7 @@ export class Store {
         requireFact(changed===1,'stale')
         if(r.action==='moveTicket' && currentTicket && (r.status==='Done' || r.status==='Needs You')) {
           this.mem.append({
-            workspace:w.id, kind:'ticket', origin:'human', tainted:!currentTicket.trustedTitle,
+            workspace:memSpace, kind:'ticket', origin:'human', tainted:!currentTicket.trustedTitle,
             text:`Ticket ${String(r.status)}: ${clean(currentTicket.title,180)}`,
             tickets:[currentTicket.id],
             surfaces:currentTicket.surface?[currentTicket.surface]:[],
@@ -418,40 +428,40 @@ export class Store {
         return {ok:true}
       }
       case 'memoryNote': {
-        const leaf=this.mem.note(w.id,'human',r.text,now)
+        const leaf=this.mem.note(memSpace,'human',r.text,now)
         return {ok:true,seq:leaf.seq,revision:leaf.revision}
       }
       case 'memoryEdit': {
         requireFact(r.type==='desktop','not_allowed')
         if(r.level!==undefined && r.level!=='') {
-          this.mem.editNode(w.id,r.level,r.lo,r.revision,r.text,now)
+          this.mem.editNode(memSpace,r.level,r.lo,r.revision,r.text,now)
         } else {
-          this.mem.editLeaf(w.id,r.seq,r.revision,r.text,now)
+          this.mem.editLeaf(memSpace,r.seq,r.revision,r.text,now)
         }
         return {ok:true}
       }
       case 'memoryRedact': {
         requireFact(r.type==='desktop','not_allowed')
-        this.mem.redactLeaf(w.id,r.seq,r.revision,now)
+        this.mem.redactLeaf(memSpace,r.seq,r.revision,now)
         return {ok:true}
       }
       case 'memoryForget': {
         requireFact(r.type==='desktop','not_allowed')
-        this.mem.forgetNode(w.id,r.level,r.lo,r.revision,now)
+        this.mem.forgetNode(memSpace,r.level,r.lo,r.revision,now)
         return {ok:true}
       }
       case 'memoryAblate': {
         requireFact(r.type==='desktop','not_allowed')
-        this.mem.ablateNode(w.id,r.level,r.lo,r.revision,now)
+        this.mem.ablateNode(memSpace,r.level,r.lo,r.revision,now)
         return {ok:true}
       }
       case 'memoryClean': {
         requireFact(r.type==='desktop','not_allowed')
-        return {ok:true,...this.mem.clean(w.id,r.mode,r.keep,r.revision,now)}
+        return {ok:true,...this.mem.clean(memSpace,r.mode,r.keep,r.revision,now)}
       }
       case 'memoryInspect': {
         requireFact(r.type==='desktop','not_allowed')
-        this.mem.inspect(w.id,r.level,r.lo,r.query,r.toggle,r.collapse)
+        this.mem.inspect(memSpace,r.level,r.lo,r.query,r.toggle,r.collapse)
         return {ok:true}
       }
       case 'delegate':return this.box.stage(w,r,now)

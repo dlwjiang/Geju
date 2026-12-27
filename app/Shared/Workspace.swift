@@ -259,6 +259,10 @@ struct Layout: Codable, Equatable {
     // Older layouts omit this field. Preserve their panes and use white.
     var completionColor: CompletionColor?
     var completion: CompletionColor { completionColor ?? .white }
+    var desktopNotifications: Bool?
+    var desktopNotificationSound: Bool?
+    var resolvedDesktopNotifications: Bool { desktopNotifications ?? true }
+    var resolvedDesktopNotificationSound: Bool { desktopNotificationSound ?? true }
     var sidebar = 448
     var sidebarCustomized:Bool?
     static let chiefClis = ["agy","claude","codex"]

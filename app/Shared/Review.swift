@@ -21,6 +21,7 @@ struct ToolReview {
     let deadline:UInt64
     private(set) var decision:String?
 
+    static let reviewableTools: Set<String> = ["Bash","Read","Edit","Write","apply_patch","Grep","Glob"]
     static func preview(_ input:Any?) -> String? {
         guard let value = input as? JSON, !value.isEmpty,
               let bytes = try? JSONSerialization.data(withJSONObject:value,options:[.sortedKeys,.withoutEscapingSlashes]),
@@ -32,7 +33,7 @@ struct ToolReview {
           epoch:String,foreground:Int32,title:String,arguments:String,now:UInt64) {
         guard [.codex,.claude].contains(state.adapter), !policy.isEmpty, !state.stale, !state.launch.isEmpty,
               state.pending.count==1, let prompt = state.pending.values.first, prompt.owner=="root",
-              ["Bash","Read","Edit","Write","apply_patch","Grep","Glob"].contains(title),
+              Self.reviewableTools.contains(title),
               title == prompt.title, caller.birth>0, foreground>1, arguments.utf8.count<=3072,
               let json = try? JSONSerialization.jsonObject(with:Data(arguments.utf8)) as? JSON,
               Self.preview(json) == arguments else { return nil }

@@ -73,9 +73,14 @@ extension Desktop {
         }
         let before = p.session.unsupportedCallbacks
         let previous = p.session.pendingCompletionID
+        let toolName = reduced["tool_name"] as? String ?? ""
+        let willReview = modeName == "PermissionRequest" && fields["preview"] is String &&
+            ToolReview.reviewableTools.contains(toolName) &&
+            p.state.pending.isEmpty &&
+            layout.spaces.contains { toolGrants[$0.key] != nil && $0.tree.all.contains(p.key) }
         let modified: Bool
         do {
-            modified = try p.session.observe(fields,at:now,deferCompletion:true)
+            modified = try p.session.observe(fields,at:now,deferCompletion:true,reviewPermission:willReview)
         } catch let e as LocalRejection {
             hookTracer.record(HookTracer.entry(
                 timestamp: now, surface: p.key, agent: agent, mode: modeName, rawKeys: rawKeys, reduced: reduced,
@@ -123,7 +128,13 @@ extension Desktop {
               let w=layout.spaces.first(where:{$0.tree.all.contains(p.key)}), let policy=toolGrants[w.key],
               let pending=ToolReview(pane:p.key,workspace:w.key,policy:policy,caller:Probe.origin(pid),state:p.state,
                                      epoch:journal.epoch,foreground:p.view.foreground,title:tool,arguments:arguments,now:mono())
-        else { return [:] }
+        else {
+            if willReview && agent == .codex && p.state.pending["root/"] != nil {
+                p.session.resolved("root/", at: now)
+                changed("observation", p.key)
+            }
+            return [:]
+        }
         p.review=pending
         changed("review",p.key)
         return ["waiting":pending.key]
@@ -147,7 +158,7 @@ extension Desktop {
               valid(r,p) else { throw LocalRejection("revoked") }
         guard let choice=r.decision else {return [:]}
         p.review=nil
-        if choice != "local" { p.session.resolved(r.request,at:nowMs()) }
+        if choice != "local" || p.state.adapter == .codex { p.session.resolved(r.request,at:nowMs()) }
         changed("resolved",p.key)
         return ["choice":choice]
     }

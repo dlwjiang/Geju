@@ -72,8 +72,9 @@ function fixture() {
       await exit
     }
   }
-  const live=at('.build/live/'+revision),marker=path.join(live,'versions.json')
+  const live=at('.build/live/'+revision),marker=path.join(live,'versions.json'),statusFile=path.join(live,'status.json')
   const versions=()=>fs.existsSync(marker)?JSON.parse(fs.readFileSync(marker,'utf8')):{}
+  const status=()=>fs.existsSync(statusFile)?JSON.parse(fs.readFileSync(statusFile,'utf8')):{}
   async function until(check) {
     const end=Date.now()+25_000
     while(!check(log)) {
@@ -82,17 +83,18 @@ function fixture() {
     }
   }
   const duplicate=()=>spawnSync(process.execPath,[...args,'--once'],{...options,encoding:'utf8',timeout:15_000})
-  return {root,at,write,live,versions,start,stop,until,duplicate}
+  return {root,at,write,live,versions,status,start,stop,until,duplicate}
 }
 
-test('real watcher checks the coherent pair, preserves sessions on failed saves and gates native drift',
+test('real watcher keeps compatible CSS/UI/Core live on native drift, tracks rebuild status and gates protocol drift',
   {skip:process.platform!=='darwin'},async t=>{
-  const {root,at,write,live,versions,start,stop,until,duplicate}=fixture()
+  const {root,at,write,live,versions,status,start,stop,until,duplicate}=fixture()
   t.after(async()=>{await stop();fs.rmSync(root,{recursive:true,force:true})})
   start('--open')
   await until(()=>fs.existsSync(at('opened')))
   const initial=versions()
   assert.ok(initial.ui && initial.core)
+  assert.equal(status().state,'live')
   const another=duplicate()
   assert.match(another.stderr,/already running/)
   assert.equal(another.status,1)
@@ -100,36 +102,55 @@ test('real watcher checks the coherent pair, preserves sessions on failed saves 
   write('core/src/main.ts','export const core:number=false')
   await until(log=>log.includes('Type check failed'))
   assert.deepEqual(versions(),initial)
+  assert.equal(status().state,'error')
   write('ui/workspace.css','body {color:blue}')
   await until(()=>versions().ui!==initial.ui)
   const styled=versions()
   assert.equal(styled.core,initial.core)
   const runtime=id=>fs.readFileSync(path.join(live,'ui',id,'runtime.txt'),'utf8')
   assert.equal(runtime(styled.ui),runtime(initial.ui))
+  assert.equal(status().state,'error')
   write('core/src/main.ts','export const core:number=2')
   write('ui/desktop.tsx','export const ui:number=2')
   await until(()=>versions().core!==initial.core && versions().ui!==styled.ui)
+  assert.equal(status().state,'live')
   const lastGood=versions()
   write('core/src/main.ts',"import './absent'")
   await until(log=>log.includes('Unavailable controller import'))
   assert.deepEqual(versions(),lastGood)
+  assert.equal(status().state,'error')
 
+  // Native-only edits warn about rebuild while keeping compatible CSS/UI/Core live.
   write('app/Sources/Host.swift','// next native build')
   write('core/src/main.ts','export const core:number=3')
-  await until(log=>log.includes('Native sources changed'))
-  assert.deepEqual(versions(),lastGood)
-  write('app/Sources/Host.swift','')
-  await until(()=>versions().core!==lastGood.core)
-  await stop()
+  await until(()=>versions().core!==lastGood.core && status().state==='rebuild')
+  assert.ok(logIncludes(status().reason,'Native sources changed'))
+  assert.ok(status().files.includes('Host.swift'))
+  const afterNativeEdit=versions()
 
+  // Reverting native edits returns status cleanly to live.
+  write('app/Sources/Host.swift','')
+  await until(()=>status().state==='live')
+  assert.deepEqual(status().files,[])
+
+  // Native + protocol drift pauses JS/Core publishing, while CSS still hot-reloads on the last checked runtime.
   write('app/Sources/Host.swift','// pending native changes')
-  write('ui/desktop.tsx','export const ui:number=3')
-  start('--keep-host')
-  await until(()=>versions().ui!==lastGood.ui)
-  const pinned=versions()
   write('protocol/types.ts','export interface Message { v:number }')
   await until(log=>log.includes('Native and protocol sources changed'))
-  assert.deepEqual(versions(),pinned)
+  assert.deepEqual(versions(),afterNativeEdit)
+  assert.equal(status().state,'paused')
+
+  write('ui/workspace.css','body {color:green}')
+  await until(()=>versions().ui!==afterNativeEdit.ui)
+  const cssWhilePaused=versions()
+  assert.equal(cssWhilePaused.core,afterNativeEdit.core)
+  assert.equal(runtime(cssWhilePaused.ui),runtime(afterNativeEdit.ui))
+  assert.equal(status().state,'paused')
+
+  await stop()
+  assert.equal(status().state,'stopped')
   assert.equal(fs.readFileSync(at('.build/live/ui.txt'),'utf8'),'legacy-ui')
   assert.equal(fs.readFileSync(at('.build/live/core.txt'),'utf8'),'legacy-core')
 })
+
+function logIncludes(text,needle) { return typeof text==='string' && text.includes(needle) }

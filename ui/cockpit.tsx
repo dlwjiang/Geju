@@ -4,6 +4,7 @@ import { AgentSprite } from './agent-sprite'
 import { hasFailure, needsInput, paneLabel } from './strips'
 import { WorkerTick } from './attention'
 import { act, agents, leaf, post, tilde } from './bridge'
+import { Icon } from './icons'
 
 interface ProviderIdentity {
   provider: string
@@ -14,29 +15,29 @@ interface ProviderIdentity {
 
 function resolveIdentity(model: string | undefined, agent: Vendor): ProviderIdentity {
   const m = (model ?? '').toLowerCase()
-  if (m.includes('carbon')) return { provider: 'Google Gemini', glyph: '✦', color: '#b89cf8', tone: 'Deep Iris' }
-  if (m.includes('argon')) return { provider: 'Google Gemini', glyph: '✦', color: '#9f90f6', tone: 'Iris' }
-  if (m.includes('neon')) return { provider: 'Google Gemini', glyph: '✦', color: '#7f9df8', tone: 'Sapphire' }
-  if (m.includes('hydrogen')) return { provider: 'Google Gemini', glyph: '✦', color: '#6ea8f0', tone: 'Azure' }
+  if (m.includes('carbon')) return { provider: 'Google Gemini', glyph: '✦', color: '#c79bf8', tone: 'Violet Orchid' }
+  if (m.includes('argon')) return { provider: 'Google Gemini', glyph: '✦', color: '#8da4fb', tone: 'Periwinkle' }
+  if (m.includes('neon')) return { provider: 'Google Gemini', glyph: '✦', color: '#5fd4f4', tone: 'Electric Cyan' }
+  if (m.includes('hydrogen')) return { provider: 'Google Gemini', glyph: '✦', color: '#7cc4f5', tone: 'Sky Azure' }
   if (m.includes('helium') || m.includes('flash') || m.includes('lite')) {
-    return { provider: 'Google Gemini', glyph: '✦', color: '#76b9e8', tone: 'Glacier' }
+    return { provider: 'Google Gemini', glyph: '✦', color: '#94d9c0', tone: 'Seafoam' }
   }
   if (m.includes('astra') || m.includes('6.3')) {
-    return { provider: 'OpenAI', glyph: '◎', color: '#4cd6b7', tone: 'Mint-Jade' }
+    return { provider: 'OpenAI', glyph: '◎', color: '#4ce0b3', tone: 'Mint-Jade' }
   }
   if (m.includes('sol') || m.includes('gpt') || m.includes('codex') || m.includes('o3') || m.includes('o4')) {
-    return { provider: 'OpenAI', glyph: '◎', color: '#74bf9a', tone: 'Sage-Emerald' }
+    return { provider: 'OpenAI', glyph: '◎', color: '#8fd48c', tone: 'Sage-Emerald' }
   }
-  if (m.includes('opus')) return { provider: 'Anthropic Claude', glyph: '✳', color: '#ec7c58', tone: 'Burnished Copper' }
-  if (m.includes('haiku')) return { provider: 'Anthropic Claude', glyph: '✳', color: '#c89e84', tone: 'Sandstone' }
+  if (m.includes('opus')) return { provider: 'Anthropic Claude', glyph: '✳', color: '#f2855c', tone: 'Burnished Coral' }
+  if (m.includes('haiku')) return { provider: 'Anthropic Claude', glyph: '✳', color: '#d8be8f', tone: 'Warm Sand' }
   if (m.includes('sonnet') || m.includes('claude')) {
-    return { provider: 'Anthropic Claude', glyph: '✳', color: '#df8f6b', tone: 'Terracotta' }
+    return { provider: 'Anthropic Claude', glyph: '✳', color: '#e5a176', tone: 'Terracotta' }
   }
   if (m.includes('gemini') || agent === 'agy' || agent === 'gemini') {
-    return { provider: 'Google Gemini', glyph: '✦', color: '#7f9df8', tone: 'Sapphire' }
+    return { provider: 'Google Gemini', glyph: '✦', color: '#5fd4f4', tone: 'Electric Cyan' }
   }
-  if (agent === 'codex') return { provider: 'OpenAI', glyph: '◎', color: '#74bf9a', tone: 'Sage-Emerald' }
-  if (agent === 'claude') return { provider: 'Anthropic Claude', glyph: '✳', color: '#df8f6b', tone: 'Terracotta' }
+  if (agent === 'codex') return { provider: 'OpenAI', glyph: '◎', color: '#8fd48c', tone: 'Sage-Emerald' }
+  if (agent === 'claude') return { provider: 'Anthropic Claude', glyph: '✳', color: '#e5a176', tone: 'Terracotta' }
   return { provider: agents[agent], glyph: '◆', color: '#9c9790', tone: 'Neutral' }
 }
 
@@ -101,6 +102,10 @@ function quotaGlyph(pct: number): string {
   return '◕'
 }
 
+function shortSessionId(id: string): string {
+  return id.length <= 10 ? id : id.slice(0, 8)
+}
+
 type TooltipRow = { label: string; value: string; color?: string }
 interface TooltipPayload {
   glyph?: string
@@ -114,7 +119,7 @@ interface TooltipPayload {
   foot?: string
 }
 
-type SectionKey = 'model' | 'posture' | 'context' | 'quota' | 'cost' | 'branch'
+type SectionKey = 'model' | 'session' | 'posture' | 'context' | 'quota' | 'cost' | 'branch'
 
 let activeTooltipOwner: string | null = null
 
@@ -124,9 +129,25 @@ export function hideCockpitTooltip(owner?: string) {
   post('tooltip', { hide: true })
 }
 
-function buildTooltip(section: SectionKey, pane: Pane, id: ProviderIdentity, now: number): TooltipPayload {
+function buildTooltip(section: SectionKey, pane: Pane, id: ProviderIdentity, now: number, copied = false): TooltipPayload {
   const eff = normalizeEffort(pane.effort)
   const modelName = pane.model || agents[pane.agent]
+
+  if (section === 'session') {
+    const sid = pane.conversation ?? ''
+    const rows: TooltipRow[] = [
+      { label: 'Session ID', value: sid, color: '#f3f1eb' },
+      { label: 'CLI', value: agents[pane.agent] },
+    ]
+    return {
+      glyph: '#',
+      title: 'Agent Session',
+      badge: copied ? 'COPIED' : shortSessionId(sid),
+      accent: copied ? '#6dc99a' : id.color,
+      rows,
+      foot: 'Click to copy the full session ID to your clipboard.',
+    }
+  }
 
   if (section === 'model') {
     const rows: TooltipRow[] = [
@@ -135,6 +156,9 @@ function buildTooltip(section: SectionKey, pane: Pane, id: ProviderIdentity, now
       { label: 'Reasoning', value: eff.label ? eff.label.toLowerCase() : 'default', color: eff.overdrive ? '#e0c078' : id.color },
       { label: 'State', value: paneLabel(pane) },
     ]
+    if (pane.conversation) {
+      rows.push({ label: 'Session', value: shortSessionId(pane.conversation) })
+    }
     const elapsed = eff.overdrive ? formatElapsedMs(pane.overdriveSince, now) : null
     if (elapsed) {
       rows.splice(3, 0, { label: 'Overdrive armed', value: elapsed, color: '#e0c078' })
@@ -257,7 +281,7 @@ function buildTooltip(section: SectionKey, pane: Pane, id: ProviderIdentity, now
 
   const rows: TooltipRow[] = [{ label: 'Directory', value: tilde(pane.cwd) }]
   if (pane.branch) rows.push({ label: 'Git branch', value: pane.branch, color: '#d3d1cc' })
-  if (pane.ports.length > 0) rows.push({ label: 'Listening', value: pane.ports.map(p => `:${p}`).join(' '), color: '#5fd1c5' })
+  if (pane.ports.length > 0) rows.push({ label: 'Listening', value: pane.ports.map(p => `:${p}`).join(' '), color: '#a78bfa' })
   return {
     glyph: '⎇',
     title: pane.branch ? 'Workspace & Git' : 'Working Directory',
@@ -279,12 +303,26 @@ export function PaneCockpit({ pane, active }: { pane: Pane; active: boolean }) {
   const ownerId = `cockpit:${pane.id}`
 
   const hoverRef = React.useRef<{ section: SectionKey; el: HTMLElement } | null>(null)
+  const [copied, setCopied] = React.useState(false)
+  const copiedTimer = React.useRef<number | undefined>(undefined)
 
-  const pushTooltip = React.useCallback((section: SectionKey, el: HTMLElement) => {
+  React.useEffect(() => {
+    setCopied(false)
+    if (copiedTimer.current !== undefined) {
+      window.clearTimeout(copiedTimer.current)
+      copiedTimer.current = undefined
+    }
+  }, [pane.conversation])
+
+  React.useEffect(() => () => {
+    if (copiedTimer.current !== undefined) window.clearTimeout(copiedTimer.current)
+  }, [])
+
+  const pushTooltip = React.useCallback((section: SectionKey, el: HTMLElement, copiedState = copied) => {
     const r = el.getBoundingClientRect()
     if (r.width <= 0 || r.height <= 0) return
     activeTooltipOwner = ownerId
-    const payload = buildTooltip(section, pane, id, Date.now())
+    const payload = buildTooltip(section, pane, id, Date.now(), copiedState)
     post('tooltip', {
       x: r.left,
       y: r.top,
@@ -292,7 +330,21 @@ export function PaneCockpit({ pane, active }: { pane: Pane; active: boolean }) {
       h: r.height,
       ...payload,
     })
-  }, [ownerId, pane, id])
+  }, [ownerId, pane, id, copied])
+
+  const copySessionId = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (!pane.conversation) return
+    post('copyText', { text: pane.conversation })
+    setCopied(true)
+    if (copiedTimer.current !== undefined) window.clearTimeout(copiedTimer.current)
+    copiedTimer.current = window.setTimeout(() => {
+      copiedTimer.current = undefined
+      setCopied(false)
+    }, 1500)
+    if (hoverRef.current?.section === 'session') {
+      pushTooltip('session', e.currentTarget, true)
+    }
+  }
 
   // Refresh live tooltip content if telemetry updates while truly hovered
   React.useEffect(() => {
@@ -363,6 +415,19 @@ export function PaneCockpit({ pane, active }: { pane: Pane; active: boolean }) {
             </span>
           )}
         </div>
+        {pane.conversation && (
+          <button
+            type="button"
+            className={'cockpit-hit cockpit-session' + (copied ? ' is-copied' : '')}
+            aria-label={`Copy session ID ${pane.conversation}`}
+            onMouseEnter={enter('session')}
+            onMouseLeave={leave}
+            onClick={copySessionId}
+          >
+            <Icon name={copied ? 'check' : 'copy'} size={10} />
+            <span>{copied ? 'copied' : shortSessionId(pane.conversation)}</span>
+          </button>
+        )}
       </div>
 
       {/* Zone 2: Autonomy, Sandbox & Workers */}

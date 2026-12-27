@@ -27,7 +27,7 @@ export function fingerprint(root,inputs) {
 }
 export const nativeRevision=root=>fingerprint(root,native)
 
-export function installedHost(root,keepHost=false) {
+export function installedHost(root,_keepHost=false) {
   const app=path.join(root,'dist','geju DEV.app','Contents')
   const plist=path.join(app,'Info.plist')
   function value(key) {
@@ -41,15 +41,23 @@ export function installedHost(root,keepHost=false) {
     throw new Error('A matching, revision-aware DEV build is required. When safe, quit DEV and run npm run dev.')
   }
   const signature=fs.readFileSync(plist)
-  const check=()=>{
+  const state=()=>{
     if (!fs.readFileSync(plist).equals(signature))
-      throw new Error('The installed DEV host changed. Stop this watcher and rerun npm run dev.')
-    if(nativeRevision(root)===revision)return
-    if(!keepHost)throw new Error('Native sources changed. Publishing paused. Quit DEV when safe and rerun npm run dev, or explicitly reattach with npm run watch -- --keep-host for compatible edits.')
-    if(fingerprint(root,['protocol/types.ts'])!==fingerprint(path.join(app,'Resources'),['protocol/types.ts']))
-      throw new Error('Native and protocol sources changed. Rebuild DEV before publishing this protocol.')
+      return {hostChanged:true,nativeDirty:true,protocolDirty:true}
+    const nativeDirty=nativeRevision(root)!==revision
+    const protocolDirty=nativeDirty &&
+      fingerprint(root,['protocol/types.ts'])!==fingerprint(path.join(app,'Resources'),['protocol/types.ts'])
+    return {hostChanged:false,nativeDirty,protocolDirty}
   }
-  return {check,live:path.join(root,'.build/live',revision)}
+  const check=(mode='full')=>{
+    const current=state()
+    if (current.hostChanged)
+      throw new Error('The installed DEV host changed. Stop this watcher and rerun npm run dev.')
+    if (mode!=='style' && current.nativeDirty && current.protocolDirty)
+      throw new Error('Native and protocol sources changed. JS/Core publishing paused (CSS still hot-reloads). Quit DEV when safe and rerun npm run dev.')
+    return current
+  }
+  return {check,state,revision,live:path.join(root,'.build/live',revision)}
 }
 
 if(process.argv[1]===fileURLToPath(import.meta.url))console.log(nativeRevision(process.cwd()))

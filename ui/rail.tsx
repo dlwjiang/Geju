@@ -21,8 +21,9 @@ function FlightStrip({row,root,now,active,workspaceId,menu}:{row:Row;root:string
   const name=stripName(p,root,agents[p.agent])
   const telem=[p.model,p.mode,p.contextPct!==undefined?`${p.contextPct}% ctx`:'',p.quotaPct!==undefined?`${p.quotaPct}% quota`:''].filter(Boolean).join(' · ')
   const signal=paneSignal(p)
-  const hint=[paneLabel(p),quietActivity(p)?'New terminal activity':'',p.label?`#${p.label}`:'',name,telem,p.questions[0] || p.notice,tilde(p.cwd)].filter(Boolean).join('\n')
-  return <div className={'strip '+status+(active?' current':'')} data-strip={p.id} data-signal={signal} data-hue={p.hue || undefined}
+  const hint=[paneLabel(p),quietActivity(p)?'New terminal activity':'',p.resumable?`Saved ${agents[p.resumable as Vendor] || p.resumable} session — right-click to resume, or use Resume all`:'',p.label?`#${p.label}`:'',name,telem,p.questions[0] || p.notice,tilde(p.cwd)].filter(Boolean).join('\n')
+  const isAgent=p.agent!=='shell'
+  return <div className={'strip '+status+(active?' current':'')} data-strip={p.id} data-signal={signal} data-hue={isAgent ? (p.hue || undefined) : undefined}
     onContextMenu={e=>{
       e.preventDefault()
       e.stopPropagation()
@@ -32,18 +33,16 @@ function FlightStrip({row,root,now,active,workspaceId,menu}:{row:Row;root:string
       title={hint} aria-current={active?'true':undefined}>
       <AgentSprite agent={p.agent} model={p.model} status={status} reason={p.attentionReason} stale={p.stale} size={14} calmIdle />
       <AttentionDot pane={p} quietOnly={signal!=='manual' || status==='done'}/>
-      {p.hue && <i className="beacon-dot xs" data-hue={p.hue}/>}
-      {p.label && <span className="strip-beacon" data-hue={p.hue || undefined}>{p.label}</span>}
+      {isAgent && p.hue && <i className="beacon-dot xs" data-hue={p.hue}/>}
+      {isAgent && p.label && <span className="strip-beacon" data-hue={p.hue || undefined}>{p.label}</span>}
       <span className={'strip-name truncate'+(p.agent==='shell'?' mono':'')}>{name}</span>
       {path && <Path text={path}/>}
       <span className="grow"/>
-      <span className="pill"><WorkerTick count={p.workers}>
+      <span className="pill">{p.resumable && <Icon name="retry" size={10}/>}<WorkerTick count={p.workers}>
         {statusLabel(row,now)}{p.workers>0 && status!=='swarm' ? ' · '+p.workers+'w' : ''}
       </WorkerTick></span>
       <i className="focus-mark"/>
     </button>
-    {p.resumable && <button className="resume" onClick={()=>act('resume',p)}
-      title={'Resume '+p.resumable+' in a new tab'}><Icon name="retry" size={12}/>Resume</button>}
   </div>
 }
 
@@ -56,6 +55,7 @@ function WorkspaceRow({w,index,now,active,modern,editing,edit,menu}:CardProps) {
   const [fold,setFold]=React.useState(false)
   React.useLayoutEffect(()=>{ if (active) setFold(false) },[active,w.active])
   const here=w.panes.find(p=>p.id===w.active)!
+  const wsResumable=w.panes.filter(p=>p.agent==='shell' && !!p.resumable).length
   const rename=()=>modern?edit(w.id):post('workspaceName',{target:w.id})
   const subtitle=[m.root,m.branch].filter(Boolean).join(' · ')
   const state=active?' selected':m.unread?' attention':m.cold?' cold':''
@@ -94,6 +94,11 @@ function WorkspaceRow({w,index,now,active,modern,editing,edit,menu}:CardProps) {
         </span>
         {m.root && <span className="project-path"><Path text={subtitle}/></span>}
       </button>
+      {wsResumable > 0 && <button className="resume ws-resume"
+        onClick={e=>{ e.stopPropagation(); post('resumeWorkspace',{target:w.id}) }}
+        title={`Resume ${wsResumable} saved ${wsResumable===1?'session':'sessions'} in ${title(w)} in place`}>
+        <Icon name="retry" size={11}/><span>{wsResumable}</span>
+      </button>}
       {modern && !w.pinned && <Tool name="close" size={13} label="Close workspace" hit={()=>post('closeWorkspace',{target:w.id})}/>}
     </div>
     {!fold && [m.agents,m.shells].map((list,i)=>list.length>0 && <div className="strip-group" key={i} aria-label={i?'Shells':'Agents'}>
@@ -113,8 +118,10 @@ export function Rail({s,w}:{s:DesktopSnapshot;w:Space}) {
   const [editing,edit]=React.useState('')
   const scroll=React.useRef<HTMLDivElement>(null)
   const filter=query.trim().toLowerCase()
-  const reorder=useReorder(!!filter || !!editing)
+  const orderKey=s.workspaces.map(space=>space.id).join(',')
+  const reorder=useReorder(!!filter || !!editing, orderKey)
   const fleet=s.workspaces.flatMap(space=>space.panes)
+  const resumableTotal=fleet.filter(p=>p.agent==='shell' && !!p.resumable).length
   const {unread,blocked:fleetBlocked,failed:fleetFailed,summary,badge}=attentionSummary(fleet)
   const fleetRunning=fleet.filter(p=>p.status==='running'||p.status==='swarm').length
   const chiefDeck=s.chiefDeck
@@ -208,6 +215,17 @@ export function Rail({s,w}:{s:DesktopSnapshot;w:Space}) {
             </div>
           </button>}
           <div className="rail-sep"><span>Workspaces</span></div>
+          {resumableTotal > 0 && <div className="resume-banner">
+            <button className="resume-all" onClick={()=>post('resumeAll')}
+              title={`Resume all ${resumableTotal} saved ${resumableTotal===1?'session':'sessions'} in place without changing layouts`}>
+              <Icon name="retry" size={12}/>
+              <span className="truncate">Resume all ({resumableTotal})</span>
+            </button>
+            <button className="resume-dismiss" onClick={()=>post('dismissResume')}
+              title="Dismiss saved resume points" aria-label="Dismiss saved resume points">
+              <Icon name="close" size={11}/>
+            </button>
+          </div>}
         </>
       )}
       {s.workspaces.map((space,i)=>{

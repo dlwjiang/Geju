@@ -27,12 +27,23 @@ extension Desktop {
         readMarkers()
     }
 
+    func refreshDevStatus() {
+        guard !stopping, profile.dev else { return }
+        readMarkers()
+    }
+
     private func readMarkers() {
         let config = profile
         liveReader.async { [weak self] in
             let (ui,core) = config.versions()
+            let status = config.devStatus()
             DispatchQueue.main.async { [weak self] in
                 guard let self, !self.stopping else { return }
+                if status != self.devStatus {
+                    self.devStatus = status
+                    self.fullUpdate = true
+                    self.schedule()
+                }
                 // A save followed by an immediate revert may otherwise apply
                 // an intermediate stylesheet after the revert has landed.
                 // A WebKit call for the in-flight revision may have executed

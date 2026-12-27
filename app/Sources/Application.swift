@@ -25,6 +25,7 @@ final class Application:NSObject,NSApplicationDelegate,NSMenuDelegate,NSMenuItem
     }
     func applicationDidBecomeActive(_ notification:Notification) {
         if let app = desktop?.runtime.app { ghostty_app_set_focus(app,true) }
+        desktop?.refreshDevStatus()
     }
     func applicationDidResignActive(_ notification:Notification) {
         if let app = desktop?.runtime.app { ghostty_app_set_focus(app,false) }
@@ -108,9 +109,13 @@ final class Application:NSObject,NSApplicationDelegate,NSMenuDelegate,NSMenuItem
             menuItem.title = "Undo"
             return false
         }
-        if menuItem.action == #selector(invoke(_:)),
-           (menuItem.representedObject as? String) == "restore" {
-            return desktop?.canUndoClose == true
+        if menuItem.action == #selector(invoke(_:)) {
+            if (menuItem.representedObject as? String) == "restore" {
+                return desktop?.canUndoClose == true
+            }
+            if (menuItem.representedObject as? String) == "resumeAll" {
+                return desktop?.hasResumablePanes == true
+            }
         }
         return true
     }
@@ -166,6 +171,7 @@ final class Application:NSObject,NSApplicationDelegate,NSMenuDelegate,NSMenuItem
         item(file,"Open Folder…","o","open")
         item(file,"New Tab in Pane","t","tab",[.command,.option])
         item(file,"Reopen Closed Terminal","t","restore",[.command,.shift])
+        item(file,"Resume All Sessions","","resumeAll")
         file.addItem(.separator())
         item(file,"Split Right","d","x")
         item(file,"Split Down","d","y",[.command,.shift])

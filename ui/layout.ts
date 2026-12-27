@@ -53,3 +53,34 @@ export function paneZone(x:number,y:number) {
   if (horizontal<=vertical) return x<.5?'left':'right'
   return y<.5?'top':'bottom'
 }
+
+export interface SlotBox { top:number; height:number }
+
+// Compute the exact scroll-space Y coordinate where a dragged card (at `from`)
+// lands for every candidate target slot 0..items.length-1 across variable heights.
+export function computeSlotTops(items:readonly SlotBox[], from:number):number[] {
+  const srcH = items[from].height
+  return items.map((item, k) => k > from ? item.top + item.height - srcH : item.top)
+}
+
+// Monotonic, hysteresis-free target slot resolution against original slot geometry.
+export function resolveTargetSlot(slotTops:readonly number[], dragTop:number):number {
+  let target = 0
+  for (let k = 0; k < slotTops.length - 1; k++) {
+    if (dragTop >= (slotTops[k] + slotTops[k + 1]) / 2) target = k + 1
+    else break
+  }
+  return target
+}
+
+export function peerShift(index:number, from:number, target:number, step:number):number {
+  if (target > from && index > from && index <= target) return -step
+  if (target < from && index >= target && index < from) return step
+  return 0
+}
+
+export function rubberBand(value:number, min:number, max:number, limit = 26, factor = 0.22):number {
+  if (value < min) return min - Math.min(limit, (min - value) * factor)
+  if (value > max) return max + Math.min(limit, (value - max) * factor)
+  return value
+}

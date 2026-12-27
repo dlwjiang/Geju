@@ -1,5 +1,5 @@
 import * as React from 'react'
-import type { DesktopSnapshot, PaneHue } from '../protocol/types.ts'
+import type { DesktopSnapshot, PaneHue, Vendor } from '../protocol/types.ts'
 import { act, agents, post, title } from './bridge'
 import { Icon } from './icons'
 import { actionable } from './strips'
@@ -58,6 +58,7 @@ export function RailMenu({popup,s,close,edit}:Props) {
   const target={target:id}
   const here=w.panes.find(p=>p.id===w.active)!
   const unread=w.panes.filter(actionable)
+  const wsResumable=w.panes.filter(p=>p.agent==='shell' && !!p.resumable).length
   const top=s.workspaces.findIndex(sibling=>sibling.pinned===w.pinned)
   const canDown=s.workspaces[index+1]?.pinned===w.pinned
   const move=(index:number)=>post('reorder',{...target,index})
@@ -79,6 +80,10 @@ export function RailMenu({popup,s,close,edit}:Props) {
       }
     }}>
     {popup.kind==='pane' && pane ? <>
+      {pane.agent==='shell' && pane.resumable && <>
+        <button role="menuitem" onClick={()=>act('resume',pane)}><Icon name="retry" size={13}/>Resume {agents[pane.resumable as Vendor] || pane.resumable} in Place</button>
+        <hr/>
+      </>}
       <div className="eyebrow truncate">Beacon · {pane.title || agents[pane.agent]}</div>
       <div className="rail-beacon-box">
         <div className="beacon-swatches" role="radiogroup" aria-label="Pane color">
@@ -105,6 +110,13 @@ export function RailMenu({popup,s,close,edit}:Props) {
       <button role="menuitem" onClick={()=>act('rename',pane)}>Rename Terminal…</button>
       <button role="menuitem" onClick={()=>post('autoBeacons',{target:w.id})}>Auto-color Workspace Panes</button>
     </> : popup.kind==='workspace'?<>
+      {wsResumable > 0 && <>
+        <button role="menuitem" onClick={()=>post('resumeWorkspace',target)}>
+          <Icon name="retry" size={13}/>Resume {wsResumable===1?'Session':`${wsResumable} Sessions`} in Place
+        </button>
+        <button role="menuitem" onClick={()=>post('dismissResume',target)}>Dismiss Saved Sessions</button>
+        <hr/>
+      </>}
       <button role="menuitem" onClick={()=>s.navigation?edit(id):post('workspaceName',target)}>Rename</button>
       <button role="menuitem" onClick={()=>post('pin',target)}>{w.pinned?'Unpin':'Pin'}</button>
       <button role="menuitem" onClick={()=>post('autoBeacons',target)}>Auto-color Panes</button>
