@@ -37,7 +37,6 @@ function normalizeHex(value:string) {
 const examples = {
   result:{ label:'Result ready', line:'✓ 12 tests passed', prompt:'❯ ▋', hint:'Your color marks an unread result. Opening the pane clears the glow.' },
   input:{ label:'Needs input', line:'Update test snapshots?', prompt:'[y/N] ▋', hint:'Coral stays still while a question awaits your attention.' },
-  failure:{ label:'Failed', line:'✕ 1 test failed', prompt:'❯ ▋', hint:'Coral marks an unread failure. The status stays visible after you read it.' },
   activity:{ label:'Activity', line:'Running 12 tests…', prompt:'4 workers', hint:'A quiet dot marks terminal activity. It never adds to the unread count.' },
 }
 type Example = keyof typeof examples
@@ -64,7 +63,7 @@ export function CompletionSettings({selected,palette}:Props) {
     <div className="row">
       <div className="grow">
         <b>Completion signal</b>
-        <p>Pick a color for unread results. Questions and failures use separate, steady outlines.</p>
+        <p>Pick a color for unread results. Questions use a separate, steady coral outline.</p>
       </div>
       <button className="plain replay" onClick={()=>{setExample('result');setReplay(n=>n+1)}} aria-label="Replay completion signal">
         <Icon name="retry" size={13}/>Replay

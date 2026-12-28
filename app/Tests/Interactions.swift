@@ -303,6 +303,26 @@ extension NativeSmoke {
         }
         d.acknowledge(other,other.state.attention)
         guard other.completionRing==nil else {throw HostError("Stale completion signal")}
+        // Returning to a workspace whose active pane finished while hidden must
+        // present the completion ring instead of silently acknowledging it, and
+        // subsequent non-fresh observation ticks must not clear it either.
+        d.perform("workspace")
+        try await wait("switch to temporary workspace") { d.layout.spaces.count==2 && first.view.isHidden && d.frameGuard.lastBatch>0 }
+        let tempPane = d.layout.active
+        first.session.note(.result)
+        d.changed("observation",first.key,freshAttention:true)
+        guard first.state.unread, first.completionRing==nil else { throw HostError("Hidden result unexpectedly rendered or cleared") }
+        d.perform("space-0")
+        try await wait("return to workspace preserves completion ring") {
+            !first.view.isHidden && d.frameGuard.lastBatch>0 && first.completionRing != nil
+        }
+        guard first.state.unread, first.completionRing != nil else { throw HostError("Workspace switch wiped unread completion ring") }
+        d.changed("observation",first.key)
+        guard first.state.unread, first.completionRing != nil else { throw HostError("Routine observation cleared prior unread completion") }
+        first.view.onHuman()
+        guard !first.state.unread, first.completionRing==nil else { throw HostError("Interaction failed to clear completion ring") }
+        d.removePane(tempPane)
+        try await wait("cleanup temporary workspace") { d.layout.spaces.count==1 && d.frameGuard.lastBatch>0 }
         print("Passed click-through native completion, per-result playback, settings preview and independent reads.")
     }
 
@@ -377,6 +397,14 @@ extension NativeSmoke {
               geo('.workspace').top>=geo('.rail-sep').bottom && geo('.chief-pin').top===39 && geo('.workspace').left===13 &&
               Math.abs(geo('.workspace').height-183)<6 &&
               all('.strip-body').every(el=>el.offsetHeight===20 && el.scrollWidth<=el.offsetWidth) &&
+              all('.strip-body > svg.agent-sprite').length===28 &&
+              all('.strip-body > .agent-sprite').every(el=>{
+                const rect=el.getBoundingClientRect()
+                return rect.width===14 && rect.height===14 && el.getAttribute('aria-hidden')==='true'
+              }) &&
+              $('.strip.current .agent-sprite[data-provider=openai][data-state=running]') &&
+              $('.strip.serving .agent-sprite[data-provider=shell][data-state=running]') &&
+              $('.tab .agent-sprite[data-provider=shell]') &&
               $('.selected .project-path').textContent==='~/GitHub/geju' &&
               $('.strip.current .strip-name').textContent==='Audit plan and summarize findings' &&
               $('.strip.current .pill').textContent==='running · 1m' &&
@@ -411,7 +439,7 @@ extension NativeSmoke {
           })()
           """)
         guard compatible as? Bool == true else {throw HostError("Legacy drag span does not abut the plus")}
-        print("Passed Flight Strip card bounds, single-line row density, focused title, ages and server ports.")
+        print("Passed Flight Strip card bounds, mascot size and state, row density, focused title, ages and server ports.")
     }
 }
 

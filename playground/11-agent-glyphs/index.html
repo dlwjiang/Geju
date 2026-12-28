@@ -17,14 +17,15 @@
   --pad:clamp(24px,3vw,56px);
   --side:clamp(326px,26.5vw,398px);
   --header:68px;
-  --row:clamp(96px,calc((100svh - 280px)/6),136px);
+  --bar-height:clamp(88px,10.8svh,108px);
+  --row:clamp(84px,calc((100svh - var(--header) - var(--bar-height) - 120px)/6),136px);
   font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Helvetica,Arial,sans-serif;
   -webkit-font-smoothing:antialiased;
   font-synthesis:none;
 }
 :root[data-theme="light"] {
   color-scheme:light;
-  --base:#f6f7f8; --panel:#fcfcfd; --tile:#fff; --plate:#f5f6f8;
+  --base:#f6f7f8; --panel:#fcfcfd; --tile:#ffffff; --plate:#f5f6f8;
   --line:#e4e5e9; --edge:#d4d6db; --soft:#ededef; --hover:#e9ebee;
   --ink:#1a1c21; --copy:#40434b; --muted:#5b606a; --quiet:#656a74;
   --grid:#d4d7dc; --cross:#a4a8b0; --control:#fff;
@@ -34,7 +35,7 @@
 body,h1,h2,h3,p,figure {margin:0}
 body {background:var(--base);color:var(--ink);min-width:310px}
 button,select,input {font:inherit;color:inherit;margin:0;min-width:0}
-button,select {border:0;background:none;cursor:pointer;padding:0}
+button,select {appearance:none;-webkit-appearance:none;border:0;background:none;cursor:pointer;padding:0}
 button {display:inline-flex;justify-content:center;align-items:center;gap:7px;font-weight:510;white-space:nowrap;user-select:none;-webkit-user-select:none}
 button:disabled,select:disabled {cursor:default;opacity:.48}
 button:not(:disabled):active {opacity:.77}
@@ -60,7 +61,7 @@ small,.muted {color:var(--muted)}
 .btn,.select {height:35px;border-radius:8px;background:var(--control);border:1px solid var(--edge);color:var(--copy);font-size:13px;line-height:1.15;font-weight:510;flex:none}
 .btn {padding:0 13px}
 .btn:hover,.select:hover {background:var(--hover);color:var(--ink)}
-.btn.primary {background:var(--ink);border-color:var(--ink);color:var(--base);font-weight:590}
+.btn.primary {background:var(--ink);border:0;color:var(--base);font-weight:590}
 .btn.primary:hover {opacity:.88}
 .ghost {font-size:12px;padding:5px 7px;border-radius:5px;color:var(--muted)}
 .select {display:inline-flex;align-items:center;position:relative;cursor:pointer;gap:8px;padding:0 10px 0 12px}
@@ -78,7 +79,7 @@ small,.muted {color:var(--muted)}
   height:var(--header);max-width:1880px;margin:auto;padding:0 var(--pad);
   display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:20px;
 }
-.brand {justify-self:start;font-size:17px;letter-spacing:-.033em;font-weight:630;gap:10px}
+.brand {justify-self:start;font-size:17px;letter-spacing:-.033em;font-weight:630;gap:10px;white-space:nowrap}
 .brand-mark {color:var(--ink);margin-right:1px}
 .brand .slash {font-size:18px;line-height:1;color:var(--cross);font-weight:380}
 .brand .lab {font-weight:510;color:var(--copy)}
@@ -89,8 +90,8 @@ nav button[aria-current]::after {content:"";position:absolute;height:2px;bottom:
 .actions {display:flex;align-items:center;justify-self:end;gap:6px}
 .actions .btn {margin-left:10px;height:34px;padding:0 14px}
 .layout {display:grid;grid-template-columns:minmax(0,1fr) var(--side);max-width:1880px;margin:auto;min-height:calc(100svh - var(--header) - 1px)}
-main {min-width:0;padding:0 var(--pad) 28px}
-.bar {display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:clamp(88px,10.8vh,108px);padding:18px 0}
+main {min-width:0;padding:0 var(--pad) 17px}
+.bar {display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:var(--bar-height);padding:18px 0}
 .controls {display:flex;align-items:center;gap:10px}
 .bar-title {display:flex;align-items:center;gap:12px}
 .count {color:var(--muted);background:var(--soft);font-size:11px;line-height:21px;min-width:26px;border-radius:6px;text-align:center;font-weight:500}
@@ -122,7 +123,7 @@ main {min-width:0;padding:0 var(--pad) 28px}
 .row-head {display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;background:var(--panel)}
 .row-head span {font:11px/1.3 var(--mono);color:var(--quiet);letter-spacing:.03em}
 .row-head b {font-size:14px;color:var(--copy);font-weight:540;letter-spacing:-.015em}
-.cell {position:relative;height:var(--row);width:100%;border-radius:0;isolation:isolate;overflow:hidden}
+.cell {position:relative;height:var(--row);width:100%;border-radius:0;isolation:isolate;overflow:hidden;scroll-margin-block:calc(var(--header) + 8px) 80px}
 .cell::before {content:"";z-index:-1;position:absolute;inset:6px;border:1px solid transparent;border-radius:8px}
 .cell:hover::before,.model-tile:hover::before {background:var(--soft)}
 .cell[aria-pressed=true]::before,.model-tile[aria-pressed=true]::before {
@@ -130,11 +131,17 @@ main {min-width:0;padding:0 var(--pad) 28px}
   border-color:color-mix(in srgb,var(--sel) 78%,var(--tile));
 }
 .cell .tick {position:absolute;top:14px;right:14px;color:var(--sel)}
+.cell .saved {position:absolute;top:14px;left:14px;color:var(--copy)}
+#pin[aria-pressed=true] {background:transparent;color:var(--sel)}
+#pin {margin-right:5px}
 .cell:focus-visible,.model-tile:focus-visible {outline-offset:-4px}
 .glyph {display:block;overflow:visible;flex-shrink:0}
 .gallery-foot {font-size:12px;color:var(--quiet);margin-top:18px;gap:12px;flex-wrap:wrap}
 .gallery-foot button {font-size:12px;color:var(--copy);gap:5px}
 .gallery-foot button:hover {color:var(--ink);text-decoration:underline}
+.gallery-foot .lineup {display:flex;align-items:center;gap:6px;margin-right:6px}
+.gallery-foot .optical-option {display:flex;align-items:center;gap:9px;color:var(--copy)}
+.gallery-foot .switch:hover {text-decoration:none}
 .hints {gap:7px}
 kbd {display:inline-grid;place-items:center;height:21px;min-width:21px;padding:0 4px;font:11px/1 var(--mono);border:1px solid var(--edge);border-radius:5px;background:var(--panel);color:var(--muted)}
 kbd+kbd {margin-left:-4px}
@@ -145,7 +152,7 @@ kbd+kbd {margin-left:-4px}
   position:sticky;top:calc(var(--header) + 1px);max-height:calc(100svh - var(--header) - 1px);
   min-height:calc(100svh - var(--header) - 1px);overflow:auto;scrollbar-width:thin;scrollbar-color:var(--edge) transparent;
 }
-.inspector-title {min-height:clamp(88px,10.8vh,108px);padding:16px 0}
+.inspector-title {min-height:var(--bar-height);padding:16px 0}
 .crumb {display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted);margin-top:4px}
 .crumb i {font-style:normal;color:var(--quiet)}
 .steps {display:flex;gap:3px;margin-right:-4px}
@@ -153,8 +160,13 @@ kbd+kbd {margin-left:-4px}
 .proof {border:1px solid var(--edge);border-radius:11px;background:var(--plate);overflow:hidden}
 .canvas {height:clamp(168px,22vh,256px);display:grid;place-items:center;position:relative;isolation:isolate}
 .dotted::before {content:"";position:absolute;inset:0;background-image:radial-gradient(circle,var(--grid) .85px,transparent 1px);background-position:center;background-size:14px 14px;z-index:-1}
-.canvas .grid-toggle {position:absolute;bottom:7px;right:7px}
+.canvas .preview-tools {position:absolute;bottom:7px;right:7px;display:flex;gap:2px}
 .canvas .scale-tag {position:absolute;bottom:11px;left:13px;color:var(--quiet);font:10.5px var(--mono)}
+.canvas .density {height:23px;padding:0 6px;position:absolute;top:9px;left:10px;background:var(--soft);color:var(--copy);font:11px var(--mono);border-radius:5px}
+.canvas .density:hover {background:var(--edge)}
+.pixel-proof {position:relative;display:grid;place-items:center}
+.pixel-proof canvas {display:block;image-rendering:pixelated}
+.show-pixels::after {content:"";position:absolute;inset:0;pointer-events:none;background-image:linear-gradient(90deg,#8080804a 1px,transparent 1px),linear-gradient(#8080804a 1px,transparent 1px);background-size:var(--step) var(--step);box-shadow:inset -1px -1px #8080804a}
 .register {position:absolute;color:var(--cross);opacity:.84;pointer-events:none;top:12px;left:12px}
 .register+ .register {left:auto;right:12px}
 .samples {display:flex;justify-content:space-between;align-items:stretch;padding:9px 6px 10px;border-top:1px solid var(--line);background:var(--tile)}
@@ -208,7 +220,7 @@ kbd+kbd {margin-left:-4px}
 .model-line {display:grid;grid-template-columns:clamp(126px,12vw,184px) repeat(5,minmax(0,1fr));background:var(--plate)}
 .model-line+.model-line {border-top:1px solid var(--line)}
 .model-line>.row-head {border-right:1px solid var(--line)}
-.model-line .row-head span {font:12px/1.45 inherit;font-family:inherit;font-size:12px;letter-spacing:0}
+.model-line .row-head span {font-family:inherit;font-size:12px;line-height:1.45;letter-spacing:0}
 .model-tile {display:flex;flex-direction:column;background:var(--tile);position:relative;isolation:isolate;min-width:0;gap:7px;padding:20px 8px;border-right:1px solid var(--line)}
 .model-tile:last-child {border-right:0}
 .model-tile::before {content:"";position:absolute;inset:5px;border:1px solid transparent;border-radius:8px;z-index:-1}
@@ -220,20 +232,19 @@ kbd+kbd {margin-left:-4px}
 .color-notes {display:flex;align-items:flex-start;gap:12px;margin:20px 0 0}
 .color-notes>svg {margin-top:2px;color:var(--muted)}
 /* Geju reference surfaces */
-.context .panel {margin-top:20px}
-.sub-head {padding:17px 20px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.context .panel+.panel {margin-top:18px}
+.sub-head {padding:13px 20px;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .sub-head .muted {font-size:12px}
-.scale-panel {margin-top:20px}
 .scale-grid {display:grid;grid-template-columns:minmax(88px,1.6fr) repeat(8,minmax(0,1fr));align-items:center;padding:0 14px}
 .scale-grid>* {justify-self:center}
 .scale-grid>*:first-child {justify-self:start;margin-left:6px}
 .scale-grid+.scale-grid {border-top:1px solid var(--line)}
 .scale-names {font:11px var(--mono);color:var(--muted);height:38px;background:var(--panel)}
 .scale-grid .name {color:var(--copy);font-size:12px}
-.scale-grid button {width:100%;height:55px;border-radius:5px}
+.scale-grid button {width:100%;height:clamp(42px,5vh,56px);border-radius:5px}
 .scale-grid button:hover {background:var(--hover)}
 .scale-grid .app-size {color:var(--ink)}
-.context-note {color:var(--muted);font-size:12px;display:flex;align-items:center;gap:8px;margin:15px 0}
+.context-note {color:var(--muted);font-size:12px;display:flex;align-items:center;gap:8px;margin-top:15px;line-height:1.5}
 .context-note b {color:var(--copy)}
 .terminal {display:grid;grid-template-columns:minmax(240px,32%) minmax(0,1fr);background:#171614;color:#d3d1cc}
 .terminal button {min-width:0}
@@ -326,11 +337,11 @@ dialog::backdrop {background:#030405ad}
 #toast {position:fixed;bottom:24px;left:50%;transform:translateX(-50%);border:1px solid var(--edge);background:var(--ink);color:var(--base);font-size:13px;padding:10px 16px;border-radius:9px;box-shadow:0 3px 16px #0003;z-index:20;max-width:85vw;pointer-events:none}
 
 @media (min-width:1881px) {#inspector {border-right:1px solid var(--line)}}
-@media (max-height:820px) and (min-width:961px) {
-  :root {--header:60px;--row:clamp(84px,calc((100svh - 243px)/6),96px)}
-  .bar,.inspector-title {min-height:80px}
+@media (max-height:879px) and (min-width:961px) {
+  :root {--header:60px;--bar-height:80px;--row:clamp(84px,calc((100svh - 247px)/6),106px)}
   .column-heads>div {height:44px}
-  .canvas {height:158px}
+  .canvas {height:clamp(150px,20vh,175px)}
+  #inspector {padding-bottom:15px}
   .samples {padding:6px}
   .note {margin-top:10px}
   .section {margin-top:15px;padding-top:13px}
@@ -338,6 +349,25 @@ dialog::backdrop {background:#030405ad}
   .field {margin-top:10px}
   .paints {margin:13px 2px}
   .gallery-foot {margin-top:14px}
+  .context .sub-head {padding:10px 16px}
+  .context .panel+.panel {margin-top:14px}
+  .context-note {margin-top:11px}
+  .scale-grid button {height:clamp(36px,calc((100svh - 670px)/4),44px)}
+  .scale-names {height:32px}
+}
+@media (max-height:775px) and (min-width:961px) {
+  #inspector {padding-bottom:12px}
+  .section {margin-top:12px;padding-top:11px}
+  .note {font-size:12px;line-height:1.45;min-height:2.9em}
+  .field {margin-top:8px}
+  .paints {margin:10px 2px 12px}
+  .rail {padding:6px 10px 10px}
+  .rail-title {padding-top:2px;padding-bottom:6px}
+  .workspace {padding-block:4px}
+  .workspace+.workspace {margin-top:4px}
+  .context .sub-head {padding:9px 16px}
+  .context .panel+.panel {margin-top:10px}
+  .scale-grid button {height:34px}
 }
 @media (max-width:1190px) {
   :root {--pad:24px;--side:312px}
@@ -431,7 +461,7 @@ dialog::backdrop {background:#030405ad}
   .answers {grid-template-columns:repeat(2,1fr)}
 }
 @media (max-width:600px) {
-  :root {--pad:14px;--row:clamp(76px,10.5vh,102px)}
+  :root {--pad:14px;--row:clamp(76px,calc((100svh - 336px)/6),102px)}
   .brand {font-size:15px}
   .brand-mark {width:23px;height:23px}
   .actions {gap:1px}
@@ -451,6 +481,8 @@ dialog::backdrop {background:#030405ad}
   .row-head b {font-size:clamp(10px,2.8vw,12px)}
   .cell::before {inset:3px;border-radius:6px}
   .cell .tick {width:10px;height:10px;top:8px;right:7px}
+  .cell .saved {width:10px;height:10px;top:8px;left:6px}
+  .gallery-foot .lineup {display:none}
   .board {border-radius:10px}
   .hints {display:none}
   .model-line {grid-template-columns:repeat(5,minmax(0,1fr))}
@@ -466,7 +498,7 @@ dialog::backdrop {background:#030405ad}
   .sub-head {gap:7px}
   .scale-grid {grid-template-columns:62px repeat(8,minmax(0,1fr));padding:0 8px 0 3px}
   .scale-grid .name,.scale-names {font-size:10px}
-  .context .panel {margin-top:10px}
+  .context .panel+.panel {margin-top:12px}
   .term-tab {font-size:10px}
   .test-setup {padding:16px}
   .test-controls {display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:18px 0}
@@ -491,6 +523,13 @@ dialog::backdrop {background:#030405ad}
   .test-controls .select .swatch-icon {display:none}
 }
 @media (max-width:370px) {
+  .brand .product,.brand .slash {display:none}
+  .brand .lab {color:var(--ink);font-weight:610}
+  .controls .select {min-width:0;padding-inline:7px;gap:4px;font-size:11.5px}
+  .controls .select .value {min-width:0;overflow:hidden;text-overflow:ellipsis}
+  .controls .select>svg:first-child:not(:last-child) {display:none}
+  .gallery-foot {font-size:11px;gap:6px}
+  .gallery-foot button {font-size:11px}
   .actions .btn {padding:0 8px}
   .actions .btn svg,.size output span,.column-heads .dot {display:none}
   .size output {min-width:21px}
@@ -516,7 +555,7 @@ dialog::backdrop {background:#030405ad}
       <svg class="brand-mark" width="27" height="27" viewBox="0 0 28 28" fill="currentColor" aria-hidden="true">
         <path d="M2 4a2 2 0 0 1 2-2h9v7l-4 4H2zM15 2h9a2 2 0 0 1 2 2v9h-7l-4-4zM26 15v9a2 2 0 0 1-2 2h-9v-7l4-4zM13 26H4a2 2 0 0 1-2-2v-9h7l4 4z"/>
       </svg>
-      Geju <span class="slash">/</span> <span class="lab">Glyph Lab</span>
+      <span class="product">Geju</span> <span class="slash">/</span> <span class="lab">Glyph Lab</span>
     </div>
     <nav aria-label="Playground views" id="views"></nav>
     <div class="actions">
@@ -582,13 +621,13 @@ const families = [
     'A terminal with feet. The screen carries the prompt while the base separates it from the robot.'
   ]},
   {name:'Outline', names:['Orbit','Petals','Twins','Console'], notes:[
-    'Three orbits share a center. Below 17 px, two nested hexagons replace the crossing lines.',
+    'Three orbits share a center. At tab size, a single hexagon encloses the core.',
     'Rounded petals soften Claude’s rays. Eight petals become six to preserve the gaps at tab size.',
     'The second glint disappears below 17 px so the larger outline has room for its inner opening.',
     'A framed prompt matches terminal chrome. The baseline drops out below 13 px to free up the screen.'
   ]},
   {name:'Facets', names:['Tessera','Ember','Prism','Fold'], notes:[
-    'Three folded ribbons meet around an open triangle. A wider gap separates the faces at small sizes.',
+    'Three folded ribbons meet around an open hexagon. Broad faces carry the weight at small sizes.',
     'A folded paper flame picks up Claude’s warm colors. The sharp peak carries the shape in one ink.',
     'A diamond cut into four pairs of facets. At small sizes, four broad planes replace the finer cuts.',
     'Two folded strips form a prompt. A detached cursor keeps the chevron legible as a shell command.'
@@ -632,10 +671,12 @@ const alternatives = [
   ['#b79aff','#a78bfa','#d899f3','#909cff','#64e1b7','#b8b9be']
 ];
 const baseSizes = [10,12,14,16,21,32];
+const defaultFamily = 1; // Mascots, as used in Geju.
 const defaultState = () => ({
-  page:'gallery', provider:0, family:0, model:[1,1,2,0], size:48, mode:'provider', overrides:{},
+  page:'gallery', provider:0, family:defaultFamily, model:[1,1,2,0], size:Math.min(48,maxSize()), mode:'provider', overrides:{},
   theme:'dark', state:'running', easing:'smooth', speed:1, paused:motionPref.matches, animateAll:false,
-  grid:true, optical:true, mute:true, session:0
+  grid:true, loupe:false, density:1, optical:true, mute:true, session:0,
+  sessionModels:{}, sessionStates:{}, pins:{}, mySet:false
 });
 let state = defaultState();
 const model = (p=state.provider, m=state.model[p]) => models[p][m];
@@ -643,6 +684,11 @@ const selName = () => families[state.family].names[state.provider];
 const pairs = obj => Object.entries(obj);
 const indexNames = items => Object.fromEntries(items.map((v,i)=>[i,v]));
 const familyNames = indexNames(families.map(f=>f.name));
+const hasPins = () => Object.keys(state.pins).length>0;
+const pinnedFamily = p => state.pins[p]??defaultFamily;
+const familyOptions = () => hasPins()?{...familyNames,pins:'My set'}:familyNames;
+const usingPins = () => state.mySet&&(state.page==='colors'||state.page==='context');
+const displayedFamily = p => usingPins()?pinnedFamily(p):state.family;
 const round = n => Math.round(n*100)/100;
 const rgb = hex => hex.slice(1).match(/../g).map(n=>parseInt(n,16));
 function mix(a,b,t) {
@@ -710,6 +756,9 @@ const icons = {
   up:'<path d="m6 15 6-6 6 6"/>',
   plus:'<path d="M4 12h16M12 4v16"/>',
   grid:'<path d="M8 2v20M16 2v20M2 8h20M2 16h20"/>',
+  loupe:'<circle cx="10" cy="10" r="6.8"/><path d="M15 15 21 21M7 10h6M10 7v6"/>',
+  bookmark:'<path d="M5.5 5q0-2 2-2h9q2 0 2 2v16L12 16.5 5.5 21Z"/>',
+  saved:'<path d="M5.5 5q0-2 2-2h9q2 0 2 2v16L12 16.5 5.5 21Z" fill="currentColor"/>',
   close:'<path d="M5 5l14 14M5 19 19 5"/>',
   copy:'<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M4.5 16H4q-1 0-1-2V5q0-2 2-2h9q2 0 2 1v.5"/>',
   check:'<path d="m4 12 5 5L20 6" stroke-width="2.7"/>',
@@ -737,13 +786,1025 @@ function toggle(id,label,checked) {
   return `<button type="button" role="switch" class="switch" aria-checked="${checked}" aria-label="${label}" id="${id}"></button>`;
 }
 function selectMode(id='mode',value=state.mode) {
-  const palette=value==='mono'?icon('contrast',16):`<span class="swatch-icon">${[0,1,2].map(p=>`<i style="--sw:${ink(p,state.model[p],value)}"></i>`).join('')}</span>`;
+  const colors=[0,1,2].map(i=>value==='size'?ink(0,i,value):ink(i,state.model[i],value));
+  const palette=value==='mono'?icon('contrast',16):`<span class="swatch-icon">${colors.map(sw=>`<i style="--sw:${sw}"></i>`).join('')}</span>`;
   return select(id,'Color mapping',modes,value,palette);
 }
 function selectFamily() {
-  return select('family','Glyph family',familyNames,state.family,icon('family',16));
+  return select('family','Glyph family',familyOptions(),usingPins()?'pins':state.family,icon('family',16));
 }
 function corners(n=2) {
   return icon('plus',12,'register').repeat(n);
 }
 
+
+// All non-pixel marks are drawn on a 64-unit square. Geometry, not a CSS zoom,
+// determines which strokes, counters and secondary details survive at tab size.
+const path = (d,attrs='') => `<path d="${d}" ${attrs}/>`;
+const circle = (x,y,r,attrs='') => `<circle cx="${x}" cy="${y}" r="${r}" ${attrs}/>`;
+const rect = (x,y,w,h,rx=0,attrs='') => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" ${attrs}/>`;
+const group = (body,cls='',attrs='') => `<g class="${cls}" ${attrs}>${body}</g>`;
+const line = (body,w) => group(body,'',`fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"`);
+const repeat = (n,fn) => Array.from({length:n},(_,i)=>fn(i)).join('');
+const spin = (n,fn,angle=0) => repeat(n,i=>group(fn(i),'',`transform="rotate(${round(angle+360*i/n)} 32 32)"`));
+const shade = color => `fill="${color}"`;
+const faceColor = color => luminance(color)>.24 ? mix(color,'#08090d',.90) : '#ffffff';
+const eyes = (x,y,w,h,color) => group(rect(x-w/2,y-h/2,w,h,w/2)+rect(64-x-w/2,y-h/2,w,h,w/2),'blink',shade(color));
+function signature({p,small,tiny}) {
+  if(p===0) {
+    // The radial seams are open space, so they work on any background.
+    if(small) {
+      const blade=path('M21 27.7V15L34 7.5C46.8 .2 59.3 8.4 60 21Q51 11 40 16.7Z');
+      return group(spin(6,()=>blade),'turn');
+    }
+    const arm=path('M23.34 37V18L35.464 11A14 14 0 0 1 55.72 27.55');
+    return group(line(spin(6,()=>arm),5.05),'turn');
+  }
+  if(p===1) {
+    const rays=small?[30,26,29,27,30,26,30,29,27,30]:[30,25,29,31,24,29,28,30,26,31,26,29,31,25,28,30];
+    return group(circle(32,32,small?12:10)+spin(rays.length,i=>{
+      const end=32-rays[i], width=small?7.4:4.6+(i%3)*.78;
+      const lean=small?0:[-1.1,0,1.2,-.6,.6,-.3][i%6];
+      return path(`M28 34L${round(32-width/2+lean)} ${end+1.2} Q${round(32-width/2+lean)} ${end-1} ${round(32+lean)} ${end}L${round(32+width/2+lean)} ${end+.7}L36 34Z`);
+    },-12),'breathe');
+  }
+  if(p===2) {
+    const spark=small?'M32 0Q39 25 64 32Q39 39 32 64Q25 39 0 32Q25 25 32 0Z':
+      'M30.6 2.6Q32 -1.2 33.4 2.6C38 19 45 26 61.4 30.6Q65.2 32 61.4 33.4C45 38 38 45 33.4 61.4Q32 65.2 30.6 61.4C26 45 19 38 2.6 33.4Q-1.2 32 2.6 30.6C19 26 26 19 30.6 2.6Z';
+    return group(path(spark),'twinkle');
+  }
+  return group(path('M3 14 10 7 35 32 10 57 3 50 21 32Z'),'advance')+
+    group(rect(32,47,tiny?29:28,small?10:9,1.5),'cursor');
+}
+function mascot({p,color,small,tiny}) {
+  const dark=faceColor(color), visor=shade(dark);
+  if(p===0) {
+    const body=rect(7,15,50,39,small?10:14)+rect(1,27,7,17,3)+rect(56,27,7,17,3);
+    const aerial=rect(29,9,6,10)+circle(32,9,small?5.8:4.8);
+    const screen=rect(13,23,38,23,small?5:10,visor);
+    const feet=tiny?'':rect(16,51,9,7,2)+rect(39,51,9,7,2);
+    return group(aerial+body+screen+eyes(24,34.5,small?6.8:5.4,11,color)+feet,'hover');
+  }
+  if(p===1) {
+    const claws=path('M4 33C-1 29 0 16 5 12L10 20 16 12Q23 28 13 34L13 39H6Z');
+    const limbs=group(claws+group(claws,'','transform="translate(64 0) scale(-1 1)"'),'claws');
+    const body=rect(10,19,44,31,small?7:10);
+    const feet=small?rect(12,45,11,12,3)+rect(41,45,11,12,3):
+      path('M15 44 9 52Q7 57 11 58H15L22 48 22 56Q26 60 29 56V46H35V56Q38 60 42 56V48L49 58H53Q57 57 55 52L49 44Z');
+    return group(limbs+feet+body+eyes(23,33,small?6:5,10,dark),'hop');
+  }
+  if(p===2) {
+    const blob=path('M27 6Q31 -1 35 6L42 18Q43 21 47 23L58 29Q65 33 58 38L46 44Q43 45 41 49L35 59Q31 66 27 59L20 48Q19 45 15 44L5 38Q-2 33 5 29L16 23Q20 21 21 17Z');
+    const star=small?'':group(path('M53 2Q55 10 62 11Q55 13 53 20Q51 13 44 11Q51 9 53 2Z'),'twinkle');
+    return group(blob+eyes(24,33,small?6.5:5.2,10,dark),'hover')+star;
+  }
+  const frame=rect(3,8,58,44,8)+rect(12,48,10,10,3)+rect(42,48,10,10,3);
+  const prompt=group(line(path('M18 22 27 30 18 38'),small?5.3:4.3),'advance')+group(rect(32,35,14,4.8,2),'cursor');
+  return group(frame+rect(9,15,46,30,4,visor)+prompt,'hop');
+}
+function outline({p,small,tiny}) {
+  if(p===0) {
+    if(small) return group(line(path('M32 4 56 18V46L32 60 8 46V18Z'),7)+circle(32,32,9),'turn');
+    return group(line(spin(3,()=>'<ellipse cx="32" cy="32" rx="13" ry="29.5"/>'),3.7),'turn');
+  }
+  if(p===1) {
+    const petal=path(small?'M32 22C-1 -1 65 -1 32 22Z':'M32 23C6 -3 58 -3 32 23Z');
+    return group(line(spin(small?6:8,()=>petal),small?5.8:4.3),'breathe');
+  }
+  if(p===2) {
+    const diamond=small?'M32 4Q38 26 60 32Q38 38 32 60Q26 38 4 32Q26 26 32 4Z':
+      'M27 7Q31 29 52 35Q31 40 27 60Q22 40 3 35Q22 29 27 7Z';
+    const accent=small?'':group(line(path('M50 3Q52 12 61 14Q52 16 50 25Q48 16 39 14Q48 12 50 3Z'),3),'twinkle');
+    return group(line(path(diamond),small?6.8:4.1),'twinkle')+accent;
+  }
+  const arrow=group(line(path(tiny?'M23 22 35 32 23 42':'M17 23 27 32 17 41'),small?6.3:4.1),'advance');
+  const cursor=tiny?'':group(line(path('M34 41H46'),small?6.3:4.1),'cursor');
+  return line(rect(4,9,56,46,7),small?6.3:4.1)+arrow+cursor;
+}
+
+
+function facets({p,color,small}) {
+  const lo=shade(mix(color,'#141322',.38)), mid=shade(mix(color,'#141322',.2));
+  const hi=shade(mix(color,'#ffffff',.28)), light=shade(mix(color,'#ffffff',.51));
+  if(p===0) {
+    const ribbon=path(small?'M32 1 59 16 59 45 45 53 45 24 18 9Z':'M32 1 59 16 59 46 46 53.5 46 23.5 18 9Z');
+    const fold=path(small?'M59 16 59 45 45 53 45 24Z':'M59 16 59 46 46 53.5 46 23.5Z',lo);
+    return group(spin(3,i=>group(ribbon+fold,'',[hi,mid,shade(color)][i])),'turn-wide');
+  }
+  if(p===1) {
+    const flame=path('M5 38 20 13 25 26 40 2 59 35 52 53 32 62 13 54Z')+
+      path('M5 38 20 13 25 26 19 47Z',hi)+path('M19 47 40 2 42 36 32 62Z',light)+
+      path('M40 2 59 35 42 36Z',mid)+path('M42 36 59 35 52 53 32 62Z',lo)+
+      path('M5 38 19 47 32 62 13 54Z',mid);
+    return group(flame,'breathe');
+  }
+  if(p===2) {
+    const points=path('M32 0 45 20 63 32 45 44 32 64 19 44 1 32 19 20Z');
+    const cuts=small?
+      path('M32 0 45 20 63 32 32 32Z',hi)+path('M63 32 45 44 32 64 32 32Z',lo)+path('M32 32 32 64 19 44 1 32Z',mid):
+      spin(4,i=>path('M32 0 45 20 32 32Z',[hi,shade(color),lo,mid][i])+path('M45 20 63 32 32 32Z',[mid,lo,hi,light][i]));
+    return group(points+cuts,'twinkle');
+  }
+  const ribbon=path('M3 9H24L44 32 24 55H3L22 32Z')+path('M3 9H24L44 32H22Z',hi)+
+    path('M22 32H44L24 55H3Z',mid)+path('M22 32H44L14 42Z',lo);
+  return group(ribbon,'advance')+group(path('M37 55 46 44H63L54 55Z'),'cursor');
+}
+function dots({p,small}) {
+  const dotRow=(points,radius)=>points.map(([x,y])=>circle(x,y,radius)).join('');
+  if(p===0) {
+    const ring=spin(small?8:12,()=>circle(32,small?9:7.5,small?6.6:4.8));
+    const inner=small?'':spin(6,()=>circle(32,19.5,3.6),15);
+    return group(ring+inner,small?'turn-short':'turn');
+  }
+  if(p===1) {
+    const spoke=small?circle(32,7.5,5.7):circle(32,6,4.2)+circle(32,17,3.35);
+    return group(spin(small?7:11,()=>spoke)+circle(32,32,small?10.3:7.2),'breathe');
+  }
+  if(p===2) {
+    const half=small?2:3, step=small?12:8.8;
+    const grid=[];
+    for(let x=-half;x<=half;x++) for(let y=-half;y<=half;y++) {
+      if(Math.abs(x)+Math.abs(y)<=half) grid.push([32+x*step,32+y*step]);
+    }
+    return group(dotRow(grid,small?4.95:3.56),'twinkle');
+  }
+  const points=small?[[10,9],[22,20.5],[34,32],[22,43.5],[10,55]]:
+    [[7,6],[16,14.7],[25,23.3],[34,32],[25,40.7],[16,49.3],[7,58]];
+  const bar=small?[[41,55],[55,55]]:[[37,58],[47,58],[57,58]];
+  return group(dotRow(points,small?5.9:4.65),'advance')+group(dotRow(bar,small?5.9:4.4),'cursor');
+}
+// The 12-point grid preserves Geju's ready poses (ui/agent-sprite.tsx).
+// Pair an alternate pose with each, keeping the rest of the lab’s color mapping.
+const bitmaps=[
+  [
+    ['.....c......','.....a......','...aaaaaa...','..abbbbbba..','.abddddddba.','.abdcddcdba.','.abddddddba.','..abbbbbba..','...aaaaaa...','...aa..aa...'],
+    ['....c.c.....','.....a......','...aaaaaa...','..abbbbbba..','.abddddddba.','.abddddccba.','.abddddddba.','..abbbbbba..','..aaa..aaa..','..a......a..']
+  ],
+  [
+    ['............','............','..bb....bb..','..bbbbbbbb..','.bbbbbbbbbb.','.bbdbbbbdbb.','.bbbbbbbbbb.','.aabbbbbbaa.','..a.a..a.a..'],
+    ['............','.cbb....bbc.','..bbbbbbbb..','.bbbbbbbbbb.','.bbdbbbbdbb.','.bbbbbbbbbb.','.aabbbbbbaa.','...a....a...','..a......a..']
+  ],
+  [
+    ['.....c......','....cbc.....','...abbba....','..abbbbba...','.abdbbbdba..','.abbbbbbbba.','..abbbbba...','...abbba....','....aba.....','....a.a.....'],
+    ['.c...c....c.','....cbc.....','...abbba....','..abbbbba...','.abdbbbdba..','.abbbbbbbba.','..abbbbba...','...abbba....','...a...a....']
+  ],
+  [
+    ['............','.aaaaaaaaaa.','.adddddddda.','.adcdddddda.','.addcddddda.','.adcddccdda.','.adddddddda.','.aaaaaaaaaa.','...aa..aa...','..aaaaaaaa..'],
+    ['............','.bbbbbbbbbb.','.bddddddddb.','.bdcddddddb.','.bddcdddddb.','.bdcddddddb.','.bddddddddb.','.bbbbbbbbbb.','...aa..aa...','..aaaaaaaa..']
+  ]
+];
+function pixels({p,color}) {
+  const palette={a:mix(color,'#1a1830',.33),b:color,c:mix(color,'#ffffff',.52),d:faceColor(color)};
+  function frame(rows) {
+    const byInk={a:'',b:'',c:'',d:''};
+    rows.forEach((row,y)=>[...row].forEach((ch,x)=>{
+      if(ch!=='.') byInk[ch]+=`M${x} ${y+1}h1v1h-1Z`;
+    }));
+    return pairs(byInk).filter(([,d])=>d).map(([ch,d])=>path(d,shade(palette[ch]))).join('');
+  }
+  return group(group(frame(bitmaps[p][0]),'frame-a')+group(frame(bitmaps[p][1]),'frame-b','opacity="0"'),'','transform="scale(5.3333333)" shape-rendering="crispEdges"');
+}
+const draw = [signature,mascot,outline,facets,dots,pixels];
+
+
+// Shared timing for all previews. Short-lived cues settle, work loops, idle rests.
+// The same CSS can travel inside one downloaded SVG, with no page dependencies.
+const animationDefs = {
+  turn:'to{transform:rotate(60deg)}',
+  'turn-short':'to{transform:rotate(45deg)}',
+  'turn-wide':'0%,100%{transform:rotate(0)}50%{transform:rotate(28deg)}',
+  breathe:'0%,100%{transform:rotate(0) scale(1)}50%{transform:rotate(9deg) scale(.88)}',
+  twinkle:'0%,100%{transform:scale(1)}44%{transform:scale(.83,1.02)}68%{transform:scale(1.02,.90)}',
+  advance:'0%,30%,100%{transform:translateX(0)}55%{transform:translateX(3px)}',
+  cursor:'0%,100%{opacity:1}48%,60%{opacity:.38}',
+  hover:'0%,100%{transform:translateY(2px)}50%{transform:translateY(-2.5px)}',
+  hop:'0%,10%,60%,100%{transform:translateY(0)}35%{transform:translateY(-4px)}',
+  blink:'0%,72%,88%,100%{transform:scaleY(1)}80%{transform:scaleY(.12)}',
+  claws:'0%,50%,100%{transform:translateY(0)}25%,75%{transform:translateY(-3px)}',
+  'frame-a':'0%,100%{opacity:1}50%{opacity:0}',
+  'frame-b':'0%,100%{opacity:0}50%{opacity:1}',
+  ask:'0%,100%{transform:translateY(0)}30%,70%{transform:translateY(-3px)}50%{transform:translateY(-.5px)}',
+  settle:'0%{transform:scale(.72)}62%{transform:scale(1.05)}100%{transform:scale(1)}'
+};
+function motionStyle(names=Object.keys(animationDefs)) {
+  return names.map(key=>{
+    const pixel=key.startsWith('frame-');
+    const single=key==='ask'||key==='settle';
+    const timing=pixel?'steps(1,end)':'var(--ease)';
+    const period=pixel?'var(--frame-time)':single?'var(--cue-time)':'var(--loop)';
+    const origin=key==='blink'||single?'transform-box:fill-box;transform-origin:center;':'transform-origin:32px 32px;';
+    return `@keyframes gj-${key}{${animationDefs[key]}}\n.glyph.motion .${key}{${origin}animation:gj-${key} ${period} ${timing} ${single?'1':'infinite'}}`;
+  }).join('\n')+'\n@media (prefers-reduced-motion:reduce){.glyph.motion *{animation:none!important}}';
+}
+$('motionCSS').textContent=motionStyle()+`
+  html[data-paused] .layout .glyph.motion * {animation-play-state:paused!important}
+  html[data-hidden] .glyph.motion * {animation-play-state:paused!important}
+  html:not([data-all]) .cell:not([aria-pressed=true],:hover,:focus-visible) .glyph.motion * {animation:none}
+  html:not([data-all]) .model-tile:not([aria-pressed=true],:hover,:focus-visible) .glyph.motion * {animation:none}
+`;
+function timingCSS() {
+  return `--ease:${easings[state.easing][1]};--loop:${round(1800/state.speed)}ms;--frame-time:${round(640/state.speed)}ms;--cue-time:${round(610/state.speed)}ms`;
+}
+function applyMotion() {
+  root.toggleAttribute('data-paused',state.paused||motionPref.matches);
+  root.toggleAttribute('data-all',state.animateAll);
+  root.toggleAttribute('data-hidden',document.hidden);
+  timingCSS().split(';').forEach(pair=>root.style.setProperty(...pair.split(':')));
+}
+function statusBadge(status,tiny) {
+  const input=status==='input';
+  const fill=input?'#f8b855':'#a2ed90';
+  const mark=input?path('M0 -7V1','stroke-width="4"')+circle(0,7,1.9,'stroke="none" fill="#151619"'):path('M-6 0 -2 4 6 -5');
+  const symbol=group(circle(0,0,12,`stroke="none" fill="${fill}"`)+mark,'',`stroke="#151619" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" fill="none"`);
+  return group(group(symbol,input?'ask':'settle'),'',`transform="${tiny?'translate(47 47) scale(1.3)':'translate(51 51)'}"`);
+}
+function glyph(p,f,size,options={}) {
+  const {color=ink(p),optical=state.optical,designSize=size,status='idle',animated=true,exporting=false}=options;
+  const small=optical&&designSize<=16, tiny=optical&&designSize<=12;
+  const art=draw[f]({p,color,size,small,tiny});
+  const signal=status==='input'||status==='done';
+  // Only the badge animates once on attention or completion.
+  const content=signal?group(art,'','transform="translate(1 1) scale(.86)"')+statusBadge(status,small):art;
+  const active=animated&&status!=='idle';
+  const classes=signal?(status==='input'?['ask']:['settle']):Object.keys(animationDefs).filter(key=>art.includes(`class="${key}"`));
+  const title=`${labels[p]} · ${families[f].names[p]} · ${states[status]}`;
+  const attrs=exporting?`role="img" aria-label="${title}" style="${timingCSS()}"`:'aria-hidden="true"';
+  const css=exporting&&active?`<style>${motionStyle(classes)}</style>`:'';
+  const h=exporting?`<title>${title}</title>`:'';
+  // Exclude work loops from a static attention pose but keep its original geometry.
+  const result=signal ? content.replace(/class="([^"]+)"/g,(s,k)=>classes.includes(k)?s:'') : content;
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="glyph${active?' motion':''}" ${attrs} width="${size}" height="${size}" viewBox="0 0 64 64" color="${color}" fill="currentColor">${h}${css}${result}</svg>`;
+}
+const pose = () => state.page==='context' ? sessionData(state.session)[4] : state.state;
+const selectedGlyph = (size,options={}) => glyph(state.provider,state.family,size,{status:pose(),...options});
+
+
+function setHeader() {
+  $('views').innerHTML=pairs(tabs).map(([id,label])=>`<button id="view-${id}" data-view="${id}" ${state.page===id?'aria-current="page"':''}>${icon(id,16)}${label}</button>`).join('');
+  const dark=state.theme==='dark', test=state.page==='test';
+  $('theme').innerHTML=icon(dark?'sun':'moon',18);
+  $('theme').title=`Use ${dark?'light':'dark'} background`;
+  $('theme').setAttribute('aria-label',$('theme').title);
+  $('theme').disabled=test&&trial?.running;
+  $('reset').innerHTML=icon('reset',17);
+  $('export').innerHTML=icon('export',16)+'Export SVG';
+  $('export').disabled=test&&trial?.running;
+  $('layout').classList.toggle('testing',test);
+}
+function playControl(simple=false) {
+  const reduced=motionPref.matches;
+  const text=reduced?'Reduced motion':state.paused?'Play':'Pause';
+  const title=reduced?'System Reduce Motion is on':`${text} motion`;
+  return `<button class="${simple?'icon sm':'btn'}" id="${simple?'motionPlay':'play'}" title="${title}" aria-label="${title}" ${reduced?'disabled':''}>${icon(state.paused||reduced?'play':'pause',16)}${simple?'':`<span>${reduced?'Still':text}</span>`}</button>`;
+}
+function bar(title,tools,count='') {
+  return `<div class="bar"><div class="bar-title"><h1>${title}</h1>${count?`<span class="count mono">${count}</span>`:''}</div><div class="controls">${tools}</div></div>`;
+}
+function gallery() {
+  const tools=`<div class="size">${slider('size','Gallery size in pixels',8,maxSize(),1,state.size)}
+    <output id="sizeText" for="size">${state.size}<span>px</span></output></div>${selectMode()}${playControl()}`;
+  return bar('Agent glyphs',tools,labels.length*families.length)+
+    `<div class="board" id="gallery" role="group" aria-label="Glyphs by family and provider">
+      <div class="matrix column-heads"><div>Family</div>
+      ${labels.map((name,p)=>`<div><span class="dot" style="--sw:${ink(p)}"></span>${name}</div>`).join('')}</div>
+      ${families.map((family,f)=>`<div class="matrix">
+        <div class="row-head"><span>0${f+1}</span><b>${family.name}</b></div>
+        ${labels.map((name,p)=>{
+          const selected=f===state.family&&p===state.provider;
+          const pinned=state.pins[p]===f;
+          const desc=`${name} · ${family.name} · ${family.names[p]}${pinned?' · Pinned':''}`;
+          return `<button class="cell" data-p="${p}" data-f="${f}" id="g${f}${p}" aria-label="${desc}" title="${desc}" aria-pressed="${selected}" tabindex="${selected?'0':'-1'}">
+            ${glyph(p,f,state.size,{status:state.state})}${pinned?icon('saved',13,'saved'):''}${selected?icon('tick',15,'tick'):''}</button>`;
+        }).join('')}</div>`).join('')}
+    </div>
+    <div class="between gallery-foot">
+      <div class="row hints" id="keyHints" ${state.size<=16?'hidden':''}><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> Navigate <span class="desktop-hint"><kbd>Space</kbd> ${state.paused?'Play':'Pause'} motion</span></div>
+      <div class="optical-option" id="opticalOption" ${state.size<=16?'':'hidden'}><label for="optical">Simplify small glyphs</label>${toggle('optical','Simplify small glyphs',state.optical)}</div>
+      ${hasPins()?`<button id="previewPins"><span class="lineup">${labels.map((_,p)=>glyph(p,pinnedFamily(p),14)).join('')}</span>Preview my set ${icon('arrow',14)}</button>`:
+        `<button data-view="context">See in context ${icon('arrow',14)}</button>`}
+    </div>`;
+}
+function maxSize() {
+  return Math.min(72, Math.max(40, Math.floor((innerWidth - 47)*.1975 - 12)));
+}
+const proofSize = () => state.size<=32 ? state.size : 14;
+function samples() {
+  return baseSizes.map(size=>{
+    const current=state.loupe?proofSize()===size:state.page==='gallery'&&size===state.size;
+    const action=state.loupe?'Magnify':'View gallery at';
+    return `<button data-size="${size}" class="sample" aria-pressed="${current}" title="${action} ${size} px" aria-label="${action} ${size} pixels">
+      <span class="sample-box">${selectedGlyph(size,{animated:false})}</span>${size}</button>`;
+  }).join('');
+}
+function proof() {
+  const {loupe,grid,density}=state;
+  const size=proofSize(),n=size*density;
+  const step=Math.max(2,Math.round(108/n)),side=step*n;
+  const preview=loupe ? `<div class="pixel-proof${grid?' show-pixels':''}" style="--step:${step}px">
+      <canvas id="raster" role="img" aria-label="${selName()} at ${size} pixels on a ${density}× display" width="${n}" height="${n}" style="width:${side}px;height:${side}px"></canvas>
+    </div>
+    <button id="density" class="density" title="Display density · Switch to ${3-density}×" aria-label="Display density ${density}×. Switch to ${3-density}×">${density}×</button>`:
+    corners()+selectedGlyph(112);
+  return `<div id="canvas" class="canvas${grid&&!loupe?' dotted':''}">
+    ${preview}<span class="scale-tag">${loupe?size:112} px</span>
+    <div class="preview-tools">
+      ${iconButton('loupe','loupe','Magnify pixels',`aria-pressed="${loupe}"`)}
+      ${iconButton('grid','grid','Show grid',`aria-pressed="${grid}"`)}
+    </div>
+  </div>`;
+}
+function rasterize() {
+  const target=$('raster');
+  if(!target) return;
+  const size=proofSize();
+  const picture=new Image();
+  picture.onload=()=>{
+    if(!target.isConnected) return;
+    const ctx=target.getContext('2d');
+    ctx.drawImage(picture,0,0,target.width,target.height);
+  };
+  picture.onerror=()=>{
+    if(!target.isConnected) return;
+    state.loupe=false;
+    refreshProof();
+    notify('Pixel preview could not load. Showing the vector instead.');
+  };
+  // Choose the optical drawing by CSS size before sampling at device density.
+  picture.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(selectedGlyph(size,{animated:false,exporting:true}));
+}
+function refreshProof() {
+  const id=document.activeElement?.id;
+  $('canvas').outerHTML=proof();
+  $('samples').innerHTML=samples();
+  rasterize();
+  if(id) $(id)?.focus({preventScroll:true});
+}
+function colorFields() {
+  const p=state.provider,m=state.model[p],custom=!!state.overrides[colorKey()];
+  const color=ink(),surface=getComputedStyle(root).getPropertyValue('--tile').trim();
+  const ratio=contrast(color,surface);
+  const scope=token(p,m,state.mode);
+  const list=indexNames(models[p].map(([name,tier])=>tier==='–'?name:`${name} · ${tier}`));
+  return `<div class="between section-head"><h3>Color</h3>
+    <button class="hex" id="copyHex" title="Copy hex color">${color.toUpperCase()}${icon('copy',14)}</button></div>
+    <div class="paints">${paintOptions().map((sw,i)=>{
+      const reference=sw===adapt(alternatives[p][1]);
+      const hint=i===0?'Default · ':reference?'Geju sprite · ':'';
+      return `<button class="paint" id="swatch${i}" data-ink="${sw}" style="--sw:${sw}" title="${hint}${sw.toUpperCase()}" aria-label="Use ${hint}${sw.toUpperCase()} for ${scope}" aria-pressed="${sw===color}"></button>`;
+    }).join('')}
+      <label class="paint picker">${icon('plus',14)}<input type="color" id="picker" value="${color}" aria-label="Custom color for ${scope}" title="Custom color"></label>
+    </div>
+    <div class="between color-caption">
+      <span>${scope}${custom?`<button class="small-reset" id="restore">Reset</button>`:''}</span>
+      <span class="${ratio<3?'low':''}" title="Base ink contrast against the gallery tile">${icon('contrast',13)}${ratio.toFixed(1)}:1${ratio<3?' · Low':''}</span>
+    </div>
+    ${state.page!=='colors'&&p!==3&&state.mode!=='provider'&&state.mode!=='mono'?`<div class="between field"><label for="model">Model</label>${select('model','Selected model',list,m)}</div>`:''}`;
+}
+function motionFields() {
+  const curve=`<svg viewBox="0 0 20 20" width="18" height="18" fill="none" class="ease-curve" aria-hidden="true"><path d="${easings[state.easing][2]}" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"/></svg>`;
+  const bitmap=state.family===5&&pose()==='running';
+  return `<div class="between section-head"><h3>Motion</h3>
+      <div class="row">${playControl(true)}${iconButton('replay','replay','Replay motion')}</div></div>
+    <div class="segmented" role="group" aria-label="Agent state">
+      ${pairs(states).map(([id,name])=>`<button id="state-${id}" data-state="${id}" aria-pressed="${pose()===id}">${name}</button>`).join('')}
+    </div>
+    <div class="between field"><label for="easing">Easing</label>
+      ${select('easing','Animation easing',Object.fromEntries(pairs(easings).map(([id,v])=>[id,v[0]])),state.easing,curve)}</div>
+    <div class="between field"><label for="speed">Speed</label><div class="speed">
+      ${slider('speed','Motion speed',.25,2,.25,state.speed)}<output for="speed" id="speedText">${state.speed}×</output></div></div>
+    ${state.page!=='context'?`<div class="between field"><label for="all">Animate all glyphs</label>${toggle('all','Animate all glyphs',state.animateAll)}</div>`:''}
+    ${motionPref.matches||bitmap||pose()==='idle'?`<p class="field">${motionPref.matches?'System Reduce Motion is on. Poses stay still.':bitmap?'Pixels use stepped frames at every easing.':'Idle holds a still pose.'}</p>`:''}`;
+}
+function inspector() {
+  const {family:f,provider:p}=state;
+  const pinned=state.pins[p]===f;
+  const pinLabel=pinned?'Remove from my set':`Pin ${selName()} for ${labels[p]} in my set`;
+  $('inspector').innerHTML=`
+    <div class="between inspector-title">
+      <div><h2 id="glyphName">${selName()}</h2><div class="crumb">${labels[p]} <i>/</i> ${families[f].name}</div></div>
+      <div class="steps">
+        ${iconButton('pin',pinned?'saved':'bookmark',pinLabel,`aria-pressed="${pinned}"`)}
+        ${iconButton('prev','left','Previous glyph')}${iconButton('next','right','Next glyph')}${iconButton('closeInspector','close','Close inspector')}
+      </div>
+    </div>
+    <div class="proof">
+      ${proof()}
+      <div class="samples" id="samples" role="group" aria-label="Actual sizes in pixels">${samples()}</div>
+    </div>
+    <p class="note">${!state.optical&&f!==5?'Small glyphs use the full drawing. Turn on “Simplify small glyphs” to compare the tab version.':families[f].notes[p]}</p>
+    <section class="section" id="motion">${motionFields()}</section>
+    <section class="section" id="color">${colorFields()}</section>`;
+  rasterize();
+  $('inspectBar').innerHTML=`<div class="row">${selectedGlyph(30)}<div><b>${selName()}</b> <span>${labels[p]} · ${families[f].name}</span></div></div>
+    <button class="btn" id="openInspector">Inspect ${icon('up',15)}</button>`;
+}
+
+
+function colors() {
+  const {mode}=state;
+  const hint=mode==='cockpit'&&state.theme==='light'?' The light theme darkens the reference colors.':'';
+  return bar('Color mapping',selectFamily()+selectMode()+playControl())+
+    `<p class="copy explanation">${modeCopy[mode]}${hint}</p>
+    <div class="board" aria-label="Compare color mapping by model">
+      ${models.map((list,p)=>`<div class="model-line">
+        <div class="row-head"><b>${labels[p]}</b><span>${clients[p]}</span></div>
+        ${list.map(([name,tier],m)=>{
+          const color=ink(p,m),selected=p===state.provider&&state.model[p]===m;
+          return `<button class="model-tile" data-p="${p}" data-m="${m}" id="m${p}${m}" style="--sw:${color}" aria-label="${labels[p]} ${name} ${tier==='–'?'':tier} ${color}" aria-pressed="${selected}">
+            ${glyph(p,displayedFamily(p),36,{color,status:state.state})}<span class="chip"></span>
+            <span>${name}${p===3?'':`<em>${tier}</em>`}</span><span class="mono">${color.toUpperCase()}</span></button>`;
+        }).join('')}
+        ${list.length<5?`<div class="filler" style="--cols:${5-list.length}">${p===3?'Local shells have no model size.':`${new Set(list.map((_,m)=>ink(p,m))).size} ${new Set(list.map((_,m)=>ink(p,m))).size===1?'color':'colors'} · ${list.length} models`}</div>`:''}
+      </div>`).join('')}
+    </div>
+    <div class="color-notes">${icon('info',16)}<p class="copy">S, M and L are example size groups for this study. Geju’s model names and aliases are shown here for comparison. Pick a model to use it in the gallery.</p></div>`;
+}
+// Fictional sessions in the proportions of Geju's rail, tab strip and cockpit.
+const sessions=[
+  [0,1,'API','Refactor routes','running','#87c8ff','api/router.ts','Split route definitions into smaller modules.'],
+  [1,1,'UI','Tighten sidebar','input','#efb6fc','ui/rail.tsx','Adjust the spacing between session labels.'],
+  [2,2,'QA','Check focus order','done','#8adeb6','tests/focus.ts','Check keyboard navigation across the tab bar.'],
+  [3,0,'','zsh','idle','#b5acc8','~/geju','git status --short'],
+  [1,2,'DOC','Update setup guide','running','#f3c48a','docs/setup.md','Add the first-run instructions.'],
+  [0,0,'SDK','Check types','idle','#f8a3ae','sdk/types.ts','Check request and response types.'],
+  [2,4,'OPS','Review build','running','#87c8ff','scripts/build.ts','Review the build output for warnings.'],
+  [2,0,'LOG','Summarize logs','idle','#b1a9ff','logs/build.txt','Summarize the last local build.']
+];
+const statusColors={running:'#ffa65d',idle:'#aba69d',input:'#ff9589',done:'#c1e384'};
+const tasks={
+  running:'Reading files…\nApplying changes to the working tree.',
+  input:'Ready to write the proposed changes.\nAllow this edit?',
+  done:'Checks passed. No further changes needed.',
+  idle:'Ready for the next task.'
+};
+function sessionData(i) {
+  const entry=sessions[i].slice();
+  entry[1]=state.sessionModels[i]??entry[1];
+  entry[4]=state.sessionStates[i]??entry[4];
+  return entry;
+}
+function terminalIcon(i,size) {
+  const [p,m,,,s]=sessionData(i);
+  return `<span class="${state.mute&&s==='idle'?'calm':''}">${glyph(p,displayedFamily(p),size,{color:ink(p,m),status:s})}</span>`;
+}
+function flight(i) {
+  const [p,m,tag,title,s,marker]=sessionData(i);
+  const active=i===state.session;
+  return `<button class="flight" data-session="${i}" id="s${i}" style="--marker:${marker};--status:${statusColors[s]}" aria-pressed="${active}" title="${labels[p]} · ${model(p,m)[0]} · ${title}">
+    ${terminalIcon(i,14)}${tag?`<span class="dot" style="--sw:${marker}"></span><b>${tag}</b>`:''}
+    <span class="task">${title}</span><span class="status">${states[s]}</span></button>`;
+}
+function workspace(title,first) {
+  return `<div class="workspace"><div class="between project"><b>${title}</b><small>main</small></div>
+    ${repeat(4,j=>flight(first+j))}</div>`;
+}
+function context() {
+  const {session:i}=state;
+  const [p,m,tag,,s,marker,file,request]=sessionData(i);
+  const groupStart=i<4?0:4;
+  const tabList=[i,...[groupStart,groupStart+1,groupStart+2,groupStart+3].filter(v=>v!==i)].slice(0,3);
+  const sizes=[8,10,12,14,15,16,21,24];
+  return bar('In context',selectFamily()+selectMode()+playControl())+
+    `<div class="context">
+      <section class="panel">
+        <div class="between sub-head"><h3>Geju workspace</h3><div class="row muted">
+          <label for="mute">Mute idle glyphs</label>${toggle('mute','Mute idle glyphs',state.mute)}
+        </div></div>
+        <div class="terminal${state.theme==='light'?' paper':''}">
+          <div class="rail">
+            <div class="between rail-title"><b>Workspaces</b><span>2 projects</span></div>
+            ${workspace('geju',0)}${workspace('relay',4)}
+          </div>
+          <div class="term-pane" style="--marker:${marker};--status:${statusColors[s]}">
+            <div class="term-tabs">${tabList.map(t=>{
+              const [col,mIndex,alias]=sessionData(t);
+              return `<button class="term-tab" data-session="${t}" id="t${t}" aria-pressed="${t===i}">${terminalIcon(t,14)}<span>${alias||'Local'} · ${model(col,mIndex)[0]}</span></button>`;
+            }).join('')}</div>
+            <div class="term-content">
+              <div class="hint">${clients[p]} &nbsp; / &nbsp; ${file}</div>
+              <div><b class="prompt">›</b> ${request}</div>
+              <div class="response">${p===3?' M ui/rail.tsx\n M ui/workspace.css':tasks[s]}</div>
+              <div class="current">${s==='idle'?'<span class="caret"></span>':`${tag||'zsh'} · ${states[s]}`}</div>
+            </div>
+            <div class="cockpit" style="--sw:${ink(p,m)}">
+              ${terminalIcon(i,16)}<b>${model(p,m)[0]}</b>${p===3?'':'<span>high</span>'}
+              <span class="tail row">${icon('branch',12)}main</span>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="panel scale-panel">
+        <div class="between sub-head"><h3>Actual sizes</h3><div class="row muted">
+          <label for="optical">Simplify small glyphs</label>${toggle('optical','Simplify small glyphs',state.optical)}
+        </div></div>
+        <div class="scale-grid scale-names"><span>Pixels</span>${sizes.map(size=>`<span class="${[14,15,16,21].includes(size)?'app-size':''}">${size}</span>`).join('')}</div>
+        ${labels.map((label,col)=>`<div class="scale-grid"><span class="name">${label}</span>
+          ${sizes.map(size=>`<button data-size="${size}" data-col="${col}" title="${label} · View at ${size} px" aria-label="View ${label} in the gallery at ${size} pixels">${glyph(col,displayedFamily(col),size)}</button>`).join('')}</div>`).join('')}
+      </section>
+      <p class="context-note">${icon('info',15)} Simulated sessions. Sidebar and tabs use 14 px, Chief 15 px, the status bar 16 px and setup 21 px.</p>
+    </div>`;
+}
+
+
+// Recognition trials use a balanced blind sequence. Timing starts once the
+// mark is painted and a hidden tab repeats its current question without a score.
+let exercise={family:String(defaultFamily),size:14,mode:'mono'};
+let trial=null;
+let runs=[];
+let readyFrame=0;
+const trialSizes={8:'8 px',10:'10 px',12:'12 px',14:'14 px',15:'15 px',16:'16 px',21:'21 px',24:'24 px',32:'32 px'};
+function shuffle(values) {
+  const a=values.slice();
+  for(let i=a.length-1;i>0;i--) {
+    const j=Math.floor(Math.random()*(i+1));
+    [a[i],a[j]]=[a[j],a[i]];
+  }
+  return a;
+}
+function newSequence() {
+  // Mixed includes every family twice and every provider three times.
+  const cols=shuffle([0,1,2,3]);
+  const rows=shuffle([0,1,2,3,4,5]);
+  const deck=Array.from({length:12},(_,i)=>{
+    const p=cols[i%4];
+    return {p,f:exercise.family==='mix'?rows[i%6]:exercise.family==='pins'?pinnedFamily(p):Number(exercise.family)};
+  });
+  return shuffle(deck);
+}
+function describeRun(settings) {
+  return `${settings.family==='pins'?'My set':familyNames[settings.family]||'Mixed families'} · ${settings.size} px · ${modes[settings.mode]}`;
+}
+function runHistory() {
+  if(!runs.length) return '';
+  return `<div class="history"><div class="between"><h3>Test history</h3><button class="ghost" id="clearHistory">Clear results</button></div>
+    ${runs.map(r=>`<p class="between">${describeRun(r)}<span>${r.right}/12 · ${r.median}</span></p>`).join('')}</div>`;
+}
+function challengeIntro() {
+  const controls=[
+    ['Family',select('testFamily','Test family',{...familyOptions(),mix:'Mixed families'},exercise.family)],
+    ['Glyph size',select('testSize','Test size',trialSizes,exercise.size)],
+    ['Color',selectMode('testMode',exercise.mode)]
+  ];
+  return `${bar('Recognition test','')}
+    <section class="panel test-setup"><h2>Can you tell them apart?</h2>
+      <p class="copy">Identify 12 unlabeled glyphs, one at a time. Try one ink first, then repeat in color. Each mark stays still until you answer.</p>
+      <div class="test-controls">
+        ${controls.map(([label,picker])=>`<div><small>${label}</small>${picker}</div>`).join('')}
+      </div>
+      <div class="familiarize">${labels.map((label,p)=>{
+        const mix=exercise.family==='mix';
+        const familiesToShow=mix?[0,1,2,3,4,5]:[exercise.family==='pins'?pinnedFamily(p):Number(exercise.family)];
+        return `<div><div class="row ${mix?'mixed':''}">
+          ${familiesToShow.map(f=>glyph(p,f,mix?23:40,{designSize:exercise.size,color:ink(p,state.model[p],exercise.mode)})).join('')}</div>
+          ${label}</div>`;
+      }).join('')}</div>
+      <div class="between" style="flex-wrap:wrap"><small>Use keys 1–4 or select a name.</small>
+        <button class="btn primary" id="startTest">Start test ${icon('arrow')}</button></div>
+    </section>${runHistory()}`;
+}
+function startTrial() {
+  trial={running:true,deck:newSequence(),answers:[],started:0};
+  render();
+  armQuestion();
+}
+function question() {
+  const i=trial.answers.length,{p,f}=trial.deck[i];
+  const mark=glyph(p,f,exercise.size,{color:ink(p,state.model[p],exercise.mode)});
+  return `<div class="trial">${bar('Which provider?',`<button class="btn" id="stopTest">End test</button>`)}
+    <section class="panel">
+      <div class="progress"><span style="width:${100*i/12}%"></span></div>
+      <div class="test-stage">
+        <span class="mono" role="status">Trial ${i+1} / 12 · ${exercise.size} px</span>
+        <div class="target">${corners(4)}${mark}</div>
+      </div>
+      <div class="answers">${labels.map((name,p)=>`<button data-answer="${p}" id="answer${p}" class="btn"><kbd>${p+1}</kbd> ${name}</button>`).join('')}</div>
+    </section>
+    <p class="test-tip">Choose the name that matches the mark. Results appear after all 12 answers.</p></div>`;
+}
+function armQuestion() {
+  cancelAnimationFrame(readyFrame);
+  readyFrame=requestAnimationFrame(()=>{
+    if(trial?.running&&!document.hidden) trial.started=performance.now();
+  });
+}
+function answer(choice) {
+  if(!trial?.running||!trial.started||document.hidden) return;
+  const ms=performance.now()-trial.started;
+  if(ms<100) return;
+  const i=trial.answers.length,item=trial.deck[i];
+  trial.answers.push({...item,choice,ms});
+  trial.started=0;
+  if(i===11) {
+    trial.running=false;
+    const sorted=trial.answers.filter(a=>a.p===a.choice).map(a=>a.ms).sort((a,b)=>a-b);
+    const mid=Math.floor(sorted.length/2);
+    const median=sorted.length?(sorted.length%2?sorted[mid]:(sorted[mid-1]+sorted[mid])/2):null;
+    trial.score={...exercise,right:sorted.length,median:median===null?'—':(median/1000).toFixed(2)+' s'};
+    runs.unshift(trial.score);
+    render();
+    window.scrollTo(0,0);
+  } else {
+    const previous=document.activeElement?.id;
+    $('main').innerHTML=question();
+    if(previous?.startsWith('answer')) $(previous)?.focus({preventScroll:true});
+    armQuestion();
+  }
+}
+function results() {
+  const {right,median,size,mode}=trial.score;
+  const misses=trial.answers.filter(a=>a.p!==a.choice);
+  const entries=misses.length?misses:trial.answers;
+  return `${bar('Test results',`<button class="btn" id="stopTest">Change settings</button><button class="btn primary" id="startTest">Try again ${icon('replay',15)}</button>`)}
+    <section class="panel test-setup">
+      <div class="metrics" role="status">
+        <div><small>Correct</small><b>${right} / 12</b></div>
+        <div><small>Accuracy</small><b>${Math.round(100*right/12)}%</b></div>
+        <div><small>Median correct time</small><b>${median}</b></div>
+      </div>
+      <p class="copy">${describeRun(trial.score)}. ${misses.length?'Review the pairs that looked alike.':'Every answer matched. Try a smaller size or mix the six families.'}</p>
+      <div class="outcomes">
+        <div class="result"><small>Mark</small><small>Family</small><small>Shown</small><small>Guess</small><small class="mono">Time</small></div>
+        ${entries.map(a=>`<div class="result">
+          ${glyph(a.p,a.f,size,{color:ink(a.p,state.model[a.p],mode)})}
+          <span>${families[a.f].name}</span><span>${labels[a.p]}</span>
+          <span class="${a.choice===a.p?'good':'low'}">${labels[a.choice]}</span>
+          <span class="mono">${(a.ms/1000).toFixed(2)} s</span>
+        </div>`).join('')}
+      </div>
+      <p class="copy">Times include your response. Results are kept in this tab until you clear them or reload the file.</p>
+    </section>${runHistory()}`;
+}
+function recognition() {
+  return !trial?challengeIntro():trial.running?question():results();
+}
+
+
+let toastTimer;
+function notify(message) {
+  $('toast').textContent=message;
+  $('toast').hidden=false;
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>$('toast').hidden=true,2100);
+}
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    // Some browsers restrict Clipboard on file URLs. Keep the fallback local.
+    const area=document.createElement('textarea');
+    area.value=text;
+    area.style.cssText='position:fixed;top:0;left:0;opacity:0';
+    const before=document.activeElement;
+    ($('exportDialog').open?$('exportDialog'):document.body).append(area);
+    area.select();
+    let copied=false;
+    try {copied=document.execCommand('copy')} catch {}
+    area.remove();
+    before?.focus({preventScroll:true});
+    return copied;
+  }
+}
+let outputSize=48, withMotion=false;
+function exportText() {
+  return selectedGlyph(outputSize,{exporting:true,animated:withMotion});
+}
+function exportSettings() {
+  const options=[...new Set([8,...baseSizes,15,24,48,64,112,state.size])].sort((a,b)=>a-b);
+  const sizes=Object.fromEntries(options.map(s=>[s,`${s} px`]));
+  $('exportSettings').innerHTML=`
+    <div class="export-preview dotted">${selectedGlyph(outputSize,{animated:withMotion})}</div>
+    <div class="between"><h3>${selName()}</h3><small>${labels[state.provider]} · ${families[state.family].name} · ${ink().toUpperCase()}</small></div>
+    <div class="between field"><label for="outputSize">SVG size</label>${select('outputSize','SVG size',sizes,outputSize)}</div>
+    ${pose()!=='idle'?`<div class="between field"><label for="withMotion">Include ${states[pose()].toLowerCase()} motion</label>${toggle('withMotion','Include motion',withMotion)}</div>`:''}
+    <p class="field">Transparent background. ${withMotion?'Embedded motion respects the system’s reduced motion setting.':'Static vector paths with the selected color.'}</p>`;
+  $('fallback').hidden=true;
+  $('exportMessage').textContent='';
+}
+function openExport() {
+  outputSize=state.size;
+  withMotion=false;
+  exportSettings();
+  $('exportDialog').showModal();
+}
+function download() {
+  const url=URL.createObjectURL(new Blob([exportText()],{type:'image/svg+xml;charset=utf-8'}));
+  const link=document.createElement('a');
+  link.href=url;
+  link.download=`geju-${labels[state.provider]}-${selName().replaceAll(' ','-')}-${outputSize}px${withMotion?'-motion':''}.svg`.toLowerCase();
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+}
+function render() {
+  const before=document.activeElement?.id;
+  const scroll=$('inspector').scrollTop;
+  if(usingPins()) state.family=pinnedFamily(state.provider);
+  root.dataset.theme=state.theme;
+  root.style.setProperty('--sel',selectionColor());
+  applyMotion();
+  setHeader();
+  $('main').innerHTML=({gallery,colors,context,test:recognition})[state.page]();
+  if(state.page!=='test') {
+    inspector();
+    $('inspector').scrollTop=scroll;
+  }
+  if(before) $(before)?.focus({preventScroll:true});
+}
+function sheet(open) {
+  const visible=open&&narrow.matches;
+  document.body.classList.toggle('inspecting',visible);
+  for(const id of ['top','main','inspectBar']) $(id).inert=visible;
+  if(visible) {
+    $('inspector').setAttribute('role','dialog');
+    $('inspector').setAttribute('aria-modal','true');
+    $('inspector').scrollTop=0;
+    $('closeInspector').focus({preventScroll:true});
+  } else {
+    $('inspector').removeAttribute('role');
+    $('inspector').removeAttribute('aria-modal');
+    if(narrow.matches) $('openInspector')?.focus({preventScroll:true});
+  }
+}
+function matchSession() {
+  const {provider:p}=state;
+  let match=sessions.findIndex(([col],i)=>col===p&&sessionData(i)[1]===state.model[p]);
+  if(match<0) match=sessions.findIndex(([col])=>col===p);
+  state.session=match;
+  state.sessionModels[match]=state.model[p];
+}
+function go(page) {
+  if(document.body.classList.contains('inspecting')) sheet(false);
+  const testing=state.page==='test';
+  if(page==='test'&&!testing) {
+    exercise={family:state.mySet?'pins':String(state.family),size:trialSizes[state.size]?state.size:14,mode:'mono'};
+  }
+  if(page!==state.page) trial=null;
+  if(page==='context') matchSession();
+  state.page=page;
+  render();
+  window.scrollTo(0,0);
+}
+function pick(f,p,focus=false) {
+  state.family=(f+families.length)%families.length;
+  state.provider=(p+labels.length)%labels.length;
+  if(state.page==='context') matchSession();
+  render();
+  if(focus) $(`g${state.family}${state.provider}`)?.focus({preventScroll:true});
+}
+function move(step) {
+  if(usingPins()) return pick(state.family,state.provider+step);
+  const total=labels.length*families.length;
+  const i=(state.family*labels.length+state.provider+step+total)%total;
+  pick(Math.floor(i/labels.length),i%labels.length);
+}
+function togglePin() {
+  const {family:f,provider:p}=state;
+  const removed=state.pins[p]===f;
+  if(removed) delete state.pins[p];
+  else state.pins[p]=f;
+  state.mySet=hasPins();
+  const count=Object.keys(state.pins).length;
+  const action=removed?`${selName()} removed`:`${selName()} pinned`;
+  notify(count>0&&count<4?`${action}. Unpinned providers use ${families[defaultFamily].name}.`:action);
+  render();
+}
+function usePaint(color) {
+  if(color===defaultInk()) delete state.overrides[colorKey()];
+  else state.overrides[colorKey()]=color;
+  render();
+}
+function setPaused(paused) {
+  if(motionPref.matches) paused=true;
+  state.paused=paused;
+  applyMotion();
+  const id=document.activeElement?.id;
+  if($('play')) $('play').outerHTML=playControl();
+  if($('motionPlay')) $('motionPlay').outerHTML=playControl(true);
+  const hint=document.querySelector('.desktop-hint');
+  if(hint) hint.innerHTML=`<kbd>Space</kbd> ${paused?'Play':'Pause'} motion`;
+  if(id==='play'||id==='motionPlay') $(id)?.focus({preventScroll:true});
+}
+function replay() {
+  if(motionPref.matches) return notify('System Reduce Motion is on.');
+  // Remount even finished cues and leave playback under CSS control. Calling
+  // Animation.play() overrides subsequent animation-play-state changes.
+  state.paused=false;
+  render();
+  if(pose()==='idle') notify('Idle holds a still pose.');
+}
+function resetPlayground() {
+  if(document.body.classList.contains('inspecting')) sheet(false);
+  state=defaultState();
+  trial=null;
+  render();
+  $('inspector').scrollTop=0;
+  window.scrollTo(0,0);
+  notify('Playground reset');
+}
+
+
+document.addEventListener('click',async e=>{
+  if(e.target===$('shade')) return sheet(false);
+  const btn=e.target.closest('button');
+  if(!btn||btn.disabled) return;
+  const d=btn.dataset;
+  if(d.view) return go(d.view);
+  if(d.answer!==undefined) return answer(Number(d.answer));
+  if(d.state) {
+    if(state.page==='context') state.sessionStates[state.session]=d.state;
+    else state.state=d.state;
+    render();
+    return;
+  }
+  if(d.size) {
+    state.size=Number(d.size);
+    if(state.loupe&&btn.classList.contains('sample')) {
+      if(state.page==='gallery') resizeGallery();
+      else refreshProof();
+      return;
+    }
+    if(d.col!==undefined) {
+      state.provider=Number(d.col);
+      state.family=displayedFamily(state.provider);
+    }
+    return go('gallery');
+  }
+  if(d.ink) return usePaint(d.ink);
+  if(d.f!==undefined) return pick(Number(d.f),Number(d.p));
+  if(d.m!==undefined) {
+    state.provider=Number(d.p);
+    state.model[state.provider]=Number(d.m);
+    render();
+    return;
+  }
+  if(d.session!==undefined) {
+    state.session=Number(d.session);
+    const [p,m]=sessionData(state.session);
+    state.provider=p;
+    state.model[p]=m;
+    render();
+    return;
+  }
+  switch(btn.id) {
+    case 'theme':
+      state.theme=state.theme==='light'?'dark':'light';
+      render();
+      break;
+    case 'reset': resetPlayground(); break;
+    case 'pin': togglePin();break;
+    case 'previewPins': state.mySet=true;go('context');break;
+    case 'grid': state.grid=!state.grid;refreshProof();break;
+    case 'loupe': state.loupe=!state.loupe;refreshProof();break;
+    case 'density': state.density=3-state.density;refreshProof();break;
+    case 'play': case 'motionPlay': setPaused(!state.paused); break;
+    case 'replay': replay(); break;
+    case 'all':
+      state.animateAll=!state.animateAll;
+      btn.setAttribute('aria-checked',state.animateAll);
+      applyMotion();
+      break;
+    case 'prev': move(-1); break;
+    case 'next': move(1); break;
+    case 'mute': state.mute=!state.mute;render();break;
+    case 'optical': state.optical=!state.optical;render();break;
+    case 'openInspector': sheet(true);break;
+    case 'closeInspector': sheet(false);break;
+    case 'copyHex': {
+      const value=ink().toUpperCase();
+      if(await copyText(value)) notify(`${value} copied`);
+      else window.prompt('Copy the color value',value);
+      break;
+    }
+    case 'restore': usePaint(defaultInk());break;
+    case 'export': openExport();break;
+    case 'closeExport': $('exportDialog').close();break;
+    case 'withMotion':
+      withMotion=!withMotion;
+      exportSettings();
+      $('withMotion').focus({preventScroll:true});
+      break;
+    case 'copySVG': {
+      const svg=exportText();
+      const copied=await copyText(svg);
+      $('exportMessage').textContent=copied?'SVG copied':'Select and copy the SVG below.';
+      if(!copied) {
+        $('fallback').hidden=false;
+        $('fallback').value=svg;
+        $('fallback').select();
+      }
+      break;
+    }
+    case 'download': download();break;
+    case 'startTest': startTrial();break;
+    case 'stopTest': trial=null;render();break;
+    case 'clearHistory': runs=[];trial=null;render();break;
+  }
+});
+function resizeGallery() {
+  $('size').value=state.size;
+  $('size').style.setProperty('--fill',`${(state.size-8)/(maxSize()-8)*100}%`);
+  $('sizeText').innerHTML=`${state.size}<span>px</span>`;
+  $('opticalOption').hidden=state.size>16;
+  $('keyHints').hidden=state.size<=16;
+  for(const btn of document.querySelectorAll('.cell')) {
+    const svg=btn.querySelector('.glyph');
+    svg.outerHTML=glyph(Number(btn.dataset.p),Number(btn.dataset.f),state.size,{status:state.state});
+  }
+  if(state.loupe) refreshProof();
+  else $('samples').innerHTML=samples();
+}
+document.addEventListener('input',e=>{
+  const el=e.target;
+  if(el.id==='size') {
+    state.size=Number(el.value);
+    resizeGallery();
+  }
+  if(el.id==='speed') {
+    state.speed=Number(el.value);
+    el.style.setProperty('--fill',`${(state.speed-.25)/1.75*100}%`);
+    $('speedText').textContent=`${state.speed}×`;
+    applyMotion();
+  }
+});
+document.addEventListener('change',e=>{
+  const {id,value}=e.target;
+  switch(id) {
+    case 'family':
+      state.mySet=value==='pins';
+      if(!state.mySet) state.family=Number(value);
+      break;
+    case 'model':
+      state.model[state.provider]=Number(value);
+      if(state.page==='context') state.sessionModels[state.session]=Number(value);
+      break;
+    case 'mode': state.mode=value;break;
+    case 'picker': return usePaint(value);
+    case 'easing': state.easing=value;break;
+    case 'outputSize':
+      outputSize=Number(value);
+      exportSettings();
+      $('outputSize').focus({preventScroll:true});
+      return;
+    case 'testSize': exercise.size=Number(value);break;
+    case 'testFamily': exercise.family=value;break;
+    case 'testMode': exercise.mode=value;break;
+    default:return;
+  }
+  render();
+});
+document.addEventListener('keydown',e=>{
+  if(e.defaultPrevented||e.metaKey||e.altKey||e.ctrlKey||$('exportDialog').open) return;
+  const element=e.target;
+  const key=e.key;
+  if(key==='Escape') {
+    if(document.body.classList.contains('inspecting')) sheet(false);
+    else if(trial?.running) {trial=null;render()}
+    return;
+  }
+  if(element.closest('select,input,textarea')) return;
+  if(state.page==='test') {
+    if(trial?.running&&!e.repeat&&/^[1-4]$/.test(key)) answer(Number(key)-1);
+    return;
+  }
+  if(key===' '&&!e.repeat&&(!element.closest('button')||element.closest('.cell'))) {
+    e.preventDefault();
+    setPaused(!state.paused);
+    return;
+  }
+  if(element.closest('button:not(.cell)')) return;
+  const dir={ArrowLeft:[0,-1],ArrowRight:[0,1],ArrowUp:[-1,0],ArrowDown:[1,0]}[key];
+  if(dir&&state.page==='gallery') {
+    e.preventDefault();
+    pick(state.family+dir[0],state.provider+dir[1],!document.body.classList.contains('inspecting'));
+    if(!document.body.classList.contains('inspecting')) {
+      $(`g${state.family}${state.provider}`)?.scrollIntoView({block:'nearest',inline:'nearest'});
+    }
+  }
+});
+motionPref.addEventListener('change',()=>{
+  state.paused=motionPref.matches;
+  applyMotion();
+  if(state.page!=='test') render();
+});
+narrow.addEventListener('change',()=>sheet(false));
+window.addEventListener('resize',()=>{
+  if(state.size>maxSize()) state.size=maxSize();
+  if($('size')) {
+    $('size').max=maxSize();
+    if(Number($('size').value)!==state.size||Number($('sizeText').textContent.replace('px',''))!==state.size) resizeGallery();
+    $('size').style.setProperty('--fill',`${(state.size-8)/(maxSize()-8)*100}%`);
+  }
+});
+document.addEventListener('visibilitychange',()=>{
+  root.toggleAttribute('data-hidden',document.hidden);
+  if(!trial?.running) return;
+  trial.started=0;
+  if(!document.hidden) armQuestion();
+});
+render();
+
+</script>
+</body>
+</html>

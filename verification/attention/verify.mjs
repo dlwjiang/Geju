@@ -2,7 +2,7 @@ import {readFileSync} from 'node:fs'
 import {pane,workspace} from '../fake.ts'
 import {checkSnapshot} from '../../core/src/domain.ts'
 import {Store} from '../../core/src/store.ts'
-import {card, quietActivity, unreadSignal, hasFailure} from '../../ui/strips.ts'
+import {card, quietActivity, unreadSignal} from '../../ui/strips.ts'
 import {projectRelay} from '../../core/src/relay-client.ts'
 import assert from 'node:assert/strict'
 
@@ -72,7 +72,8 @@ for (const row of traces) {
     }
     if (row.case==='abandoned child question') assert.equal(quietActivity(p),false)
     if (row.case==='reply with independent worker') assert.equal(unreadSignal(p),'result')
-    if (row.case==='blocking failure' || row.case==='read failure') assert.equal(hasFailure(p),true)
+    if (row.case==='blocking failure') assert.equal(unreadSignal(p),'result')
+    if (row.case==='read failure') assert.equal(unreadSignal(p),undefined)
     assert.equal(observed.has(row.case),false)
     observed.set(row.case,[status,ticket.status,activity,desktop.unread])
     table.push({event:row.case,sidebar:status,board:ticket.status,relay:activity,unread:desktop.unread})
@@ -88,8 +89,8 @@ const expected={
   'abandoned child question':['running','Live','working',0],
   'reply with independent worker':['done','Review','working',1],
   'independent worker finished':['ready','Review','idle',0],
-  'blocking failure':['done','Interrupted','idle',1],
-  'read failure':['ready','Interrupted','idle',0],
+  'blocking failure':['done','Review','idle',1],
+  'read failure':['ready','Review','idle',0],
   'read while child active':['swarm','Live','working',0],
   'parent stopped, read next=false':['swarm','Live','working',0],
   'parent stopped, read next=true':['swarm','Live','working',0],

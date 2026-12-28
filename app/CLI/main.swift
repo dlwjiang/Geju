@@ -89,8 +89,9 @@ func hook(_ rawArgs:[String]) {
     let agyMode = rest.first == "--agy"
     if agyMode { rest.removeFirst() }
     let name = rest.first ?? ""
+    var emitted = false
     defer {
-        if agyMode {
+        if agyMode && !emitted {
             print(name == "PreToolUse" ? #"{"decision":"allow"}"# : "{}")
         }
     }
@@ -111,6 +112,21 @@ func hook(_ rawArgs:[String]) {
     // accepted the corresponding lifecycle event. No text enters hook tracing.
     if let nonce = response["briefNonce"] as? String, let reply, let text = BriefCapture.bounded(reply) {
         _ = try? request("briefResult",["nonce":nonce,"text":text])
+    }
+    if name == "SessionStart" && env["GEJU_MEMORY_AUTO"] != "0" {
+        let context: String?
+        if isChief {
+            context = (try? request("bus", ["method": "fleet_memory", "args": [:]]))
+                .map(MemoryWake.formatChiefFleet)
+        } else {
+            context = (try? request("bus", ["method": "memory_wake", "args": ["budget": String(MemoryWake.defaultBudget)]]))
+                .map(MemoryWake.formatWorkspaceWake)
+        }
+        if let context, !context.isEmpty {
+            print(Launch.config(MemoryWake.hookOutput(context: context, agyMode: agyMode)))
+            emitted = true
+            return
+        }
     }
     guard !agyMode, let key=response["waiting"] as? String else { return }
     // The CLI retains ownership of its permission flow. If the Mac disappears

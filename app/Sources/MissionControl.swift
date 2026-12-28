@@ -820,7 +820,7 @@ final class MissionControlOverlay: NSView, NSTextFieldDelegate {
 
         case let .workspace(key, _, _, _, _, _, _):
             dismiss(restoreFocus: false)
-            desktop.reveal(key)
+            desktop.reveal(key, acknowledge: false)
 
         case let .review(workspace, paneKey, approval, _):
             dismiss(restoreFocus: false)
@@ -904,7 +904,6 @@ final class MissionControlOverlay: NSView, NSTextFieldDelegate {
     static func toneColor(_ tone: String) -> NSColor {
         switch tone {
         case "approve": return hex(0xff6b68)
-        case "failure": return hex(0xff6b68)
         case "running": return hex(0xff9838)
         case "swarm":   return hex(0xfacc15)
         case "done":    return hex(0xf3f1eb)
@@ -1591,7 +1590,6 @@ extension Desktop {
     }
 
     private func paneStatusLabel(_ pane: Pane) -> String {
-        if pane.state.attentionReason == .failure && pane.state.unread { return "Failed" }
         switch pane.state.strip {
         case .approve: return "Needs input"
         case .swarm:   return "Swarm"
@@ -1605,7 +1603,6 @@ extension Desktop {
     }
 
     private func paneTone(_ pane: Pane) -> String {
-        if pane.state.attentionReason == .failure && pane.state.unread { return "failure" }
         return pane.state.strip.rawValue
     }
 }

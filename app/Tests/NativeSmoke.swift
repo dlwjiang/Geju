@@ -248,10 +248,11 @@ extension NativeSmoke {
         d.acknowledge(p,p.state.attention,activity:p.state.activity)
         try await emit("UserPromptSubmit")
         try await emit("Stop",["error":true])
-        guard p.state.attentionReason == .failure,p.completionRing?.color == CompletionColor("coral"),
-              p.completionRing?.layer?.sublayers?.count == 1 else {throw HostError("Failure played a completion")}
+        guard p.state.attentionReason == .result,p.completionRing?.color == d.layout.completion else {
+            throw HostError("Error stop did not settle as a result")
+        }
         d.reclaim(p)
-        print("Passed muted agent bell, cancellable idle, settled answer and static failure ring.")
+        print("Passed muted agent bell, cancellable idle, settled answer and error-stop result ring.")
         print("Passed 16 host queue traces, old launch rejection, review through reload, one-use decision and human preemption.")
     }
 

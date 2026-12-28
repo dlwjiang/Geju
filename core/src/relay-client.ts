@@ -17,8 +17,8 @@ export function projectRelay(w:Workspace):StateSnapshot {
   const selected=w.panes.find(p=>p.id===w.active)??w.panes[0]
   const notifications:NotificationItem[]=w.panes.filter(p=>p.unread).map(p=>({
     id:[p.id,p.incarnation,p.attention].join('.'),workspaceRef:w.id,surfaceRef:p.id,
-    title:p.title,body:p.questions[0] || (p.attentionReason==='failure'?'Agent stopped with an error':
-      p.attentionReason==='result'?'Reply ready':p.attentionReason==='input'?'Needs your input':p.notice||'New activity'),
+    title:p.title,body:p.questions[0] || (p.attentionReason==='result' || p.attentionReason==='failure'?'Reply ready':
+      p.attentionReason==='input'?'Needs your input':p.notice||'New activity'),
     timestamp:time(p.changedAt||p.created),isRead:false
   }))
   const status=agents.map(activity)

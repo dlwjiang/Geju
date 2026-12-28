@@ -36,7 +36,7 @@ struct Session {
     var bookmark:ResumePoint? {
         if state.adapter == .shell { return previous }
         let point = ResumePoint(agent:state.adapter,conversation:state.conversation,directory:launchDirectory)
-        return point.valid ? point : nil
+        return point.valid ? point : previous
     }
     private var retired: [String] = []
     var gate = DraftGate()
@@ -128,8 +128,18 @@ struct Session {
             guard sequence > state.lastRootTime,
                   observation.turn.isEmpty || state.activeTurn.isEmpty || state.matchesNamedTurn(observation.turn) else { return false }
             if !observation.conversation.isEmpty && !state.conversation.isEmpty && observation.conversation != state.conversation { return false }
-            end(at:time)
-            return true
+            // SessionEnd ends the active conversation (e.g. /new, /clear, /resume,
+            // thread switch, or pre-exit teardown) while the CLI process may still
+            // be alive. Keep owner and launch token intact so subsequent threads
+            // in the same process keep working; process exit still reclaims to
+            // .shell via prompt/tick owner checks with the saved bookmark.
+            previous = bookmark
+            let ended = state.endConversation(launch: token, sequence: sequence, at: time)
+            if ended {
+                title = ""
+                gate.cancel()
+            }
+            return ended
         }
         let lifecycleChanged: Bool
         let telemetryChanged: Bool
@@ -139,10 +149,15 @@ struct Session {
             telemetryChanged = observed.telemetry
             if (lifecycleChanged || telemetryChanged) && sequence >= state.lastRootTime && !observation.title.isEmpty { title = observation.title }
         } else {
+            let previousConversation = state.conversation
             lifecycleChanged = state.hook(observation,launch:token,sequence:sequence,at:time,deferCompletion:deferCompletion)
             telemetryChanged = false
-            if lifecycleChanged && sequence >= state.lastRootTime && !observation.conversationTitle.isEmpty {
-                title = observation.conversationTitle
+            if lifecycleChanged && sequence >= state.lastRootTime {
+                if !observation.conversationTitle.isEmpty {
+                    title = observation.conversationTitle
+                } else if !previousConversation.isEmpty && state.conversation != previousConversation {
+                    title = ""
+                }
             }
         }
         if lifecycleChanged { gate.cancel() }

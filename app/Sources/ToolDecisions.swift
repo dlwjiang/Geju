@@ -72,6 +72,7 @@ extension Desktop {
             throw LocalRejection("owner_changed")
         }
         let before = p.session.unsupportedCallbacks
+        let beforeAttention = p.state.attention
         let previous = p.session.pendingCompletionID
         let toolName = reduced["tool_name"] as? String ?? ""
         let willReview = modeName == "PermissionRequest" && fields["preview"] is String &&
@@ -108,12 +109,12 @@ extension Desktop {
                     return
                 }
                 guard p.session.settleCompletion(id,at:nowMs()) else { return }
-                self.changed("observation",p.key)
+                self.changed("observation",p.key,freshAttention:true)
             }
         }
         if before != p.session.unsupportedCallbacks && mode == "settings" { schedule() }
         guard modified else {return [:]}
-        changed("observation",p.key)
+        changed("observation",p.key,freshAttention:p.state.attention != beforeAttention)
         if fields["briefAvailable"] as? Bool == true, modeName == "Stop" || modeName == "AfterAgent",
            let stamp = UInt64(fields["stamp"] as? String ?? ""),
            let workspace = layout.spaces.first(where:{ $0.tree.all.contains(p.key) })?.key,

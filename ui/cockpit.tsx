@@ -1,7 +1,7 @@
 import * as React from 'react'
 import type { Pane, Vendor } from '../protocol/types.ts'
 import { AgentSprite } from './agent-sprite'
-import { hasFailure, needsInput, paneLabel } from './strips'
+import { effectiveStatus, needsInput, paneLabel } from './strips'
 import { WorkerTick } from './attention'
 import { act, agents, leaf, post, tilde } from './bridge'
 import { Icon } from './icons'
@@ -41,13 +41,42 @@ function resolveIdentity(model: string | undefined, agent: Vendor): ProviderIden
   return { provider: agents[agent], glyph: '◆', color: '#9c9790', tone: 'Neutral' }
 }
 
-function normalizeEffort(effort: string | undefined): { label: string; overdrive: boolean; quiet: boolean } {
+interface EffortMeta {
+  label: string
+  level: number
+  total: number
+  overdrive: boolean
+  quiet: boolean
+  color: string
+}
+
+const EFFORT_COLORS = ['#38f2ff', '#ffd426', '#ff4d38', '#ff1e9c'] as const
+
+function normalizeEffort(effort: string | undefined, model?: string): EffortMeta {
   const e = (effort ?? '').trim().toLowerCase()
-  if (!e) return { label: '', overdrive: false, quiet: true }
-  if (e === 'medium') return { label: 'med', overdrive: false, quiet: true }
-  if (e === 'low' || e === 'med') return { label: e, overdrive: false, quiet: true }
-  if (e === 'xhigh' || e === 'max' || e === 'ultra') return { label: e.toUpperCase(), overdrive: true, quiet: false }
-  return { label: e, overdrive: false, quiet: false }
+  if (!e) return { label: '', level: 0, total: 4, overdrive: false, quiet: true, color: '#a39f98' }
+  const isCarbon = (model ?? '').toLowerCase().includes('carbon')
+  if (e === 'low' || e === 'minimal') {
+    return {
+      label: e === 'minimal' ? 'min' : 'low',
+      level: 1,
+      total: isCarbon ? 3 : 4,
+      overdrive: false,
+      quiet: true,
+      color: EFFORT_COLORS[0],
+    }
+  }
+  if (e === 'medium' || e === 'med') {
+    return { label: 'med', level: 2, total: isCarbon ? 3 : 4, overdrive: false, quiet: true, color: EFFORT_COLORS[1] }
+  }
+  if (e === 'high') {
+    return { label: 'high', level: 3, total: isCarbon ? 3 : 4, overdrive: false, quiet: false, color: EFFORT_COLORS[2] }
+  }
+  if (e === 'xhigh' || e === 'extra high' || e === 'extra' || e === 'max' || e === 'ultra') {
+    const label = e === 'extra high' || e === 'extra' ? 'XHIGH' : e.toUpperCase()
+    return { label, level: 4, total: 4, overdrive: true, quiet: false, color: EFFORT_COLORS[3] }
+  }
+  return { label: e, level: 0, total: 4, overdrive: false, quiet: false, color: '#a39f98' }
 }
 
 function formatDurationSec(seconds: number): string {
@@ -130,7 +159,7 @@ export function hideCockpitTooltip(owner?: string) {
 }
 
 function buildTooltip(section: SectionKey, pane: Pane, id: ProviderIdentity, now: number, copied = false): TooltipPayload {
-  const eff = normalizeEffort(pane.effort)
+  const eff = normalizeEffort(pane.effort, pane.model)
   const modelName = pane.model || agents[pane.agent]
 
   if (section === 'session') {
@@ -150,10 +179,15 @@ function buildTooltip(section: SectionKey, pane: Pane, id: ProviderIdentity, now
   }
 
   if (section === 'model') {
+    const reasoningText = eff.label
+      ? eff.level > 0
+        ? `${eff.label.toLowerCase()} (${eff.level}/${eff.total})`
+        : eff.label.toLowerCase()
+      : 'default'
     const rows: TooltipRow[] = [
       { label: 'Provider', value: id.provider, color: id.color },
       { label: 'CLI', value: agents[pane.agent] },
-      { label: 'Reasoning', value: eff.label ? eff.label.toLowerCase() : 'default', color: eff.overdrive ? '#e0c078' : id.color },
+      { label: 'Reasoning', value: reasoningText, color: eff.level > 0 ? eff.color : id.color },
       { label: 'State', value: paneLabel(pane) },
     ]
     if (pane.conversation) {
@@ -296,9 +330,9 @@ function buildTooltip(section: SectionKey, pane: Pane, id: ProviderIdentity, now
 
 export function PaneCockpit({ pane, active }: { pane: Pane; active: boolean }) {
   const id = resolveIdentity(pane.model, pane.agent)
-  const eff = normalizeEffort(pane.effort)
+  const eff = normalizeEffort(pane.effort, pane.model)
   const modeLabel = formatMode(pane.mode)
-  const showPosture = needsInput(pane) || hasFailure(pane) || !!modeLabel || pane.sandbox !== undefined || pane.workers > 0 || (pane.tasks ?? 0) > 0
+  const showPosture = needsInput(pane) || !!modeLabel || pane.sandbox !== undefined || pane.workers > 0 || (pane.tasks ?? 0) > 0
   const showCost = pane.costUsd !== undefined && pane.costUsd > 0
   const ownerId = `cockpit:${pane.id}`
 
@@ -401,7 +435,7 @@ export function PaneCockpit({ pane, active }: { pane: Pane; active: boolean }) {
           <AgentSprite
             agent={pane.agent}
             model={pane.model}
-            status={pane.status}
+            status={effectiveStatus(pane)}
             reason={pane.attentionReason}
             stale={pane.stale}
             size={16}
@@ -410,8 +444,23 @@ export function PaneCockpit({ pane, active }: { pane: Pane; active: boolean }) {
           />
           <span className="cockpit-name truncate">{modelName}</span>
           {eff.label && (
-            <span className={eff.overdrive ? 'cockpit-prism' : 'cockpit-effort' + (eff.quiet ? ' quiet' : '')}>
-              {eff.label}
+            <span className="cockpit-effort-wrap" data-level={eff.level || undefined}>
+              {eff.level > 0 && (
+                <span className={'cockpit-bars' + (eff.overdrive ? ' is-overdrive' : '')} aria-hidden="true">
+                  {Array.from({ length: eff.total }, (_, i) => (
+                    <i
+                      key={i}
+                      className={'cockpit-bar bar-' + (i + 1) + (i < eff.level ? ' is-on' : '')}
+                    />
+                  ))}
+                </span>
+              )}
+              <span
+                className={eff.overdrive ? 'cockpit-prism' : 'cockpit-effort' + (eff.quiet ? ' quiet' : '')}
+                style={eff.overdrive || eff.level === 0 ? undefined : { color: eff.color }}
+              >
+                {eff.label}
+              </span>
             </span>
           )}
         </div>
@@ -435,7 +484,6 @@ export function PaneCockpit({ pane, active }: { pane: Pane; active: boolean }) {
         {showPosture && (
           <div className="cockpit-hit cockpit-posture" onMouseEnter={enter('posture')} onMouseLeave={leave}>
             {needsInput(pane) && <span className="cockpit-flag is-input">input</span>}
-            {hasFailure(pane) && <span className="cockpit-flag is-failure">failed</span>}
             {modeLabel && (
               <span className={'cockpit-flag' + (modeLabel === 'auto' ? ' is-auto' : '')}>
                 {modeLabel}

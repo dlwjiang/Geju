@@ -9,8 +9,8 @@ import { Icon, Tool } from './icons'
 import { AgentSprite } from './agent-sprite'
 import { noticeInk } from './completion'
 import { Rail } from './rail'
-import { paneLabel, paneSignal, paneSummary } from './strips'
-import { AttentionDot } from './attention'
+import { effectiveStatus, paneLabel, paneSignal, paneSummary } from './strips'
+import { AttentionDot, syncPulse } from './attention'
 import { usePaneDrag } from './pane-drag'
 import { Preferences } from './panels'
 import { ChiefDeck } from './chief-deck'
@@ -144,7 +144,11 @@ function Split({node,byID,active,tracks}:{node:Tree;byID:Map<string,Pane>;active
   const ref = React.useRef<HTMLDivElement>(null)
   const [editingBeacon,setEditingBeacon] = React.useState(false)
   const ratio = 'ratio' in node ? node.ratio : undefined
+  const leafPane = 'children' in node ? undefined : byID.get(node.tabs[node.tab])
+  const leafStatus = leafPane ? effectiveStatus(leafPane) : undefined
+  const leafPulsing = leafStatus === 'running' || leafStatus === 'swarm'
   React.useLayoutEffect(()=>{ ref.current?.style.removeProperty('--preview') },[ratio])
+  React.useLayoutEffect(()=>{ if (leafPulsing) syncPulse(ref.current) },[leafPulsing])
   if ('children' in node) {
     const track = tracks.get(node.key)!
     const style = {'--ratio':node.ratio*100+'%', '--min':track.min+'px', '--end':track.end+'px','--gap':gap+'px'} as React.CSSProperties
@@ -154,39 +158,37 @@ function Split({node,byID,active,tracks}:{node:Tree;byID:Map<string,Pane>;active
       <Split key={node.children[1].key} node={node.children[1]} byID={byID} active={active} tracks={tracks}/>
     </div>
   }
-  const pane = byID.get(node.tabs[node.tab])!
-  const hasBeacon = Boolean(pane.hue || pane.label)
+  const pane = leafPane!
+  const paneStatus = leafStatus!
   const hasAgent = pane.agent !== 'shell'
   const singleAgent = hasAgent && node.tabs.length === 1
-  const agentRunning = hasAgent && (pane.status === 'running' || pane.status === 'swarm')
+  const agentRunning = hasAgent && (paneStatus === 'running' || paneStatus === 'swarm')
   const groupHasAgent = node.tabs.some(id => byID.get(id)?.agent !== 'shell')
   const displayTitle = pane.title || agents[pane.agent]
   const summary = singleAgent ? paneSummary(pane, displayTitle) : ''
   const showBeacon = groupHasAgent
-  return <div className={'leaf'+(pane.id===active?' active':'')+(hasAgent?' has-agent':'')+(singleAgent?' single-agent':'')+(agentRunning?' agent-running':'')} data-group={node.key} data-hue={hasAgent ? (pane.hue || undefined) : undefined} data-agent-group={groupHasAgent ? 'true' : undefined}>
-    <div className="tab-row">
+  return <div ref={ref} className={'leaf'+(pane.id===active?' active':'')+(hasAgent?' has-agent':'')+(singleAgent?' single-agent':'')+(agentRunning?' agent-running':'')} data-group={node.key} data-hue={hasAgent ? (pane.hue || undefined) : undefined} data-agent-group={groupHasAgent ? 'true' : undefined}>
+    <div className="tab-row" onContextMenu={showBeacon ? e=>{ e.preventDefault(); e.stopPropagation(); setEditingBeacon(true) } : undefined}>
       <span className="pane-grip" data-stack="" data-move={pane.id}
         title="Drag the entire pane. Drop in the center to swap, or at an edge to split."/>
       {editingBeacon && showBeacon ? (
         <BeaconEditor key={node.key} pane={pane} close={()=>setEditingBeacon(false)}/>
       ) : <>
-        {showBeacon && <button type="button" className={'pane-beacon'+(hasBeacon?' set':'')} data-hue={pane.hue || undefined}
+        {showBeacon && pane.label && <button type="button" className="pane-beacon set" data-hue={pane.hue || undefined}
           onClick={e=>{ e.stopPropagation(); setEditingBeacon(true) }}
-          title={hasBeacon ? `Beacon: ${pane.label || pane.hue} — click to edit` : 'Set pane color & label'}>
-          <i className={'beacon-dot'+(hasBeacon?'':' empty')}/>
-          {pane.label && <span className="beacon-label truncate">{pane.label}</span>}
+          title={`Beacon: ${pane.label} — click to edit`}>
+          <span className="beacon-label truncate">{pane.label}</span>
         </button>}
-        {showBeacon && !singleAgent && <i className="tab-sep" aria-hidden="true"/>}
+        {showBeacon && pane.label && !singleAgent && <i className="tab-sep" aria-hidden="true"/>}
         <div className="tabs" role="tablist" aria-label="Terminals">{node.tabs.map(id=>{
           const p = byID.get(id)!
+          const pStatus = effectiveStatus(p)
           const pTitle = p.title || agents[p.agent]
-          return <button className={'tab '+p.status+(id===pane.id?' picked':'')} key={id}
+          return <button className={'tab '+pStatus+(id===pane.id?' picked':'')} key={id}
             data-signal={paneSignal(p)} data-move={id} role="tab" aria-selected={id===pane.id} onClick={()=>act('select',p)}
             onDoubleClick={()=>act('rename',p)} title={pTitle+' · '+paneLabel(p)+'\n'+tilde(p.cwd)}>
             {!singleAgent && node.tabs.length > 1 && <i className="tab-dot" aria-hidden="true"/>}
-            {p.agent==='shell'
-              ? <Icon name="terminal" size={14}/>
-              : <AgentSprite agent={p.agent} model={p.model} status={p.status} reason={p.attentionReason} stale={p.stale} size={14} calmIdle />}
+            <AgentSprite agent={p.agent} model={p.model} status={pStatus} reason={p.attentionReason} stale={p.stale} size={14} calmIdle />
             <span className="truncate">{pTitle}</span>
             <AttentionDot pane={p}/>
           </button>
@@ -195,7 +197,7 @@ function Split({node,byID,active,tracks}:{node:Tree;byID:Map<string,Pane>;active
         <div className="grow pane-header-space" data-stack="" data-move={pane.id} onDoubleClick={()=>act('zoom',pane)}>
           {summary && <span className="pane-summary truncate" title={summary}>{summary}</span>}
         </div>
-        <div data-signal={paneSignal(pane)} className={'leaf-state '+pane.status}><i className="dot"/>{pane.agent!=='shell'||paneSignal(pane)?paneLabel(pane):''}</div>
+        <div data-signal={paneSignal(pane)} className={'leaf-state '+paneStatus}><i className="dot"/>{pane.agent!=='shell'||paneSignal(pane)?paneLabel(pane):''}</div>
       </>}
     </div>
     <div data-pane={pane.id} data-incarnation={pane.incarnation} className="terminal-rect" aria-hidden="true"/>
@@ -220,7 +222,6 @@ function Toolbar({s,w,p}:{s:DesktopSnapshot;w:Space;p:Pane}) {
         <Icon name="right" size={11}/>
         {(p.agent!=='shell' && (p.hue || p.label)) ? (
           <span className="crumb-beacon" data-hue={p.hue || undefined}>
-            <i className="beacon-dot sm"/>
             <span className="truncate">{p.label || agents[p.agent]}</span>
           </span>
         ) : (

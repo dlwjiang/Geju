@@ -193,9 +193,9 @@ test('blocked agents, workers, ready sessions and serving shells have stable pri
   assert.equal(m.blocked,1)
   assert.deepEqual(m.agents.map(row=>row.p.id),['b','d','c','a'])
   const now=ready.changedAt+60_000
-  assert.deepEqual(m.agents.map(row=>statusLabel(row,now)),['approve · 1m','swarm×4 · 1m','running · 1m','ready · 1m'])
+  assert.deepEqual(m.agents.map(row=>statusLabel(row,now)),['approve · 1m','swarm×4 · 1m','running · 1m','ready'])
   assert.deepEqual(m.shells.map(row=>statusLabel(row,now)),[':3000 :5173','shell'])
-  assert.equal(statusLabel(m.agents[3],ready.changedAt+48*3600_000),'ready · 2d')
+  assert.equal(statusLabel(m.agents[3],ready.changedAt+48*3600_000),'ready')
   assert.equal(statusLabel(m.agents[3],now-1),'ready')
   assert.equal(statusLabel(m.agents[2],now-1),'running · 59s')
   assert.deepEqual(plain.ports,[49152,51373,51430])
@@ -223,47 +223,58 @@ test('agent activity and worker counts never create unread badges or reorder pee
   b.workers=0
   assert.equal(paneLabel(b),'Working')
   assert.equal(statusLabel(card(w).agents[1],b.changedAt+60_000),'running · 1m')
+  // background tasks keep an otherwise ready pane in the running state
+  const bg=pane('bg')
+  bg.status='ready'
+  bg.tasks=1
+  const bgCard=card(workspace('w2',[bg]))
+  assert.equal(bgCard.agents[0].status,'running')
+  assert.equal(paneLabel(bg),'Working')
+  assert.equal(statusLabel(bgCard.agents[0],bg.changedAt+10_000),'running · 10s')
 })
 
-test('unread priority is independent of lasting input and failure status',()=>{
-  const input=pane('a'), failed=pane('b'), result=pane('c'), shell=pane('d','shell')
-  const panes=[input,failed,result,shell]
+test('unread priority is independent of lasting input status',()=>{
+  const input=pane('a'), result=pane('b'), shell=pane('c','shell')
+  const panes=[input,result,shell]
   for(const p of panes) p.unread=true
   input.status='approve'
   input.attentionReason='input'
-  failed.outcome=failed.attentionReason='failure'
   result.attentionReason='result'
   result.activityUnread=true
   result.status='done'
   shell.attentionReason='manual'
   shell.status='done'
-  assert.deepEqual(panes.map(paneLabel),['Needs input','Failed','Result ready','Unread'])
+  assert.deepEqual(panes.map(paneLabel),['Needs input','Result ready','Unread'])
   assert.equal(quietActivity(result),false)
   for(const p of panes) {
     assert.equal(attentionSummary(panes).badge,p.attentionReason)
     p.attentionReason=''
     p.unread=false
   }
-  assert.deepEqual(panes.map(paneSignal),['input','failure',undefined,undefined])
+  assert.deepEqual(panes.map(paneSignal),['input',undefined,undefined])
   assert.equal(quietActivity(result),true)
   const summary=attentionSummary(panes)
   assert.equal(summary.unread,0)
   assert.equal(summary.badge,undefined)
-  assert.equal(summary.summary,'1 needs input · 1 failed')
+  assert.equal(summary.summary,'1 needs input')
   const legacy=pane('old')
   legacy.unread=true
   legacy.status='done'
-  assert.equal(statusLabel(card(workspace('w',[legacy])).agents[0],legacy.changedAt+60_000),'done · 1m')
+  assert.equal(statusLabel(card(workspace('w',[legacy])).agents[0],legacy.changedAt+60_000),'done')
+  const finished=pane('res')
+  finished.unread=true
+  finished.status='done'
+  finished.attentionReason='result'
+  assert.equal(statusLabel(card(workspace('w',[finished])).agents[0],finished.changedAt+60_000),'result')
 })
 
-test('timeline distinguishes a real result, failure, input, manual unread and activity during work',()=>{
+test('timeline distinguishes a real result, input, manual unread and activity during work',()=>{
   const base={workspace:'w',surface:'a',agent:'codex',title:'Task',note:''} as const
   const marks:ActivityMark[]=[
     {...base,id:1,at:10,status:'running',attentionReason:'activity'},
     {...base,id:2,at:20,status:'approve',attentionReason:'input'},
-    {...base,id:3,at:30,status:'ready',outcome:'failure'},
-    {...base,id:4,at:40,status:'done',attentionReason:'manual'},
-    {...base,id:5,at:50,status:'done',attentionReason:'result'},
+    {...base,id:3,at:30,status:'done',attentionReason:'manual'},
+    {...base,id:4,at:40,status:'done',attentionReason:'result'},
   ]
-  assert.deepEqual(buildBars(marks,{a:0,b:60}).map(bar=>bar[2]),['active','error','failure','manual','result'])
+  assert.deepEqual(buildBars(marks,{a:0,b:60}).map(bar=>bar[2]),['active','error','manual','result'])
 })

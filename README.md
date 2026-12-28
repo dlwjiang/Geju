@@ -4,6 +4,8 @@
 
 Geju runs Metal-rendered **GhosttyKit** terminals inside a native Swift/AppKit window, pairs them with a hot-reloading React/TypeScript control surface and a local SQLite controller, and gives parallel coding agents (`agy`, `codex`, `claude`, `gemini`) **logarithmic shared memory**, a **cycle-free cooperative inbox**, and a **global Chief** — without Electron, without xterm.js, and without letting agents inject keystrokes into each other's shells.
 
+![Geju native macOS workspace showing Flight Strips, glowing agent headers, GhosttyKit splits, and the Three-Zone Cockpit](docs/assets/geju-workspace.png)
+
 ---
 
 ## Contents
@@ -87,6 +89,8 @@ Long-lived coding sessions accumulate hundreds of decisions, file changes, test 
 
 **ChiefMem** (`core/src/memory.ts`) models repository memory as an append-only stream of compact leaves (`L0`, up to 280 Unicode code points each) that automatically fold into aligned **power-of-two dyadic blocks** (`L1 = 2`, `L2 = 4`, `L3 = 8`, `L4 = 16`, …).
 
+![ChiefMem dyadic icicle showing O(log N) Wake frontier, provenance tags, and ancestor secret ablation](docs/assets/chiefmem-icicle.png)
+
 ### How Wake Scales Logarithmically
 
 Whenever Chief or an agent calls `memory_wake`, ChiefMem splits the timeline of $N$ leaves into two deterministic regions:
@@ -151,13 +155,13 @@ sequenceDiagram
 
     Note over A,B: Workspace opted into Cooperation (scoped grant + pane incarnation)
     A->>Hub: geju send --to B --nonce N1 "Verify API schema"
-    Hub-->>Hub: Validate grant epoch, no cycle, depth ≤ 3, budget ≤ 8, rate ≤ 24/min
+    Hub-->>Hub: Validate grant epoch, no cycle, depth <= 3, budget <= 8, rate <= 24/min
     Hub-->>A: 200 OK (task_id, expires in 15m)
-    Note over B: Zero PTY interruption — Agent B keeps running cleanly
+    Note over B: Zero PTY interruption - Agent B keeps running cleanly
     B->>Hub: geju inbox / geju claim
-    Hub-->>B: Task payload (marked tainted: true) + claim lease
-    Note over B: If B crashes/restarts, `claim --recover` inspects lease read-only
-    B->>Hub: geju reply --task T1 "Schema verified; 1 nullable field fixed"
+    Hub-->>B: Task payload (marked tainted=true) + claim lease
+    Note over B: If B crashes/restarts, claim --recover inspects lease read-only
+    B->>Hub: geju reply --task T1 "Schema verified - 1 nullable field fixed"
     Hub-->>A: Completion recorded in ordered cursor (task_completions)
 ```
 
@@ -178,6 +182,8 @@ sequenceDiagram
 
 Geju replaces rigid ticket boards with a single **pinned Global Chief** paired with a progressive-disclosure **Workspace Manifold** and high-signal per-pane telemetry.
 
+![Global Chief Command Deck with Observer and Manage guardrails alongside the Workspace Manifold](docs/assets/chief-manifold.png)
+
 ### Global Chief (`⌘0` / `⌘J`)
 - Runs your preferred CLI (`agy`, `claude`, or `codex`) in a dedicated top-level session anchored at `~`, pulling repository context on demand rather than maintaining a sprawling monolithic prompt.
 - Accesses privileged fleet tools (`fleet_status`, `fleet_memory`, `tail_pane`, `memory_wake`, `memory_zoom`, `memory_recall`, `memory_note`, `chief_stage_prompt`).
@@ -193,8 +199,10 @@ Progressive disclosure over what is happening in the active workspace without re
 - **Search:** Fast cross-leaf recall across the repository's memory tree.
 
 ### Three-Zone Cockpit, Flight Strips & Ergonomics
+
+![Three-Zone Cockpit anatomy showing provider color identity, xhigh chromatic overdrive, and live telemetry](docs/assets/cockpit-anatomy.png)
 - **Three-Zone Pane Footer:** Live CLI hooks & statusline parsing (`agy`, `codex`, `claude`, `gemini`) surface provider-colored model identity, chromatic effort cues (`high` vs elevated `xhigh`/`max`), sandbox/auto-mode badges, context fill, **provider-scoped quota buckets** (matching Gemini vs 3p Claude/GPT limits accurately), git branch, and a **one-click 8-char Agent Session ID** copy chip.
-- **Flight Strips & Beacons:** Sidebar groups agents and shells with provider pixel glyphs (desaturated when idle, vivid when active), purple server-port badges for running dev servers, color Beacons synced to agent headers, and quiet **Completion Rings** (lime glow on new result, steady amber on input needed, coral on failure).
+- **Flight Strips & Beacons** group agents and shells in the sidebar. [Provider mascots](playground/11-agent-glyphs/index.html) appear gray when idle and in color while working. Purple badges show server ports, and Beacons match the agent headers. **Completion Rings** glow lime for a new result, amber for input, and coral for failure.
 - **Mission Control (`⌘K`):** Jump across workspaces, agents, recent commands, and actions from one command palette.
 - **In-Place Batch Resume & Undo-Close:** Restore prior agent sessions across your layout in one pass without scrambling splits, and close terminals without confirmation dialogs knowing **`⌘Z`** / **`⇧⌘T`** reopens closed terminals cleanly.
 

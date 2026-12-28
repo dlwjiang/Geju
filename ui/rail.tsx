@@ -3,8 +3,8 @@ import type { DesktopSnapshot, Space, Vendor } from '../protocol/types.ts'
 import { AgentSprite } from './agent-sprite'
 import { act, agents, post, tilde, title } from './bridge'
 import { Icon, Tool } from './icons'
-import { attentionSummary, card, paneLabel, paneSignal, quietActivity, statusLabel, stripName, type Row } from './strips'
-import { AttentionDot, WorkerTick } from './attention'
+import { attentionSummary, card, effectiveStatus, paneLabel, paneSignal, quietActivity, statusLabel, stripName, type Row } from './strips'
+import { AttentionDot, syncPulse, WorkerTick } from './attention'
 import { RailMenu, type Menu } from './rail-menu'
 import { useReorder } from './reorder'
 
@@ -18,28 +18,30 @@ function Path({text}:{text:string}) {
 
 function FlightStrip({row,root,now,active,workspaceId,menu}:{row:Row;root:string;now:number;active:boolean;workspaceId:string;menu:(popup:Menu)=>void}) {
   const {p,status,path}=row
+  const stripRef=React.useRef<HTMLDivElement>(null)
+  const pulsing=status==='running' || status==='swarm'
+  React.useLayoutEffect(()=>{ if (pulsing) syncPulse(stripRef.current) },[pulsing])
   const name=stripName(p,root,agents[p.agent])
   const telem=[p.model,p.mode,p.contextPct!==undefined?`${p.contextPct}% ctx`:'',p.quotaPct!==undefined?`${p.quotaPct}% quota`:''].filter(Boolean).join(' · ')
   const signal=paneSignal(p)
   const hint=[paneLabel(p),quietActivity(p)?'New terminal activity':'',p.resumable?`Saved ${agents[p.resumable as Vendor] || p.resumable} session — right-click to resume, or use Resume all`:'',p.label?`#${p.label}`:'',name,telem,p.questions[0] || p.notice,tilde(p.cwd)].filter(Boolean).join('\n')
   const isAgent=p.agent!=='shell'
-  return <div className={'strip '+status+(active?' current':'')} data-strip={p.id} data-signal={signal} data-hue={isAgent ? (p.hue || undefined) : undefined}
+  return <div ref={stripRef} className={'strip '+status+(active?' current':'')} data-strip={p.id} data-signal={signal} data-hue={isAgent ? (p.hue || undefined) : undefined}
     onContextMenu={e=>{
       e.preventDefault()
       e.stopPropagation()
       menu({kind:'pane',workspaceId,paneId:p.id,x:e.clientX,y:e.clientY})
     }}>
-    <button className="strip-body" onClick={()=>act('select',p)} onDoubleClick={()=>act('rename',p)}
+    <button className="strip-body" onClick={()=>act('select',p,{preserveUnread:!active})} onDoubleClick={()=>act('rename',p)}
       title={hint} aria-current={active?'true':undefined}>
       <AgentSprite agent={p.agent} model={p.model} status={status} reason={p.attentionReason} stale={p.stale} size={14} calmIdle />
       <AttentionDot pane={p} quietOnly={signal!=='manual' || status==='done'}/>
-      {isAgent && p.hue && <i className="beacon-dot xs" data-hue={p.hue}/>}
       {isAgent && p.label && <span className="strip-beacon" data-hue={p.hue || undefined}>{p.label}</span>}
       <span className={'strip-name truncate'+(p.agent==='shell'?' mono':'')}>{name}</span>
       {path && <Path text={path}/>}
       <span className="grow"/>
       <span className="pill">{p.resumable && <Icon name="retry" size={10}/>}<WorkerTick count={p.workers}>
-        {statusLabel(row,now)}{p.workers>0 && status!=='swarm' ? ' · '+p.workers+'w' : ''}
+        {statusLabel(row,now)}{p.workers>0 && status!=='swarm' ? ' · '+p.workers+'w' : ''}{(p.tasks??0)>0 ? ' · '+p.tasks+'bg' : ''}
       </WorkerTick></span>
       <i className="focus-mark"/>
     </button>
@@ -48,12 +50,13 @@ function FlightStrip({row,root,now,active,workspaceId,menu}:{row:Row;root:string
 
 type CardProps = {
   w:Space; index:number; now:number; active:boolean; modern:boolean; editing:boolean
-  edit:(id:string)=>void; menu:(popup:Menu)=>void
+  edit:(id:string)=>void; menu:(popup:Menu)=>void; onLayout:()=>void
 }
-function WorkspaceRow({w,index,now,active,modern,editing,edit,menu}:CardProps) {
+function WorkspaceRow({w,index,now,active,modern,editing,edit,menu,onLayout}:CardProps) {
   const m=React.useMemo(()=>card(w),[w])
   const [fold,setFold]=React.useState(false)
   React.useLayoutEffect(()=>{ if (active) setFold(false) },[active,w.active])
+  React.useLayoutEffect(()=>{ onLayout() },[fold,onLayout])
   const here=w.panes.find(p=>p.id===w.active)!
   const wsResumable=w.panes.filter(p=>p.agent==='shell' && !!p.resumable).length
   const rename=()=>modern?edit(w.id):post('workspaceName',{target:w.id})
@@ -71,7 +74,7 @@ function WorkspaceRow({w,index,now,active,modern,editing,edit,menu}:CardProps) {
       }}/>
   </section>
   return <section className={'workspace'+state+(fold?' folded':'')} data-signal={m.badge} aria-label={title(w)} data-space={w.id} data-index={index} data-pinned={w.pinned}
-    onClick={e=>{ if (!(e.target as HTMLElement).closest('button')) act('select',here) }}
+    onClick={e=>{ if (!(e.target as HTMLElement).closest('button')) act('select',here,{preserveUnread:true}) }}
     onContextMenu={e=>{
       e.preventDefault()
       menu({kind:'workspace',id:w.id,x:e.clientX,y:e.clientY})
@@ -81,14 +84,14 @@ function WorkspaceRow({w,index,now,active,modern,editing,edit,menu}:CardProps) {
         aria-label={(fold?'Expand ':'Collapse ')+title(w)} onClick={()=>setFold(!fold)}>
         <span>{index+1}</span><Icon name={fold?'right':'down'} size={13}/>
       </button>
-      <button className="project-heading" onClick={()=>act('select',here)} onDoubleClick={rename}
+      <button className="project-heading" onClick={()=>act('select',here,{preserveUnread:true})} onDoubleClick={rename}
         title={title(w)+(index<9?'  ⌘'+(index+1):'')+'\n'+tilde(w.home)} aria-current={active?'true':undefined}>
         <span className="project-name">
           {w.pinned && <Icon name="pin" size={11}/>}
           <b className="truncate">{title(w)}</b>
           {!!m.unread && <span className="badge signal" title={m.summary} aria-label={m.summary}>{m.unread}</span>}
-          {!m.unread && (m.blocked>0 || m.failed>0) && (
-            <span className="workspace-status" data-signal={m.blocked?'input':'failure'} title={m.summary}>{m.blocked?'input':'failed'}</span>
+          {!m.unread && m.blocked>0 && (
+            <span className="workspace-status" data-signal="input" title={m.summary}>input</span>
           )}
           {!m.root && m.branch && <span className="project-branch truncate">{m.branch}</span>}
         </span>
@@ -117,13 +120,17 @@ export function Rail({s,w}:{s:DesktopSnapshot;w:Space}) {
   const [popup,menu]=React.useState<Menu|null>(null)
   const [editing,edit]=React.useState('')
   const scroll=React.useRef<HTMLDivElement>(null)
+  const focusRail=React.useRef<HTMLElement>(null)
+  const focusVisible=React.useRef(false)
+  const lastSelection=React.useRef('')
+  const lastPos=React.useRef({x:0,y:0,h:14})
   const filter=query.trim().toLowerCase()
   const orderKey=s.workspaces.map(space=>space.id).join(',')
   const reorder=useReorder(!!filter || !!editing, orderKey)
   const fleet=s.workspaces.flatMap(space=>space.panes)
   const resumableTotal=fleet.filter(p=>p.agent==='shell' && !!p.resumable).length
-  const {unread,blocked:fleetBlocked,failed:fleetFailed,summary,badge}=attentionSummary(fleet)
-  const fleetRunning=fleet.filter(p=>p.status==='running'||p.status==='swarm').length
+  const {unread,blocked:fleetBlocked,summary,badge}=attentionSummary(fleet)
+  const fleetRunning=fleet.filter(p=>{ const st=effectiveStatus(p); return st==='running'||st==='swarm' }).length
   const chiefDeck=s.chiefDeck
   const chiefSelected=s.mode==='chief'
   const chiefStaged=chiefDeck?.staged.length ?? 0
@@ -132,14 +139,54 @@ export function Rail({s,w}:{s:DesktopSnapshot;w:Space}) {
   const modern=!!s.navigation
   const closeFilter=()=>{setFiltering(false);setQuery('')}
   const toggleMenu=(kind:'new'|'agents')=>menu(popup?.kind===kind?null:{kind})
-  // Second precision is only visible for the first minute of a live turn.
+  // Second precision is only visible for the first minute of a live or blocked turn.
   const seconds=s.workspaces.map(space=>space.panes.some(p=>
-    ['running','swarm','approve','done'].includes(p.status) && now-(p.changedAt || p.created)<60_000))
+    ['running','swarm','approve'].includes(effectiveStatus(p)) && now-(p.changedAt || p.created)<60_000))
   const fast=seconds.includes(true)
   React.useEffect(()=>{
     const timer=setInterval(()=>setNow(Date.now()),fast?1000:15000)
     return ()=>clearInterval(timer)
   },[fast])
+  const syncFocusMark=React.useCallback((animate:boolean)=>{
+    const container=scroll.current, el=focusRail.current
+    if (!container || !el) return
+    const mark=container.querySelector<HTMLElement>('.strip.current .focus-mark')
+    if (!mark) {
+      el.style.opacity='0'
+      focusVisible.current=false
+      return
+    }
+    const cRect=container.getBoundingClientRect()
+    const mRect=mark.getBoundingClientRect()
+    if (mRect.width===0 && mRect.height===0) {
+      el.style.opacity='0'
+      focusVisible.current=false
+      return
+    }
+    const x=Math.round((mRect.left-cRect.left+container.scrollLeft)*2)/2
+    const y=Math.round((mRect.top-cRect.top+container.scrollTop)*2)/2
+    const h=Math.round(mRect.height) || 14
+    const color=getComputedStyle(mark).color
+    const posChanged=lastPos.current.x!==x || lastPos.current.y!==y || lastPos.current.h!==h
+    if (!focusVisible.current || (posChanged && !animate)) {
+      el.style.transition='none'
+      el.style.transform=`translate3d(${x}px,${y}px,0)`
+      el.style.height=`${h}px`
+      el.style.backgroundColor=color
+      void el.offsetWidth
+      el.style.removeProperty('transition')
+      el.style.opacity='1'
+    } else {
+      el.style.transform=`translate3d(${x}px,${y}px,0)`
+      el.style.height=`${h}px`
+      el.style.backgroundColor=color
+      el.style.opacity='1'
+    }
+    lastPos.current={x,y,h}
+    focusVisible.current=true
+  },[])
+  const snapFocusMark=React.useCallback(()=>syncFocusMark(false),[syncFocusMark])
+  const selectionKey=chiefSelected?'':`${s.current}:${s.active}`
   React.useLayoutEffect(()=>{closeFilter();menu(null);edit('')},[s.active])
   React.useLayoutEffect(()=>{
     if (query) return
@@ -148,6 +195,18 @@ export function Rail({s,w}:{s:DesktopSnapshot;w:Space}) {
     const item=row && row.clientHeight <= (scroll.current?.clientHeight || 0) ? row : node
     item?.scrollIntoView({block:'nearest'})
   },[s.active,chiefSelected,query])
+  React.useLayoutEffect(()=>{
+    const animate=selectionKey!==lastSelection.current && lastSelection.current!==''
+    lastSelection.current=selectionKey
+    syncFocusMark(animate)
+  },[selectionKey,orderKey,query,editing,resumableTotal,s.workspaces,syncFocusMark])
+  React.useEffect(()=>{
+    const container=scroll.current
+    if (!container || typeof ResizeObserver==='undefined') return
+    const observer=new ResizeObserver(()=>syncFocusMark(false))
+    observer.observe(container)
+    return ()=>observer.disconnect()
+  },[syncFocusMark])
   return <aside className="rail" aria-label="Workspaces">
     <div className={'rail-tools'+(modern?'':' legacy')} data-titlebar>
       {modern && <Tool name="sidebar" label="Hide sidebar  ⌘B" size={18} hit={()=>post('sidebar')}/>}
@@ -169,12 +228,13 @@ export function Rail({s,w}:{s:DesktopSnapshot;w:Space}) {
     {filtering && <div className="rail-search"><Icon name="search" size={14}/><input autoFocus spellCheck={false}
       placeholder="Filter workspaces" aria-label="Filter workspaces" value={query} onChange={e=>setQuery(e.target.value)}
       onKeyDown={e=>{
-        if (e.key==='Escape') { closeFilter();act('select',w.panes.find(p=>p.id===w.active)!) }
+        if (e.key==='Escape') { closeFilter();act('select',w.panes.find(p=>p.id===w.active)!,{preserveUnread:true}) }
         if (e.key==='Enter' && !e.nativeEvent.isComposing) scroll.current?.querySelector<HTMLButtonElement>('.project-heading')?.click()
       }}/>
       <Tool name="close" size={13} label="Close filter" hit={closeFilter}/>
     </div>}
     <div ref={scroll} className="spaces" {...reorder}>
+      <i ref={focusRail} className="focus-rail-mark" aria-hidden="true"/>
       {!filter && (
         <>
           {!(s.setup?.open && s.setup.firstRun) && <button
@@ -210,7 +270,6 @@ export function Rail({s,w}:{s:DesktopSnapshot;w:Space}) {
               <span className="chief-pill">{s.workspaces.length} repos</span>
               {fleetRunning > 0 && <span className="chief-pill hot">{fleetRunning} working</span>}
               {fleetBlocked > 0 && <span className="chief-pill alert">{fleetBlocked} input</span>}
-              {fleetFailed > 0 && <span className="chief-pill failure">{fleetFailed} failed</span>}
               {chiefStaged > 0 && <span className="chief-pill staged">{chiefStaged} staged</span>}
             </div>
           </button>}
@@ -234,7 +293,7 @@ export function Rail({s,w}:{s:DesktopSnapshot;w:Space}) {
           if (!text.join(' ').toLowerCase().includes(filter)) return null
         }
         return <MemoRow key={space.id} w={space} index={i} active={!chiefSelected && space.id===s.current} modern={modern}
-          now={seconds[i]?now:Math.floor(now/15000)*15000} editing={editing===space.id} edit={edit} menu={menu}/>
+          now={seconds[i]?now:Math.floor(now/15000)*15000} editing={editing===space.id} edit={edit} menu={menu} onLayout={snapFocusMark}/>
       })}
       {filter && <span className="no-matches">No matching workspaces</span>}
     </div>

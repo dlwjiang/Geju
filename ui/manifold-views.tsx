@@ -1,7 +1,7 @@
 import * as React from 'react'
 import type { ActivityMark as SignalPoint, DesktopSnapshot, Pane, Space } from '../protocol/types.ts'
 import { AgentSprite } from './agent-sprite'
-import { actionable, attentionSummary, hasFailure, needsInput, paneLabel, paneSignal } from './strips'
+import { actionable, attentionSummary, effectiveStatus, needsInput, paneLabel, paneSignal } from './strips'
 import { AttentionDot } from './attention'
 import { CodexBrief } from './codex-brief'
 import { act, agents, post, states, tilde, title } from './bridge'
@@ -79,7 +79,6 @@ function laneName(lane:Lane) {
 
 function activityLabel(mark:SignalPoint) {
   const kind=markKind(mark.status,mark)
-  if (kind==='failure') return 'Failed'
   if (kind==='result') return 'Result ready'
   if (kind==='manual') return 'Marked unread'
   if (kind==='error') return 'Needs input'
@@ -191,7 +190,7 @@ export function BriefingTab({
     const list = spaces.map(ws => {
       const { points:wsSignals, lanes } = groups.get(ws.id)!
       const agentPanes = ws.panes.filter(p => p.agent !== 'shell')
-      const running = agentPanes.filter(p => p.status === 'running' || p.status === 'swarm')
+      const running = agentPanes.filter(p => { const st = effectiveStatus(p); return st === 'running' || st === 'swarm' })
       const summary = attentionSummary(ws.panes)
       const stateChanges = wsSignals.filter(mark => mark.attentionReason!=='activity')
       const latestAt = Math.max(
@@ -200,7 +199,7 @@ export function BriefingTab({
         ...stateChanges.map(pt => pt.at)
       )
       const score =
-        summary.blocked * 40 + summary.failed * 30 +
+        summary.blocked * 40 +
         running.length * 25 +
         summary.unread * 15 +
         (stateChanges.some(pt => pt.at >= range.a) ? 10 : 0)
@@ -212,11 +211,10 @@ export function BriefingTab({
   }, [spaces, groups, range.a, order])
 
   const totalRunning = spaces.reduce(
-    (n, ws) => n + ws.panes.filter(p => p.status === 'running' || p.status === 'swarm').length,
+    (n, ws) => n + ws.panes.filter(p => { const st = effectiveStatus(p); return st === 'running' || st === 'swarm' }).length,
     0
   )
   const totalBlocked = chapters.reduce((n,c) => n+c.summary.blocked,0)
-  const totalFailed = chapters.reduce((n,c) => n+c.summary.failed,0)
   const openMemory = (workspace:string) => {
     if (workspace!==scopeWs?.id) onScope(workspace)
     onSelectTab('memory')
@@ -264,7 +262,7 @@ export function BriefingTab({
           </button>
           <span className="grow" />
           <span className="mono-meta">
-            {totalRunning} active{totalBlocked > 0 ? ` · ${totalBlocked} need input` : ''}{totalFailed > 0 ? ` · ${totalFailed} failed` : ''}
+            {totalRunning} active{totalBlocked > 0 ? ` · ${totalBlocked} need input` : ''}
           </span>
         </div>
         <div className="brief-axis">
@@ -280,8 +278,10 @@ export function BriefingTab({
           const totals = counts.get(ws.id)
           const highlights = [...agentPanes]
             .sort((a, b) => {
-              const rank = (p: Pane) =>
-                needsInput(p) ? 5 : hasFailure(p) ? 4 : p.status === 'running' || p.status === 'swarm' ? 3 : actionable(p) ? 2 : 1
+              const rank = (p: Pane) => {
+                const st = effectiveStatus(p)
+                return needsInput(p) ? 4 : st === 'running' || st === 'swarm' ? 3 : actionable(p) ? 2 : 1
+              }
               return rank(b) - rank(a) || (b.changedAt || b.created) - (a.changedAt || a.created)
             })
             .slice(0, scopeWs ? 8 : 3)
@@ -301,7 +301,6 @@ export function BriefingTab({
                     {!scopeWs && <Icon name="right" size={12} />}
                   </button>
                   {summary.blocked > 0 && <span className="m-flag is-input">{summary.blocked} input</span>}
-                  {summary.failed > 0 && <span className="m-flag is-failure">{summary.failed} failed</span>}
                   {running.length > 0 && <span className="m-flag is-working">{running.length} working</span>}
                   {summary.results > 0 && <span className="m-flag is-result">{summary.results} result{summary.results===1?'':'s'}</span>}
                   {summary.manual + summary.legacy > 0 && <span className="m-flag is-blue">{summary.manual + summary.legacy} unread</span>}
@@ -316,11 +315,10 @@ export function BriefingTab({
                       const detail = p.questions[0] || p.notice || paneTelem(p)
                       return (
                         <div key={p.id} className="m-highlight-row">
-                          <button className="m-highlight" onClick={() => act('select', p)} title={`Jump to ${paneName(p)}`}>
+                          <button className="m-highlight" data-hue={p.agent !== 'shell' ? (p.hue || undefined) : undefined} onClick={() => act('select', p)} title={`Jump to ${paneName(p)}`}>
                             <AgentSprite agent={p.agent} model={p.model} status={p.status} reason={p.attentionReason} stale={p.stale} size={14} calmIdle />
                             <AttentionDot pane={p} quietOnly/>
-                            {p.hue && <i className="beacon-dot xs" data-hue={p.hue} />}
-                            {p.label && <span className="strip-beacon" data-hue={p.hue || undefined}>{p.label}</span>}
+                            {p.agent !== 'shell' && p.label && <span className="strip-beacon" data-hue={p.hue || undefined}>{p.label}</span>}
                             <span className="m-summary-copy">
                               <b>{paneName(p)}</b> <span className="signal-label" data-signal={paneSignal(p)}>{paneLabel(p)}</span>{detail && ' · '+clip(detail, 130)}
                             </span>
@@ -848,23 +846,24 @@ export function TimelineTab({
                     const { pane:p, points:pSignals } = lane
                     const inWin = pSignals.some((pt,i) => endOfMark(pSignals,i) >= activeRange.a && pt.at <= activeRange.b)
                     const atCur = cursor !== undefined ? findLastItem(pSignals, pt => pt.at <= cursor) : undefined
+                    const st = p ? effectiveStatus(p) : undefined
                     const hot = cursor === undefined
-                      ? p && (p.status === 'running' || p.status === 'swarm' || p.status === 'approve')
+                      ? st === 'running' || st === 'swarm' || st === 'approve'
                       : atCur && ['active','error'].includes(markKind(atCur.status,atCur))
                     return (
                       <div key={lane.key} className={'tl-lane' + (hot ? ' hot' : '') + (!inWin ? ' dim' : '')}>
                         <button
                           className="tl-lane-name"
+                          data-hue={p && p.agent !== 'shell' ? (p.hue || undefined) : undefined}
                           title={p ? `Jump to ${paneName(p)} (${tilde(p.cwd)})` : 'Historical session'}
                           disabled={!p}
                           onClick={() => p && act('select', p)}
                         >
                           {p && cursor===undefined ? (
-                            <AgentSprite agent={p.agent} model={p.model} status={p.status} reason={p.attentionReason} stale={p.stale} size={14} calmIdle />
+                            <AgentSprite agent={p.agent} model={p.model} status={st!} reason={p.attentionReason} stale={p.stale} size={14} calmIdle />
                           ) : (
                             <i className={'tl-led'+(atCur?' mark-'+markKind(atCur.status,atCur):'')} />
                           )}
-                          {p?.hue && <i className="beacon-dot xs" data-hue={p.hue} />}
                           <span className="tl-lane-text">
                             <span className="truncate">{!p && 'Past · '}{atCur?.title || laneName(lane)}</span>
                             {cursor !== undefined && (
@@ -961,8 +960,6 @@ export function TimelineTab({
         <span>Working</span>
         <i className="tl-key-bar err" />
         <span>Input</span>
-        <i className="tl-key-bar failure" />
-        <span>Failed</span>
         <i className="tl-key-bar result" />
         <span>Result</span>
         <button className="subtle" onClick={() => setRange(whole)}>
@@ -1132,18 +1129,15 @@ export function SearchTab({
         <div className="m-search-list">
           {paneHits.map(({ ws, pane }) => (
             <div key={pane.id} className={'m-search-row ' + pane.status}>
-              <button className="m-search-main" onClick={() => act('select', pane)}>
+              <button className="m-search-main" data-hue={pane.agent !== 'shell' ? (pane.hue || undefined) : undefined} onClick={() => act('select', pane)}>
                 <div className="row">
                   <AgentSprite agent={pane.agent} model={pane.model} status={pane.status} reason={pane.attentionReason} stale={pane.stale} size={14} calmIdle />
                   <AttentionDot pane={pane} quietOnly/>
-                  {pane.label ? (
+                  {pane.agent !== 'shell' && pane.label && (
                     <span className="pv-beacon-chip" data-hue={pane.hue || undefined}>
-                      {pane.hue && <i className="beacon-dot xs" />}
                       {pane.label}
                     </span>
-                  ) : pane.hue ? (
-                    <i className="beacon-dot xs" data-hue={pane.hue} />
-                  ) : null}
+                  )}
                   <b>{paneName(pane)}</b>
                   <span className="mem-tag">{title(ws)}</span>
                   <span className="mono-meta signal-label" data-signal={paneSignal(pane)}>{paneLabel(pane)}</span>

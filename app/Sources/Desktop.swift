@@ -98,7 +98,7 @@ final class Pane {
         }
         let color:CompletionColor
         switch reason {
-        case .input, .failure: color = CompletionColor("coral") ?? preferred
+        case .input: color = CompletionColor("coral") ?? preferred
         case .manual: color = CompletionColor("blue") ?? preferred
         case .result: color = preferred
         case .activity: return
@@ -498,7 +498,7 @@ final class Desktop:NSObject, NSWindowDelegate {
             if !resume.isEmpty { values["GEJU_START_RESUME"] = resume }
         }
         do { try p.view.attach(directory:p.directory,environment:values,command:shellCommand) }
-        catch { p.closed = true; p.notice = error.localizedDescription; p.session.note(.failure); inform(p.notice) }
+        catch { p.closed = true; p.notice = error.localizedDescription; p.session.note(.manual); inform(p.notice) }
     }
 
     static func acceptable(_ path:String) -> Bool {
@@ -717,12 +717,12 @@ final class Desktop:NSObject, NSWindowDelegate {
         return true
     }
 
-    func changed(_ kind:String,_ key:String = "") {
+    func changed(_ kind:String,_ key:String = "", freshAttention:Bool = false) {
         var separated = false
         if let p=panes[key] {
             let scope = key == chiefKey ? nil : layout.spaces.first { $0.tree.all.contains(key) }
             if let scope, briefCapture.reconcile(surface:key,state:p.state,at:nowMs(),workspace:scope.key) { schedule() }
-            if kind == "observation", p.state.unread, p.state.attentionReason == .result, isActivelyFocused(p) {
+            if kind == "observation", freshAttention, p.state.unread, p.state.attentionReason == .result, isActivelyFocused(p) {
                 p.session.ack(p.state.attention)
                 if p.state.activityUnread { p.session.ackActivity(p.state.activity) }
             }
@@ -818,7 +818,7 @@ final class Desktop:NSObject, NSWindowDelegate {
     func maybeNotify(_ p:Pane) {
         guard p.state.adapter != .shell, !p.closed, p.state.unread,
               let reason = p.state.attentionReason,
-              reason == .result || reason == .failure || reason == .input else { return }
+              reason == .result || reason == .input else { return }
         guard notifications.shouldNotify(pane:p.key, attention:p.state.attention) else { return }
         if isActivelyFocused(p) || !layout.resolvedDesktopNotifications {
             notifications.recordSeen(pane:p.key, attention:p.state.attention)
@@ -846,9 +846,6 @@ final class Desktop:NSObject, NSWindowDelegate {
         case .result:
             subtitle = "Done · \(agentName)"
             body = !p.notice.isEmpty ? clean(p.notice, limit:160) : "Finished its turn."
-        case .failure:
-            subtitle = "Failed · \(agentName)"
-            body = !p.notice.isEmpty ? clean(p.notice, limit:160) : "Stopped with an error."
         case .input:
             subtitle = "Needs input · \(agentName)"
             let q = (p.state.presentation()["questions"] as? [String])?.first ?? p.review?.title ?? p.notice
@@ -868,7 +865,7 @@ final class Desktop:NSObject, NSWindowDelegate {
     func updateNotificationBadge() {
         let count = panes.values.reduce(into:0) { total, p in
             guard p.state.adapter != .shell, !p.closed else { return }
-            if p.state.strip == .approve || (p.state.unread && (p.state.attentionReason == .result || p.state.attentionReason == .failure || p.state.attentionReason == .input)) {
+            if p.state.strip == .approve || (p.state.unread && (p.state.attentionReason == .result || p.state.attentionReason == .input)) {
                 total += 1
             }
         }

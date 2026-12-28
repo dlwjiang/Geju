@@ -43,9 +43,7 @@ test('dyadicBlocks and wake form an exact disjoint logarithmic cover for N = 0..
     assert.equal(cursor, n)
   }
 
-  const { s, w, note, cleanMem } = fixture()
-  // fixture() already folds 1 'Needs You' question on pane a; clear first for exact indexing.
-  cleanMem('clear')
+  const { s, w, note } = fixture()
   for (let i = 0; i < 65; i++) {
     note(`Decision #${i}: keep architecture deterministic and bounded`, `n-${i}`)
   }
@@ -222,13 +220,17 @@ test('taint propagates as an OR-semilattice, agents/CLI are scoped and rate-limi
   advance(60_001)
   assert.equal(cli('a', 'memory_note', { text:'CLI after window' }).ok, true)
 
-  // Agent/CLI read tools work when cooperate=true and fail closed when cooperate=false.
+  // Scoped workspace memory works regardless of cooperate toggle, while peer-to-peer
+  // mailbox calls remain strictly gated behind cooperate=true.
   assert.ok((agent('b', 'memory_wake', { budget:800 }).items as unknown[]).length > 0)
   assert.equal((cli('a', 'memory_recall', { query:'Trusted human' }).items as unknown[]).length, 3)
   w.cooperate = false
   fold()
-  assert.throws(() => agent('b', 'memory_wake', {}), /peer_unavailable/)
-  assert.throws(() => cli('a', 'memory_wake', {}), /cooperation_disabled/)
+  assert.ok((agent('b', 'memory_wake', { budget:800 }).items as unknown[]).length > 0)
+  assert.equal((cli('a', 'memory_recall', { query:'Trusted human' }).items as unknown[]).length, 3)
+  assert.throws(() => agent('b', 'peers', {}), /peer_unavailable/)
+  assert.throws(() => agent('b', 'inbox', {}), /peer_unavailable/)
+  assert.throws(() => agent('b', 'send', { surface:'a', text:'ping' }), /peer_unavailable/)
 
   // Phone can append idempotent memoryNote, cannot edit/redact/forget/clean/inspect.
   const p1 = phone('memoryNote', { text:'Note from phone', nonce:'phone-1' })
@@ -476,6 +478,12 @@ test('Proactive COO captures strategic founder directives, synthesizes company p
   const { s, w, fold, desktop, agent, cleanMem } = fixture()
   t.after(() => s.close())
   cleanMem('clear')
+
+  // Ephemeral approval / Needs input prompts belong in the timeline, never ChiefMem.
+  w.panes[0].status = 'approve'
+  w.panes[0].questions = ['Needs your input']
+  fold()
+  assert.equal(s.project(w.id).memory.liveCount, 0)
 
   // Status questions must not pollute ChiefMem.
   desktop('askChief', { text:'What high-level context do you need from me right now?', nonce:'coo-q1' })

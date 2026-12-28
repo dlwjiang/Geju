@@ -1,7 +1,7 @@
 import type { Approval, Task, HostPane } from '../../protocol/types.ts'
 import { type Fields, type Workspace, clean, hash, id, isID, memoryKey, message, record, requireFact, wouldCycle } from './domain.ts'
 import type { Ledger } from './database.ts'
-import { type ChiefMem, QUERY_LIMIT, WAKE_BUDGET_CHARS } from './memory.ts'
+import type { ChiefMem } from './memory.ts'
 
 type Stored = Task & {epoch:string;source:string;incarnation:string;parent:string|null;root:string;depth:number;tainted:number;created:number}
 type Review = Approval & {epoch:string;policy:string;state:string}
@@ -219,26 +219,6 @@ export class Mailbox {
         requireFact(this.db.run("UPDATE tasks SET state='Claimed' WHERE id=? AND state='Pending'",t.id)===1,'already_claimed')
         this.db.run("UPDATE outbox SET state='Claimed',updated=? WHERE id=?",now,t.id)
         return payload
-      }
-      case 'memory_wake': {
-        const budget = args.budget !== undefined && args.budget !== '' ? Number(args.budget) : WAKE_BUDGET_CHARS
-        requireFact(Number.isInteger(budget) && budget >= 200 && budget <= 6400, 'bad_range')
-        const { items, chars } = this.mem.wake(memoryKey(w), budget)
-        return { workspace:w.id, chars, items }
-      }
-      case 'memory_zoom': return { ...this.mem.zoom(memoryKey(w), args.level, args.lo) }
-      case 'memory_recall': {
-        const q = message(args.query, QUERY_LIMIT * 2)
-        return { ...this.mem.recall(memoryKey(w), q, 16) }
-      }
-      case 'memory_note': {
-        const key = memoryKey(w)
-        this.mem.checkAgentRate(key, from.id, now)
-        const leaf = this.mem.note(key, 'agent', args.text, now, {
-          surfaces:[from.id], agents:[from.agent],
-          tickets:typeof args.ticket === 'string' && args.ticket ? [args.ticket] : []
-        })
-        return { ok:true, seq:leaf.seq, revision:leaf.revision, tainted:true }
       }
       default: throw new Error('unsupported_method')
     }

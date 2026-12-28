@@ -143,7 +143,7 @@ struct Launch {
            let count = StatusLine.activeSubagentCount(payload["subagents"]) {
             minimal["subagent_count"] = count
         }
-        if let error = payload["error"], !(error is NSNull) { minimal["error"] = (error as? Bool) ?? true }
+        if Observation.hasError(payload["error"]) { minimal["error"] = true }
         if let call = payload["toolCall"] as? JSON {
             minimal["toolCall"] = ["name":clean(call["name"] as? String ?? ""),"id":clean(call["id"] as? String ?? "")]
         }

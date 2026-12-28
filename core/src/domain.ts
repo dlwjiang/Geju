@@ -96,7 +96,7 @@ export type Live = {workspace: Workspace; pane:HostPane}
 export const statuses:TicketStatus[] = ['Todo','Live','Needs You','Review','Done','Interrupted']
 export function facts(pane:HostPane) {
   const status:TicketStatus = pane.questions.length || pane.status==='approve' ? 'Needs You' :
-    pane.stale || pane.outcome==='failure' ? 'Interrupted' :
+    pane.stale ? 'Interrupted' :
     pane.outcome==='result' && pane.execution==='idle' ? 'Review' :
     pane.workers || pane.execution==='running' || pane.execution==='waiting' ? 'Live' :
     pane.execution==='idle' || pane.unread ? 'Review' : 'Todo'

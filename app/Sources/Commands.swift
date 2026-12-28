@@ -73,13 +73,13 @@ extension Desktop {
         }
     }
 
-    func reveal(_ key:String,_ seen:UInt64? = nil, activity:UInt64? = nil) {
+    func reveal(_ key:String,_ seen:UInt64? = nil, activity:UInt64? = nil, acknowledge shouldAck:Bool = true) {
         let old = layout.visible
         guard layout.select(key) else { return }
         let structural = mode != "terminal" || zoomed || old != layout.visible || searchVisible
         zoomed = false
         mode = "terminal"
-        if let p = focused {
+        if shouldAck, let p = focused {
             acknowledge(p,seen ?? p.state.attention,activity:seen == nil ? p.state.activity : activity)
             notifications.clear(pane:p.key)
         }
@@ -349,7 +349,7 @@ extension Desktop {
 
     func cycle(_ items:[String],_ dir:Int) {
         guard let i = items.firstIndex(of:layout.active) else { return }
-        reveal(items[(i+items.count+dir)%items.count])
+        reveal(items[(i+items.count+dir)%items.count], acknowledge:false)
     }
 
     func perform(_ action:String,_ data:JSON = [:]) {
@@ -435,7 +435,7 @@ extension Desktop {
         case "back","forward":
             if let location = history.step(back:action == "back") {
                 if !chiefKey.isEmpty && location == chiefKey { perform("openChief") }
-                else { reveal(location) }
+                else { reveal(location, acknowledge:false) }
             }
         case "markUnread":
             guard let p = target, !p.state.unread else { return }
@@ -450,9 +450,11 @@ extension Desktop {
             let start = (all.firstIndex(of:layout.active) ?? 0)+1
             let ordered = Array(all.dropFirst(start))+Array(all.prefix(start))
             if let next = ordered.first(where:{panes[$0]?.state.unread == true}) ??
-                ordered.first(where:{panes[$0]?.state.strip == .approve}) { reveal(next) }
+                ordered.first(where:{panes[$0]?.state.strip == .approve}) { reveal(next, acknowledge:false) }
             else { inform("You’re all caught up.") }
-        case "select": reveal(key,UInt64(data["attention"] as? String ?? ""),activity:UInt64(data["activity"] as? String ?? ""))
+        case "select":
+            let preserveUnread = data["preserveUnread"] as? Bool == true
+            reveal(key,UInt64(data["attention"] as? String ?? ""),activity:UInt64(data["activity"] as? String ?? ""),acknowledge:!preserveUnread)
         case "ack":
             if let target { acknowledge(target,UInt64(data["attention"] as? String ?? "") ?? target.state.attention,
                                         activity:UInt64(data["activity"] as? String ?? "")) }
@@ -788,7 +790,7 @@ extension Desktop {
             inform("Copied to clipboard.")
         default:
             if action.hasPrefix("space-"), let n = Int(action.dropFirst(6)), layout.spaces.indices.contains(n) {
-                reveal(layout.spaces[n].active)
+                reveal(layout.spaces[n].active, acknowledge:false)
             }
         }
     }

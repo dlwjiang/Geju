@@ -25,7 +25,7 @@ enum Agent: String, Codable, CaseIterable {
 
 enum Execution: String { case unknown, running, waiting, idle }
 enum Strip: String { case approve, swarm, running, done, ready, unknown, serving, shell }
-enum AttentionReason: String { case result, input, failure, activity, manual }
+enum AttentionReason: String { case result, input, activity, manual }
 struct Request: Equatable {
     let key: String
     let owner: String
@@ -66,6 +66,19 @@ struct Observation {
     }
     var cancelled: Bool {
         ["canceled","cancelled","interrupted","user_interrupt","user_canceled","user_cancelled"].contains(reason.lowercased())
+    }
+
+    static func hasError(_ raw: Any?) -> Bool {
+        guard let value = raw, !(value is NSNull) else { return false }
+        if let b = StatusLine.boolValue(value) { return b }
+        if let s = value as? String {
+            let trimmed = s.trimmingCharacters(in: .whitespacesAndNewlines)
+            return !trimmed.isEmpty && trimmed.lowercased() != "false" && trimmed != "0"
+        }
+        if let n = value as? NSNumber { return n.doubleValue != 0 }
+        if let dict = value as? [String: Any] { return !dict.isEmpty }
+        if let arr = value as? [Any] { return !arr.isEmpty }
+        return true
     }
 
     init(_ event: String, conversation: String = "", turn: String = "", child: String = "",
@@ -135,7 +148,7 @@ struct Observation {
         reason = first(p["terminationReason"],p["termination_reason"])
         if normalized == "interrupt" && reason.isEmpty { reason = "interrupted" }
         fullyIdle = StatusLine.boolValue(p["fullyIdle"] ?? p["fully_idle"])
-        error = p["error"] != nil && !(p["error"] is NSNull) && (p["error"] as? Bool) != false
+        error = Self.hasError(p["error"])
         if event == "stop" && ["error","failure","failed","fatal"].contains(reason.lowercased()) { error = true }
         telemetry = StatusLine.telemetry(p)
     }
@@ -294,7 +307,10 @@ struct SurfaceState {
         guard adapter != .shell, !token.isEmpty, launch == token, o.event != "ignore" else { return false }
         let child = !o.child.isEmpty
         let root = o.root.isEmpty ? (child ? "" : o.conversation) : o.root
-        guard root.isEmpty || conversation.isEmpty || root == conversation else { return false }
+        let switching = !child && !root.isEmpty && !conversation.isEmpty && root != conversation &&
+            (o.event == "start" ||
+             (o.submitted && o.root.isEmpty && execution == .idle && pending.isEmpty && activeWorkers == 0 && backgroundTasks == 0))
+        guard switching || root.isEmpty || conversation.isEmpty || root == conversation else { return false }
         guard !child || (o.child != "root" && !o.child.contains("/")) else { return false }
         let permission = o.event == "ask" || o.event == "answer"
         if permission {
@@ -340,6 +356,7 @@ struct SurfaceState {
         guard adapter != .shell, launch == token, !token.isEmpty, o.child.isEmpty,
               !previousConversations.contains(o.conversation) else { return (false, false) }
         let revisionAtStart = revision
+        let stripAtStart = strip
         let active = StatusLine.activeStates.contains(o.status)
         let startingUp = StatusLine.startupStates.contains(o.status) ||
             (o.status == "authenticating" && o.confirmation != true && execution == .unknown)
@@ -443,7 +460,7 @@ struct SurfaceState {
         let sameConversation = o.conversation.isEmpty || conversation.isEmpty || o.conversation == conversation
         let telemetryChanged = sameConversation && updateTelemetry(o.telemetry,authoritative:true,sequence:sequence,at:time)
         let lifecycleChanged = revision != revisionAtStart
-        if lifecycleChanged { changedAt = time }
+        if lifecycleChanged && (strip != stripAtStart || changedAt == 0) { changedAt = time }
         return (lifecycleChanged, telemetryChanged)
     }
 
@@ -471,9 +488,9 @@ struct SurfaceState {
     var strip: Strip {
         if !pending.isEmpty { return .approve }
         // The caller can have a result while an independent task is still running.
-        if unread && (attentionReason == .result || attentionReason == .failure) { return .done }
+        if unread && attentionReason == .result { return .done }
         if activeWorkers > 0 { return .swarm }
-        if execution == .running || execution == .waiting || (awaitingWorkers && backgroundTasks > taskBaseline) { return .running }
+        if execution == .running || execution == .waiting || backgroundTasks > 0 { return .running }
         if unread { return .done }
         if adapter != .shell { return execution == .idle && !stale ? .ready : .unknown }
         return ports.isEmpty ? .shell : .serving
@@ -524,7 +541,7 @@ struct SurfaceState {
         if reason == .activity { activity &+= 1; return }
         attention &+= 1
         primary = (attention,reason)
-        if reason == .result || reason == .failure { outcome = reason.rawValue }
+        if reason == .result { outcome = reason.rawValue }
     }
     mutating func bind(_ kind: Agent, launch token: String, at time: Int64) {
         guard token != launch || adapter != kind else { return }
@@ -564,14 +581,46 @@ struct SurfaceState {
     }
 
     @discardableResult
+    mutating func endConversation(launch token: String, sequence: UInt64, at time: Int64) -> Bool {
+        guard adapter != .shell, !token.isEmpty, launch == token, sequence > lastRootTime else { return false }
+        let agent = adapter
+        let priorTelemetryTime = lastTelemetryTime
+        bind(.shell, launch: "", at: time)
+        bind(agent, launch: token, at: time)
+        lastRootTime = sequence
+        lastSettlement = sequence
+        lastTelemetryTime = max(priorTelemetryTime, sequence)
+        execution = .idle
+        lastEvidence = time
+        return true
+    }
+
+    private mutating func resetForConversationSwitch(launch token: String, at time: Int64) {
+        let agent = adapter
+        let priorRootTime = lastRootTime
+        let priorTelemetryTime = lastTelemetryTime
+        let priorSettlement = lastSettlement
+        bind(.shell, launch: "", at: time)
+        bind(agent, launch: token, at: time)
+        lastRootTime = priorRootTime
+        lastTelemetryTime = priorTelemetryTime
+        lastSettlement = priorSettlement
+    }
+
+    @discardableResult
     mutating func apply(_ o: Observation, launch token: String, at time: Int64, sequence:UInt64? = nil,
                         deferCompletion:Bool = false) -> Bool {
         guard adapter != .shell, !token.isEmpty, launch == token, o.event != "ignore" else { return false }
         let sub = !o.child.isEmpty
         let root = o.root.isEmpty ? (sub ? "" : o.conversation) : o.root
-        if !root.isEmpty && !conversation.isEmpty && conversation != root { return false }
+        let switching = !sub && !root.isEmpty && !conversation.isEmpty && conversation != root &&
+            (o.event == "start" ||
+             (o.submitted && o.root.isEmpty && execution == .idle && pending.isEmpty && activeWorkers == 0 && backgroundTasks == 0))
+        if !switching && !root.isEmpty && !conversation.isEmpty && conversation != root { return false }
         if sub && (execution == .unknown || o.child=="root" || o.child.contains("/")) { return false }
         if sub && ["ask","answer"].contains(o.event) && (workers[o.child]==nil || endedWorkers.contains(o.child)) { return false }
+        let stripBefore = strip
+        if switching { resetForConversationSwitch(launch: token, at: time) }
         guard sub || acceptsTurn(o.turn,starting:o.event == "begin") else { return false }
         let anonymous = anonymousTurn
 
@@ -603,8 +652,11 @@ struct SurfaceState {
         } else {
             switch o.event {
             case "start":
-                if execution != .unknown { return false }
-                execution = .idle
+                if switching || execution == .unknown || (conversation.isEmpty && (!root.isEmpty || !o.telemetry.isEmpty)) {
+                    execution = .idle
+                } else {
+                    return false
+                }
             case "begin","activity":
                 let newID = !o.turn.isEmpty && !anonymous && o.turn != activeTurn
                 let newSubmit = o.submitted && (o.turn.isEmpty || o.turn != activeTurn)
@@ -724,7 +776,7 @@ struct SurfaceState {
                     execution = .idle
                     if o.error || o.cancelled {
                         deferredTurn = nil
-                        notify(o.cancelled ? .activity : .failure)
+                        notify(o.cancelled ? .activity : .result)
                     } else { settleWorkers() }
                 }
             case "end":
@@ -738,7 +790,7 @@ struct SurfaceState {
             _ = updateTelemetry(o.telemetry,authoritative:false,sequence:sequence,at:time)
         }
         revision += 1
-        changedAt = time
+        if strip != stripBefore || o.submitted || changedAt == 0 { changedAt = time }
         lastEvidence = time
         stale = false
         return true

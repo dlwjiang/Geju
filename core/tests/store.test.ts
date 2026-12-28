@@ -267,8 +267,13 @@ test('privileged chief requests read/curate across workspaces even when cooperat
   const priv=state.workspaces.find(x=>x.id==='private')!
   priv.cooperate=false
   fold()
-  // Normal CLI memory call fails when cooperate is false
-  assert.throws(()=>s.handle({workspace:priv.id,type:'cli',actor:priv.panes[0].id,incarnation:priv.panes[0].incarnation,method:'memory_wake',args:{}}),/cooperation_disabled/)
+  // Scoped workspace memory works when cooperate=false for an authenticated pane in its own workspace,
+  // while wrong-incarnation/unknown panes fail closed and peer mailbox calls remain disabled.
+  const privWake=s.handle({workspace:priv.id,type:'cli',actor:priv.panes[0].id,incarnation:priv.panes[0].incarnation,method:'memory_wake',args:{}})
+  assert.equal(privWake.workspace,priv.id)
+  assert.deepEqual(privWake.items,[])
+  assert.throws(()=>s.handle({workspace:priv.id,type:'cli',actor:priv.panes[0].id,incarnation:'999',method:'memory_wake',args:{}}),/unknown_surface/)
+  assert.throws(()=>s.handle({workspace:priv.id,type:'agent',actor:priv.panes[0].id,incarnation:priv.panes[0].incarnation,method:'peers',args:{}}),/peer_unavailable/)
   // Observe guardrail blocks cross-workspace memory_note mutations
   assert.throws(()=>s.handle({type:'chief',actor:'chief-pane',guardrail:'observe',method:'memory_note',args:{workspace:priv.id,text:'Blocked in observe mode'}}),/guardrail_observe_only/)
   // Privileged Chief note/wake/zoom/recall/fleet_memory succeed across workspaces in Manage (direct) mode

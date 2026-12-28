@@ -45,8 +45,8 @@ extension Desktop {
     }
 
     private func agentRequest(_ data:JSON,pid:pid_t,reply:@escaping (JSON)->Void) throws {
-        let agentMethods = ["peers","inbox","send","claim","reply","cancel","memory_wake","memory_zoom","memory_recall","memory_note"]
-        let cliMemoryMethods = ["memory_wake","memory_zoom","memory_recall","memory_note"]
+        let mailboxMethods = ["peers","inbox","send","claim","reply","cancel"]
+        let memoryMethods = ["memory_wake","memory_zoom","memory_recall","memory_note"]
         let chiefOnlyMethods = ["fleet_status","fleet_memory","tail_pane","chief_stage_prompt"]
         guard let key = data["surface"] as? String, let p = panes[key], !p.closed,
               let name = data["method"] as? String, let args = data["args"] as? JSON else {
@@ -57,33 +57,58 @@ extension Desktop {
             return
         }
         if chiefOnlyMethods.contains(name) { throw LocalRejection("chief_only") }
-        guard let workspace = layout.spaces.first(where:{$0.tree.all.contains(key)}),
-              cooperate.contains(workspace.key) else { throw LocalRejection("cooperation_disabled") }
+        guard let workspace = layout.spaces.first(where:{$0.tree.all.contains(key)}) else {
+            throw LocalRejection("cooperation_disabled")
+        }
         let incarnation = p.state.incarnation
-        guard let policy = cooperationIDs[workspace.key], !policy.isEmpty else { throw LocalRejection("cooperation_disabled") }
+
+        // Scoped workspace memory (ChiefMem) is available to authenticated panes in
+        // their own workspace without enabling the peer-to-peer agent mailbox.
+        if memoryMethods.contains(name) {
+            func stillInWorkspace(_ host:Desktop) -> Bool {
+                host.layout.spaces.contains { $0.key == workspace.key && $0.tree.all.contains(key) }
+            }
+            if p.activeOwner, !p.state.stale, !p.state.launch.isEmpty,
+               data["launch"] as? String == p.state.launch {
+                supervisor.call(["type":"agent","workspace":workspace.key,"actor":key,"incarnation":String(incarnation),
+                                 "method":name,"args":args,"cut":String(journal.seq)]) { [weak self] result in
+                    guard let self, let pane = self.panes[key], pane.state.incarnation == incarnation,
+                          stillInWorkspace(self), pane.activeOwner else { reply(["error":"revoked"]); return }
+                    reply(result)
+                }
+                return
+            }
+            if data["cap"] as? String == p.cap {
+                let info = geju_peer(pid)
+                guard info.birth != 0, let ttyName = p.view.tty, info.tty == geju_tty("/dev/"+ttyName) else {
+                    throw LocalRejection("unauthorized")
+                }
+                supervisor.call(["type":"cli","workspace":workspace.key,"actor":key,"incarnation":String(incarnation),
+                                 "method":name,"args":args,"cut":String(journal.seq)]) { [weak self] result in
+                    guard let self, let pane = self.panes[key], pane.state.incarnation == incarnation,
+                          stillInWorkspace(self) else { reply(["error":"revoked"]); return }
+                    reply(result)
+                }
+                return
+            }
+            throw LocalRejection("unauthorized")
+        }
+
+        guard mailboxMethods.contains(name),
+              cooperate.contains(workspace.key),
+              let policy = cooperationIDs[workspace.key], !policy.isEmpty else {
+            throw LocalRejection("cooperation_disabled")
+        }
         func stillGranted(_ host:Desktop) -> Bool {
             host.cooperate.contains(workspace.key) && host.cooperationIDs[workspace.key] == policy &&
             host.layout.spaces.contains { $0.key == workspace.key && $0.tree.all.contains(key) }
         }
-        if agentMethods.contains(name), p.activeOwner, !p.state.stale, !p.state.launch.isEmpty,
+        if p.activeOwner, !p.state.stale, !p.state.launch.isEmpty,
            data["launch"] as? String == p.state.launch {
             supervisor.call(["type":"agent","workspace":workspace.key,"actor":key,"incarnation":String(incarnation),
                              "method":name,"args":args,"cut":String(journal.seq),"policy":policy]) { [weak self] result in
                 guard let self, let pane = self.panes[key], pane.state.incarnation == incarnation,
                       stillGranted(self), pane.activeOwner else { reply(["error":"revoked"]); return }
-                reply(result)
-            }
-            return
-        }
-        if cliMemoryMethods.contains(name), data["cap"] as? String == p.cap {
-            let info = geju_peer(pid)
-            guard info.birth != 0, let ttyName = p.view.tty, info.tty == geju_tty("/dev/"+ttyName) else {
-                throw LocalRejection("unauthorized")
-            }
-            supervisor.call(["type":"cli","workspace":workspace.key,"actor":key,"incarnation":String(incarnation),
-                             "method":name,"args":args,"cut":String(journal.seq),"policy":policy]) { [weak self] result in
-                guard let self, let pane = self.panes[key], pane.state.incarnation == incarnation,
-                      stillGranted(self) else { reply(["error":"revoked"]); return }
                 reply(result)
             }
             return

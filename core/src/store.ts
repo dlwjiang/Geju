@@ -12,6 +12,7 @@ const ticketQuery = 'SELECT id,workspace,surface,incarnation,agent,coalesce(titl
  'coalesce(status_override,fact) AS status, CAST(revision AS TEXT) AS revision,'+
  'title_override IS NOT NULL OR status_override IS NOT NULL AS pinned,summary,note AS message,updated FROM tickets'
 const activeTasks = "state IN ('Pending','Claimed')"
+const memoryMethods = new Set(['memory_wake','memory_zoom','memory_recall','memory_note'])
 
 type Existing = { id:string;binding:string;live:number;title:string;fact:string;note:string;session:string|null;surface:string;incarnation:string }
 
@@ -80,14 +81,6 @@ export class Store {
           if(!prior.live || prior.fact!==fact.status || prior.note!==fact.note || prior.title!==fact.title) {
             if(next.activityHead===undefined)this.recordActivity(w.id,pane.id,pane.agent,fact.status,fact.title,fact.note,now)
           }
-        }
-        if(fact.status==='Needs You' && pane.questions[0] && (!prior || prior.fact!=='Needs You' || prior.note!==fact.note)) {
-          this.mem.append({
-            workspace:memoryKey(w), kind:'question', origin:'system', tainted:true,
-            text:`${fact.title}: Needs input — ${clean(pane.questions[0],180)}`,
-            tickets:[ticketID], surfaces:[pane.id], agents:[pane.agent],
-            dedupeKey:`question:${ticketID}:${fact.note}`, now
-          })
         }
       }
       this.box.reconcile(next.workspaces,now)
@@ -218,8 +211,11 @@ export class Store {
         const type=request.type
         if((type==='agent'||type==='cli') && request.policy!==undefined)
           requireFact(workspace.cooperate && workspace.cooperationId===request.policy,'revoked')
-        if(type==='agent') return this.box.handle(workspace,request,now)
-        if(type==='cli') return this.cliMemory(workspace,request,now)
+        if(type==='agent') {
+          if(memoryMethods.has(String(request.method))) return this.paneMemory(workspace,request,now,true)
+          return this.box.handle(workspace,request,now)
+        }
+        if(type==='cli') return this.paneMemory(workspace,request,now,false)
         if(type==='audit') {
           requireFact(workspace.disclose && request.event==='provider.request' && typeof request.digest==='string' &&
             /^[0-9a-f]{64}$/.test(request.digest),'local_only')
@@ -305,9 +301,13 @@ export class Store {
       default: requireFact(false,'unsupported_method')
     }
   }
-  private cliMemory(w:Workspace,r:Fields,now:number):Fields {
+  private paneMemory(w:Workspace,r:Fields,now:number,asAgent:boolean):Fields {
     const pane = w.panes.find(p=>p.id===r.actor && p.incarnation===r.incarnation)
-    requireFact(w.cooperate && pane,'cooperation_disabled')
+    if (asAgent) {
+      requireFact(pane && pane.agent!=='shell' && !pane.stale && pane.foreground,'peer_unavailable')
+    } else {
+      requireFact(pane,'unknown_surface')
+    }
     const args = record(r.args)
     const key = memoryKey(w)
     switch(r.method) {
@@ -324,8 +324,9 @@ export class Store {
       }
       case 'memory_note': {
         this.mem.checkAgentRate(key, pane.id, now)
-        const leaf = this.mem.note(key, 'cli', args.text, now, {
+        const leaf = this.mem.note(key, asAgent ? 'agent' : 'cli', args.text, now, {
           surfaces:[pane.id],
+          agents:asAgent ? [pane.agent] : [],
           tickets:typeof args.ticket === 'string' && args.ticket ? [args.ticket] : []
         })
         return { ok:true, seq:leaf.seq, revision:leaf.revision, tainted:true }

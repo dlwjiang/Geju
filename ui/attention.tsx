@@ -2,6 +2,35 @@ import * as React from 'react'
 import type { Pane } from '../protocol/types.ts'
 import { paneLabel, quietActivity, unreadSignal } from './strips'
 
+const SYNCED_ANIMATIONS = new Set(['pulse'])
+
+function alignAnimation(anim: Animation) {
+  if (!anim.timeline) return
+  const name = 'animationName' in anim ? (anim as CSSAnimation).animationName : ''
+  if (!SYNCED_ANIMATIONS.has(name)) return
+  if (anim.startTime !== 0) anim.startTime = 0
+}
+
+// Anchor every `pulse` CSS animation to document.timeline epoch 0 so all
+// running badges and dots across the rail and panes breathe in lockstep on
+// the compositor thread with zero JS frame timers.
+export function syncPulse(root?: Element | null) {
+  if (typeof document === 'undefined') return
+  const list = root ? root.getAnimations?.({ subtree: true }) : document.getAnimations?.()
+  if (!list) return
+  for (const anim of list) alignAnimation(anim)
+}
+
+if (typeof document !== 'undefined') {
+  syncPulse()
+  document.addEventListener('animationstart', e => {
+    if (!SYNCED_ANIMATIONS.has(e.animationName)) return
+    const target = e.target instanceof Element ? e.target : null
+    if (!target?.getAnimations) return
+    for (const anim of target.getAnimations()) alignAnimation(anim)
+  }, true)
+}
+
 export function AttentionDot({ pane, quietOnly=false }:{ pane:Pane; quietOnly?:boolean }) {
   const signal=unreadSignal(pane)
   if (signal && !quietOnly) {

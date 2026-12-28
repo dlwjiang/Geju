@@ -117,7 +117,7 @@ test('owner controls never force, auto-submit, reuse a permit or target another 
   await assert.rejects(client.sendText(draft),/stale/)
   assert.equal(fake.messages.filter(m=>m.op==='text').length,1)
 })
-test('Relay distinguishes an unread result from workers, quiet activity, failure and input',()=>{
+test('Relay distinguishes an unread result from workers, quiet activity and input',()=>{
   const ws=new FakeHost().state.workspaces[0]
   const p=ws.panes[0]
   p.workers=3
@@ -139,13 +139,6 @@ test('Relay distinguishes an unread result from workers, quiet activity, failure
   assert.equal(result.notifications[0].body,'Reply ready')
 
   p.workers=0
-  p.status='done'
-  p.attentionReason='failure'
-  const failure=projectRelay(ws)
-  assert.equal(failure.workspaces[0].justFinished,false)
-  assert.equal(failure.workspaces[0].unreadCount,1)
-  assert.match(failure.notifications[0].body??'',/error/)
-
   p.status='approve'
   p.attentionReason='input'
   p.questions=['Continue?']

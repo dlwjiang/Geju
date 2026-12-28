@@ -56,8 +56,7 @@ export function groupActivity(workspaces:readonly Space[], marks:readonly Activi
 
 export function markKind(status:ActivityMark['status'], point?:ActivityMark) {
   if (status==='approve' || point?.attentionReason==='input') return 'error'
-  if (point?.attentionReason==='failure' || point?.outcome==='failure') return 'failure'
-  if (point?.attentionReason==='result') return 'result'
+  if (point?.attentionReason==='result' || point?.attentionReason==='failure' || point?.outcome==='failure') return 'result'
   if (point?.attentionReason==='manual' && status==='done') return 'manual'
   switch (status) {
     case 'Needs You': return 'error'

@@ -4,591 +4,6 @@ import type { AttentionReason, Strip, Vendor } from '../protocol/types.ts'
 export type SpriteProvider = 'gemini' | 'openai' | 'claude' | 'shell'
 export type SpriteState = 'ready' | 'running' | 'approve' | 'done'
 
-type Palette = Record<string, string>
-type Frame = readonly string[]
-type SpriteFrames = Record<SpriteState, readonly Frame[]>
-
-const PALETTES: Record<SpriteProvider, Palette> = {
-  gemini: {
-    a: '#4c84f6', // deep sapphire
-    b: '#7eb2ff', // bright iris
-    c: '#c8e0ff', // star highlight
-    d: '#13192b', // eye / dark detail
-    s: '#f4d38c', // sparkle / gold glint
-    r: '#ff6b68', // input
-    w: '#ffffff',
-  },
-  openai: {
-    a: '#1fa376', // deep emerald
-    b: '#4adeaa', // bright mint
-    c: '#b4f7de', // highlight
-    d: '#0e1f1a', // visor dark
-    s: '#facc15', // signal amber
-    r: '#ff6b68', // input
-    w: '#ffffff',
-  },
-  claude: {
-    a: '#c9623b', // deep terracotta
-    b: '#ec875e', // warm coral-copper
-    c: '#ffd0b8', // warm highlight
-    d: '#24140e', // eye dark
-    s: '#f5b85c', // ember spark
-    r: '#ff6b68', // input
-    w: '#ffffff',
-  },
-  shell: {
-    a: '#6d5ea8', // slate-violet bezel
-    b: '#a78bfa', // serving violet
-    c: '#ddd6fe', // prompt bright
-    d: '#17151f', // screen dark
-    s: '#34d399', // active cursor green
-    r: '#ff6b68', // input
-    w: '#ffffff',
-  },
-}
-
-// 12×12 crisp pixel-art characters (one iconic silhouette per provider).
-const GEMINI_STARLET: SpriteFrames = {
-  ready: [
-    [
-      '.....c......',
-      '....cbc.....',
-      '...abbba....',
-      '..abbbbba...',
-      '.abdbbbdba..',
-      '.abbbbbbbba.',
-      '..abbbbba...',
-      '...abbba....',
-      '....aba.....',
-      '....a.a.....',
-      '............',
-      '............',
-    ],
-    [
-      '............',
-      '.....c......',
-      '....cbc.....',
-      '...abbba....',
-      '..abbbbba...',
-      '.abdbbbdba..',
-      '.abbbbbbbba.',
-      '..abbbbba...',
-      '...abbba....',
-      '....a.a.....',
-      '............',
-      '............',
-    ],
-    [
-      '.....c......',
-      '....cbc.....',
-      '...abbba....',
-      '..abbbbba...',
-      '.aabbbbaaa..',
-      '.abbbbbbbba.',
-      '..abbbbba...',
-      '...abbba....',
-      '....aba.....',
-      '....a.a.....',
-      '............',
-      '............',
-    ],
-  ],
-  running: [
-    [
-      's....c.....s',
-      '....cbc.....',
-      '...abbba....',
-      '..abbbbba...',
-      '.abwbbbwba..',
-      '.abdbbbdba..',
-      '..abbbbba...',
-      '...abbba....',
-      '...a...a....',
-      '............',
-      '.s........s.',
-      '............',
-    ],
-    [
-      '.....w......',
-      '.s..cbc..s..',
-      '...abbba....',
-      '..abbbbba...',
-      '.abdbbbdba..',
-      '.abbbbbbbba.',
-      '..abbbbba...',
-      '...abbba....',
-      '....a.a.....',
-      's..........s',
-      '............',
-      '............',
-    ],
-  ],
-  approve: [
-    [
-      '.....r......',
-      '.....r......',
-      '............',
-      '.....c......',
-      '...abbba....',
-      '..abwbbwba..',
-      '.abdbbbbdba.',
-      '..abbbbba...',
-      '...abbba....',
-      '...a...a....',
-      '............',
-      '............',
-    ],
-    [
-      '....r.r.....',
-      '.....r......',
-      '.....c......',
-      '...abbba....',
-      '..abwbbwba..',
-      '.abdbbbbdba.',
-      '..abbbbba...',
-      '...abbba....',
-      '....a.a.....',
-      '............',
-      '............',
-      '............',
-    ],
-  ],
-  done: [
-    [
-      '.s...c....s.',
-      '....cbc.....',
-      '...abbba....',
-      '..abbbbba...',
-      '.abdbdbdba..',
-      '.abbbbbbbba.',
-      '..abcbcba...',
-      '...abbba....',
-      '...a...a....',
-      '............',
-      '............',
-      '............',
-    ],
-    [
-      '.....w......',
-      '....cbc...s.',
-      '.s.abbba....',
-      '..abbbbba...',
-      '.abdbdbdba..',
-      '.abbbbbbbba.',
-      '..abcbcba...',
-      '...abbba....',
-      '....a.a.....',
-      '............',
-      '............',
-      '............',
-    ],
-  ],
-}
-
-const OPENAI_HEXBOT: SpriteFrames = {
-  ready: [
-    [
-      '.....c......',
-      '.....a......',
-      '...aaaaaa...',
-      '..abbbbbba..',
-      '.abddddddba.',
-      '.abdcddcdba.',
-      '.abddddddba.',
-      '..abbbbbba..',
-      '...aaaaaa...',
-      '...aa..aa...',
-      '............',
-      '............',
-    ],
-    [
-      '............',
-      '.....c......',
-      '.....a......',
-      '...aaaaaa...',
-      '..abbbbbba..',
-      '.abddddddba.',
-      '.abdcddcdba.',
-      '.abddddddba.',
-      '..abbbbbba..',
-      '...aa..aa...',
-      '............',
-      '............',
-    ],
-    [
-      '.....c......',
-      '.....a......',
-      '...aaaaaa...',
-      '..abbbbbba..',
-      '.abddddddba.',
-      '.abddddddba.',
-      '.abddddddba.',
-      '..abbbbbba..',
-      '...aaaaaa...',
-      '...aa..aa...',
-      '............',
-      '............',
-    ],
-  ],
-  running: [
-    [
-      '.....s......',
-      '.....a......',
-      '...aaaaaa...',
-      '..abbbbbba..',
-      '.abddddddba.',
-      '.abccddddba.',
-      '.abddddddba.',
-      '..abbbbbba..',
-      '..aaa..aaa..',
-      '..a......a..',
-      '............',
-      '............',
-    ],
-    [
-      '....s.s.....',
-      '.....a......',
-      '...aaaaaa...',
-      '..abbbbbba..',
-      '.abddddddba.',
-      '.abddddccba.',
-      '.abddddddba.',
-      '..abbbbbba..',
-      '...aaaaaa...',
-      '....a..a....',
-      '............',
-      '............',
-    ],
-  ],
-  approve: [
-    [
-      '.....r......',
-      '.....r......',
-      '...aaaaaa...',
-      '..abbbbbba..',
-      '.abddddddba.',
-      '.abdwddwdba.',
-      '.abddddddba.',
-      '..abbbbbba..',
-      '.a.aaaaaa.a.',
-      '...aa..aa...',
-      '............',
-      '............',
-    ],
-    [
-      '....r.r.....',
-      '.....a......',
-      '...aaaaaa...',
-      '..abbbbbba..',
-      '.abddddddba.',
-      '.abdwddwdba.',
-      '.abddddddba.',
-      '.a.bbbbbb.a.',
-      '...aaaaaa...',
-      '...aa..aa...',
-      '............',
-      '............',
-    ],
-  ],
-  done: [
-    [
-      '....c.c.....',
-      '.....a......',
-      '...aaaaaa...',
-      '..abbbbbba..',
-      '.abddddddba.',
-      '.abdcddcdba.',
-      '.abddccddba.',
-      '..abbbbbba..',
-      '...aa..aa...',
-      '............',
-      '............',
-      '............',
-    ],
-    [
-      '...s...s....',
-      '.....c......',
-      '...aaaaaa...',
-      '..abbbbbba..',
-      '.abddddddba.',
-      '.abdcddcdba.',
-      '.abddccddba.',
-      '..abbbbbba..',
-      '..aa....aa..',
-      '............',
-      '............',
-      '............',
-    ],
-  ],
-}
-
-const CLAUDE_PIP: SpriteFrames = {
-  ready: [
-    [
-      '............',
-      '............',
-      '..bb....bb..',
-      '..bbbbbbbb..',
-      '.bbbbbbbbbb.',
-      '.bbdbbbbdbb.',
-      '.bbbbbbbbbb.',
-      '.aabbbbbbaa.',
-      '..a.a..a.a..',
-      '............',
-      '............',
-      '............',
-    ],
-    [
-      '............',
-      '..bb....bb..',
-      '..bbbbbbbb..',
-      '.bbbbbbbbbb.',
-      '.bbdbbbbdbb.',
-      '.bbbbbbbbbb.',
-      '.aabbbbbbaa.',
-      '..a.a..a.a..',
-      '............',
-      '............',
-      '............',
-      '............',
-    ],
-    [
-      '............',
-      '............',
-      '..bb....bb..',
-      '..bbbbbbbb..',
-      '.bbbbbbbbbb.',
-      '.babbbbbbab.',
-      '.bbbbbbbbbb.',
-      '.aabbbbbbaa.',
-      '..a.a..a.a..',
-      '............',
-      '............',
-      '............',
-    ],
-  ],
-  running: [
-    [
-      '..s......s..',
-      '............',
-      '.cbb....bbc.',
-      '..bbbbbbbb..',
-      '.bbwbbbbwbb.',
-      '.bbdbbbbdbb.',
-      '.bbbbbbbbbb.',
-      '.a.aaaaaa.a.',
-      '.a..a..a..a.',
-      '............',
-      '............',
-      '............',
-    ],
-    [
-      '.....s......',
-      '..bb....bb..',
-      '..bbbbbbbb..',
-      '.bbbbbbbbbb.',
-      '.bbdbbbbdbb.',
-      '.bbbbbbbbbb.',
-      '.aabbbbbbaa.',
-      '...a....a...',
-      '..a......a..',
-      '............',
-      '............',
-      '............',
-    ],
-  ],
-  approve: [
-    [
-      '.....r......',
-      '.....r......',
-      '..bb....bb..',
-      '.cbbbbbbbbc.',
-      '.bbwbbbbwbb.',
-      '.bbdbbbbdbb.',
-      '.aabbbbbbaa.',
-      '..a.a..a.a..',
-      '............',
-      '............',
-      '............',
-      '............',
-    ],
-    [
-      '....r.r.....',
-      '.....r......',
-      '.cbb....bbc.',
-      '..bbbbbbbb..',
-      '.bbwbbbbwbb.',
-      '.bbdbbbbdbb.',
-      '.aabbbbbbaa.',
-      '.a..a..a..a.',
-      '............',
-      '............',
-      '............',
-      '............',
-    ],
-  ],
-  done: [
-    [
-      '.s........s.',
-      '..bb....bb..',
-      '..bbbbbbbb..',
-      '.bbbbbbbbbb.',
-      '.bbdbdbdbbb.',
-      '.bbbbcbbbbb.',
-      '.aabbbbbbaa.',
-      '..a.a..a.a..',
-      '............',
-      '............',
-      '............',
-      '............',
-    ],
-    [
-      '...s....s...',
-      '..bb....bb..',
-      '..bbbbbbbb..',
-      '.bbbbbbbbbb.',
-      '.bbdbdbdbbb.',
-      '.bbbbccbbbb.',
-      '.aabbbbbbaa.',
-      '...a....a...',
-      '............',
-      '............',
-      '............',
-      '............',
-    ],
-  ],
-}
-
-const SHELL_CRT: SpriteFrames = {
-  ready: [
-    [
-      '............',
-      '.aaaaaaaaaa.',
-      '.adddddddda.',
-      '.adcddddddda',
-      '.addcddddda.',
-      '.adcddssdda.',
-      '.adddddddda.',
-      '.aaaaaaaaaa.',
-      '...aa..aa...',
-      '..aaaaaaaa..',
-      '............',
-      '............',
-    ],
-    [
-      '............',
-      '.aaaaaaaaaa.',
-      '.adddddddda.',
-      '.adcddddddda',
-      '.addcddddda.',
-      '.adcdddddda.',
-      '.adddddddda.',
-      '.aaaaaaaaaa.',
-      '...aa..aa...',
-      '..aaaaaaaa..',
-      '............',
-      '............',
-    ],
-  ],
-  running: [
-    [
-      '.....b......',
-      '.bbbbbbbbbb.',
-      '.bddddddddb.',
-      '.bdcddddddb.',
-      '.bddcdddddb.',
-      '.bdcddssddb.',
-      '.bddddddddb.',
-      '.bbbbbbbbbb.',
-      '...aa..aa...',
-      '..aaaaaaaa..',
-      '............',
-      '............',
-    ],
-    [
-      '....b.b.....',
-      '.bbbbbbbbbb.',
-      '.bddddddddb.',
-      '.bdcddddddb.',
-      '.bddcdddddb.',
-      '.bdcddssddb.',
-      '.bddddddddb.',
-      '.bbbbbbbbbb.',
-      '...aa..aa...',
-      '..aaaaaaaa..',
-      '............',
-      '............',
-    ],
-  ],
-  approve: [
-    [
-      '.....r......',
-      '.aaaaaaaaaa.',
-      '.adddddddda.',
-      '.addrddddda.',
-      '.addrddddda.',
-      '.adddddddda.',
-      '.addrddddda.',
-      '.aaaaaaaaaa.',
-      '...aa..aa...',
-      '..aaaaaaaa..',
-      '............',
-      '............',
-    ],
-    [
-      '............',
-      '.aaaaaaaaaa.',
-      '.adddddddda.',
-      '.addrddddda.',
-      '.addrddddda.',
-      '.adddddddda.',
-      '.addrddddda.',
-      '.aaaaaaaaaa.',
-      '...aa..aa...',
-      '..aaaaaaaa..',
-      '............',
-      '............',
-    ],
-  ],
-  done: [
-    [
-      '...s....s...',
-      '.bbbbbbbbbb.',
-      '.bddddddddb.',
-      '.bdddddsddb.',
-      '.bdssdsdddb.',
-      '.bddsdddddb.',
-      '.bddddddddb.',
-      '.bbbbbbbbbb.',
-      '...aa..aa...',
-      '..aaaaaaaa..',
-      '............',
-      '............',
-    ],
-    [
-      '.....s......',
-      '.bbbbbbbbbb.',
-      '.bddddddddb.',
-      '.bdddddsddb.',
-      '.bdssdsdddb.',
-      '.bddsdddddb.',
-      '.bddddddddb.',
-      '.bbbbbbbbbb.',
-      '...aa..aa...',
-      '..aaaaaaaa..',
-      '............',
-      '............',
-    ],
-  ],
-}
-
-const SPRITES: Record<SpriteProvider, SpriteFrames> = {
-  gemini: GEMINI_STARLET,
-  openai: OPENAI_HEXBOT,
-  claude: CLAUDE_PIP,
-  shell: SHELL_CRT,
-}
-
 export function resolveSpriteProvider(agent: Vendor, model?: string): SpriteProvider {
   const m = (model ?? '').toLowerCase()
   if (m.includes('carbon') || m.includes('argon') || m.includes('neon') || m.includes('hydrogen') || m.includes('helium') || m.includes('gemini')) {
@@ -606,7 +21,7 @@ export function resolveSpriteProvider(agent: Vendor, model?: string): SpriteProv
   return 'shell'
 }
 
-export function resolveSpriteState(status: Strip, stale?: boolean, reason?:AttentionReason): SpriteState {
+export function resolveSpriteState(status: Strip, stale?: boolean, reason?: AttentionReason): SpriteState {
   if (status === 'approve') return 'approve'
   if (stale) return 'ready'
   if (status === 'running' || status === 'swarm' || status === 'serving') return 'running'
@@ -614,85 +29,101 @@ export function resolveSpriteState(status: Strip, stale?: boolean, reason?:Atten
   return 'ready'
 }
 
-// Single shared 320ms animation clock for all animated sprites in the app.
-// Stops completely when zero animated sprites are mounted, when hidden, or
-// when prefers-reduced-motion is enabled.
-let clockTick = 0
-let clockTimer: number | null = null
-const listeners = new Set<() => void>()
-let motionMedia: MediaQueryList | null = null
+// Glyph Lab's Mascots use a 64-unit drawing with heavier features at 14–16 px.
+// Keep provider ink independent of the surrounding tab's status and beacon.
+const ink: Record<SpriteProvider, string> = {
+  openai: '#65e2bb',
+  claude: '#ff9169',
+  gemini: '#79aaff',
+  shell: '#b79aff',
+}
+const face = 'color-mix(in srgb, currentColor 10%, #08090d)'
 
-function reducedMotion(): boolean {
-  if (typeof window === 'undefined' || !window.matchMedia) return false
-  motionMedia ??= window.matchMedia('(prefers-reduced-motion: reduce)')
-  return motionMedia.matches
+function Eyes({ x, y, width, height = 10, fill = face }: {
+  x: number; y: number; width: number; height?: number; fill?: string
+}) {
+  return <g className="mascot-eyes" fill={fill}>
+    <rect x={x - width/2} y={y - height/2} width={width} height={height} rx={width/2}/>
+    <rect x={64 - x - width/2} y={y - height/2} width={width} height={height} rx={width/2}/>
+  </g>
 }
 
-function syncClock() {
-  const shouldRun = listeners.size > 0 && !reducedMotion() && (typeof document === 'undefined' || !document.hidden)
-  if (shouldRun && clockTimer === null) {
-    clockTimer = window.setInterval(() => {
-      clockTick += 1
-      for (const fn of listeners) fn()
-    }, 320)
-  } else if (!shouldRun && clockTimer !== null) {
-    window.clearInterval(clockTimer)
-    clockTimer = null
-  }
-}
-
-if (typeof document !== 'undefined') {
-  document.addEventListener('visibilitychange', syncClock)
-}
-
-function subscribeClock(listener: () => void): () => void {
-  listeners.add(listener)
-  syncClock()
-  return () => {
-    listeners.delete(listener)
-    syncClock()
-  }
-}
-
-function noopSubscribe(): () => void {
-  return () => {}
-}
-
-function getTick(): number {
-  return clockTick
-}
-
-function getZero(): number {
-  return 0
-}
-
-function drawFrame(canvas: HTMLCanvasElement, provider: SpriteProvider, frame: Frame, size: number) {
-  const dpr = Math.max(1, Math.round(typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1))
-  const px = size * dpr
-  if (canvas.width !== px || canvas.height !== px) {
-    canvas.width = px
-    canvas.height = px
-  }
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return
-  ctx.clearRect(0, 0, px, px)
-  const pal = PALETTES[provider]
-  for (let y = 0; y < frame.length; y++) {
-    const row = frame[y]
-    const y0 = Math.round((y * px) / 12)
-    const y1 = Math.round(((y + 1) * px) / 12)
-    const h = Math.max(1, y1 - y0)
-    for (let x = 0; x < row.length; x++) {
-      const ch = row[x]
-      if (ch === '.' || ch === ' ') continue
-      const color = pal[ch]
-      if (!color) continue
-      const x0 = Math.round((x * px) / 12)
-      const x1 = Math.round(((x + 1) * px) / 12)
-      ctx.fillStyle = color
-      ctx.fillRect(x0, y0, Math.max(1, x1 - x0), h)
+function Mascot({ provider, size }: { provider: SpriteProvider; size: number }) {
+  const small = size <= 16
+  switch (provider) {
+    case 'openai': // Pico
+      return <g className="mascot-float">
+        <rect x="29" y="9" width="6" height="10"/>
+        <circle cx="32" cy="9" r={small ? 5.8 : 4.8}/>
+        <rect x="7" y="15" width="50" height="39" rx={small ? 10 : 14}/>
+        <rect x="1" y="27" width="7" height="17" rx="3"/>
+        <rect x="56" y="27" width="7" height="17" rx="3"/>
+        <rect x="13" y="23" width="38" height="23" rx={small ? 5 : 10} fill={face}/>
+        <Eyes x={24} y={34.5} width={small ? 6.8 : 5.4} height={11} fill="currentColor"/>
+        {size > 12 && <>
+          <rect x="16" y="51" width="9" height="7" rx="2"/>
+          <rect x="39" y="51" width="9" height="7" rx="2"/>
+        </>}
+      </g>
+    case 'claude': { // Crab
+      const claw = 'M4 33C-1 29 0 16 5 12L10 20 16 12Q23 28 13 34L13 39H6Z'
+      return <g className="mascot-hop">
+        <g className="mascot-claws">
+          <path d={claw}/>
+          <path d={claw} transform="translate(64 0) scale(-1 1)"/>
+        </g>
+        {small ? <>
+          <rect x="12" y="45" width="11" height="12" rx="3"/>
+          <rect x="41" y="45" width="11" height="12" rx="3"/>
+        </> : <path d="M15 44 9 52Q7 57 11 58H15L22 48 22 56Q26 60 29 56V46H35V56Q38 60 42 56V48L49 58H53Q57 57 55 52L49 44Z"/>}
+        <rect x="10" y="19" width="44" height="31" rx={small ? 7 : 10}/>
+        <Eyes x={23} y={33} width={small ? 6 : 5}/>
+      </g>
     }
+    case 'gemini': // Wisp
+      return <>
+        <g className="mascot-float">
+          <path d="M27 6Q31 -1 35 6L42 18Q43 21 47 23L58 29Q65 33 58 38L46 44Q43 45 41 49L35 59Q31 66 27 59L20 48Q19 45 15 44L5 38Q-2 33 5 29L16 23Q20 21 21 17Z"/>
+          <Eyes x={24} y={33} width={small ? 6.5 : 5.2}/>
+        </g>
+        {!small && <g className="mascot-spark">
+          <path d="M53 2Q55 10 62 11Q55 13 53 20Q51 13 44 11Q51 9 53 2Z"/>
+        </g>}
+      </>
+    case 'shell': // Byte
+      return <g className="mascot-hop">
+        <rect x="3" y="8" width="58" height="44" rx="8"/>
+        <rect x="12" y="48" width="10" height="10" rx="3"/>
+        <rect x="42" y="48" width="10" height="10" rx="3"/>
+        <rect x="9" y="15" width="46" height="30" rx="4" fill={face}/>
+        <g className="mascot-prompt">
+          <path d="M18 22 27 30 18 38" fill="none" stroke="currentColor" strokeWidth={small ? 5.3 : 4.3}
+            strokeLinecap="round" strokeLinejoin="round"/>
+        </g>
+        <g className="mascot-cursor"><rect x="32" y="35" width="14" height="4.8" rx="2"/></g>
+      </g>
   }
+}
+
+function Badge({ state, small }: { state: 'approve' | 'done'; small: boolean }) {
+  const input = state === 'approve'
+  return <g transform={small ? 'translate(47 47) scale(1.3)' : 'translate(51 51)'}>
+    <g className="mascot-badge" fill="#151619" stroke="#151619" strokeLinecap="round" strokeLinejoin="round">
+      <circle r="12" fill={input ? '#f8b855' : '#a2ed90'} stroke="none"/>
+      {input ? <>
+        <path d="M0 -7V1" strokeWidth="4"/>
+        <circle cy="7" r="1.9" stroke="none"/>
+      </> : <path d="M-6 0 -2 4 6 -5" fill="none" strokeWidth="3.4"/>}
+    </g>
+  </g>
+}
+
+// One visibility listener for all mascots. CSS handles motion preferences and
+// animation frames without triggering React updates in every pane and strip.
+if (typeof document !== 'undefined') {
+  const syncVisibility = () => document.documentElement.toggleAttribute('data-mascots-paused', document.hidden)
+  syncVisibility()
+  document.addEventListener('visibilitychange', syncVisibility)
 }
 
 export interface AgentSpriteProps {
@@ -718,37 +149,19 @@ export const AgentSprite = React.memo(function AgentSprite({
 }: AgentSpriteProps) {
   const provider = resolveSpriteProvider(agent, model)
   const state = resolveSpriteState(status, stale, reason)
-  const animate = !calmIdle || state !== 'ready'
-  const tick = React.useSyncExternalStore(
-    animate ? subscribeClock : noopSubscribe,
-    animate ? getTick : getZero,
-    getZero
-  )
-  const ref = React.useRef<HTMLCanvasElement>(null)
+  const badge = state === 'approve' || state === 'done'
+  const isStale = stale && state !== 'approve'
+  const inactive = state === 'ready' && status !== 'done'
+  const tone = isStale ? 'is-stale' : inactive ? 'is-inactive' : 'is-active'
 
-  React.useLayoutEffect(() => {
-    const canvas = ref.current
-    if (!canvas) return
-    const frames = SPRITES[provider][state]
-    const speed = state === 'running' || state === 'approve' ? 1 : 2
-    const idx = animate ? Math.floor(tick / speed) % frames.length : 0
-    drawFrame(canvas, provider, frames[idx], size)
-  }, [provider, state, size, animate, tick])
-
-  const isStale = Boolean(stale && status !== 'approve')
-  const isInactive = state === 'ready' && !isStale && status !== 'done'
-  const isActive = !isStale && !isInactive
-
-  return (
-    <canvas
-      ref={ref}
-      className={
-        'agent-sprite' +
-        (isStale ? ' is-stale' : isInactive ? ' is-inactive' : isActive ? ' is-active' : '') +
-        (className ? ' ' + className : '')
-      }
-      style={{ width: size, height: size }}
-      aria-hidden="true"
-    />
-  )
+  return <svg className={['agent-sprite', tone, className].filter(Boolean).join(' ')}
+    aria-hidden="true" focusable="false" width={size} height={size} viewBox="0 0 64 64"
+    style={{ color: ink[provider] }} fill="currentColor"
+    data-provider={provider} data-state={state}
+    data-awake={!calmIdle && !isStale && status === 'ready' ? true : undefined}>
+    <g transform={badge ? 'translate(1 1) scale(.86)' : undefined}>
+      <Mascot provider={provider} size={size}/>
+    </g>
+    {badge && <Badge state={state} small={size <= 16}/>}
+  </svg>
 })
