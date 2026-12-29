@@ -79,6 +79,8 @@ export function paneSummary(p:Pane,displayTitle:string) {
   const fresh=(s:string)=>!!s && s.toLowerCase()!==shown
   const question=(p.questions[0]||'').replace(/\s+/g,' ').trim()
   if (question && !boilerplate.test(question) && fresh(question)) return question
+  const latest=(p.latestSummary||'').replace(/\s+/g,' ').trim()
+  if (latest && !boilerplate.test(latest) && fresh(latest)) return latest
   const notice=cleanAgentTitle(p,p.notice)
   if (fresh(notice)) return notice
   for (const raw of [p.sessionTitle,p.terminalTitle]) {

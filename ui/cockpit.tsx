@@ -76,6 +76,9 @@ function normalizeEffort(effort: string | undefined, model?: string): EffortMeta
     const label = e === 'extra high' || e === 'extra' ? 'XHIGH' : e.toUpperCase()
     return { label, level: 4, total: 4, overdrive: true, quiet: false, color: EFFORT_COLORS[3] }
   }
+  if (e === 'persistent' || e === 'persist') {
+    return { label: 'PERSISTENT', level: 4, total: 4, overdrive: true, quiet: false, color: EFFORT_COLORS[3] }
+  }
   return { label: e, level: 0, total: 4, overdrive: false, quiet: false, color: '#a39f98' }
 }
 
@@ -315,7 +318,7 @@ function buildTooltip(section: SectionKey, pane: Pane, id: ProviderIdentity, now
 
   const rows: TooltipRow[] = [{ label: 'Directory', value: tilde(pane.cwd) }]
   if (pane.branch) rows.push({ label: 'Git branch', value: pane.branch, color: '#d3d1cc' })
-  if (pane.ports.length > 0) rows.push({ label: 'Listening', value: pane.ports.map(p => `:${p}`).join(' '), color: '#a78bfa' })
+  if (pane.ports.length > 0) rows.push({ label: 'Listening', value: pane.ports.map(p => `:${p}`).join(' '), color: 'var(--port, #d074ff)' })
   return {
     glyph: '⎇',
     title: pane.branch ? 'Workspace & Git' : 'Working Directory',

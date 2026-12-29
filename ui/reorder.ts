@@ -107,7 +107,6 @@ export function useReorder(disabled:boolean, orderKey = ''):React.HTMLAttributes
       ? Math.max(0, Math.min(32, Math.round(items[1].top - (items[0].top + items[0].height))))
       : 8
     const src = items[from]
-    const srcRect = move.source.getBoundingClientRect()
 
     move.moving = true
     move.items = items
@@ -116,18 +115,20 @@ export function useReorder(disabled:boolean, orderKey = ''):React.HTMLAttributes
     move.step = src.height + gap
     move.slotTops = computeSlotTops(items, from)
 
+    move.list.classList.add('reordering')
+    move.source.classList.add('moving')
+    const detachedRect = move.source.getBoundingClientRect()
+
     // Create the recessed landing slot beneath the lifted card.
     const slot = document.createElement('div')
     slot.className = 'workspace-slot'
-    slot.style.left = `${srcRect.left - listRect.left + move.list.scrollLeft}px`
-    slot.style.width = `${srcRect.width}px`
+    slot.style.left = `${detachedRect.left - listRect.left + move.list.scrollLeft}px`
+    slot.style.width = `${detachedRect.width}px`
     slot.style.height = `${src.height}px`
     slot.style.transform = `translate3d(0px, ${move.slotTops[from]}px, 0px)`
     move.list.appendChild(slot)
     move.slotEl = slot
 
-    move.list.classList.add('reordering')
-    move.source.classList.add('moving')
     for (let i = 0; i < items.length; i++) {
       if (i !== from) items[i].el.classList.add('reorder-peer')
     }

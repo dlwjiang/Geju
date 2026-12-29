@@ -104,6 +104,61 @@ export function Preferences({s,w}:Props) {
       </div>
     </div>
 
+    <h3>AI titles &amp; memory</h3>
+    {s.summary ? (() => {
+      const sum = s.summary
+      const providerLabel = (p:string) => p==='codex' ? 'Codex CLI' : p==='agy' ? 'Antigravity' : p
+      const effectiveProvider = sum.provider==='auto' ? (sum.activeProvider || sum.available[0] || '') : sum.provider
+      const statusText = sum.provider==='off' ? 'Text-only'
+        : !effectiveProvider ? 'No CLI found'
+        : sum.activeModel ? `${providerLabel(effectiveProvider)} · ${sum.activeModel}`
+        : `${providerLabel(effectiveProvider)} · auto-fast`
+      return <>
+        <div className="setting">
+          <div className="setting-copy">
+            <div className="setting-head">
+              <b>Background CLI summarizer</b>
+              <span className={'setting-tag'+(sum.provider!=='off' && effectiveProvider?' on':'')}>{statusText}</span>
+            </div>
+            <p>Runs an invisible ephemeral CLI worker after each completed turn to keep sidebar titles current when topics shift, fill the pane header summary, and sharpen ChiefMem entries.</p>
+            <details className="setting-more">
+              <summary>How it works</summary>
+              <ul>
+                <li>Uses your existing CLI login — no separate API key required.</li>
+                <li>Runs in an isolated, read-only, tool-less background thread so it never steals focus or clutters session history.</li>
+                <li>Never overwrites panes you manually renamed or ChiefMem entries you edited.</li>
+                <li>Falls back cleanly to instant zero-LLM text extraction when offline or set to <b>Off</b>.</li>
+              </ul>
+            </details>
+          </div>
+          <div className="setting-actions">
+            <select aria-label="Summary provider" value={sum.provider} onChange={e=>post('summaryProvider',{text:e.target.value})}>
+              <option value="auto">Auto (fastest CLI)</option>
+              <option value="codex" disabled={!sum.available.includes('codex')}>Codex CLI</option>
+              <option value="agy" disabled={!sum.available.includes('agy')}>Antigravity (agy)</option>
+              <option value="off">Off (text-only)</option>
+            </select>
+          </div>
+        </div>
+        {sum.provider!=='off' && <div className="setting">
+          <div className="setting-copy">
+            <div className="setting-head">
+              <b>Summary model</b>
+              {!sum.model && <span className="setting-tag">Auto (fast)</span>}
+            </div>
+            <p>Leave blank to automatically pick the fastest lightweight model available (e.g. Luna / mini / Sol with minimal reasoning), or enter a model slug to pin one.</p>
+          </div>
+          <div className="setting-actions">
+            <input className="setting-input" aria-label="Summary model override" placeholder="Auto (fast)"
+              key={sum.model} defaultValue={sum.model} maxLength={80}
+              onBlur={e=>{ const v=e.currentTarget.value.trim(); if (v!==sum.model) post('summaryModel',{text:v}) }}
+              onKeyDown={e=>{ if (e.key==='Enter') e.currentTarget.blur() }}/>
+          </div>
+        </div>}
+      </>
+    })() :
+      <div className="setting"><div className="setting-copy"><div className="setting-head"><b>Background CLI summarizer</b></div><p>Rebuild and reopen Geju to enable background AI titles and memory summaries.</p></div></div>}
+
     <h3>Workspace · {title(w)}</h3>
     <p className="settings-scope-note">
       Per-workspace policies for <b>{title(w)}</b>.

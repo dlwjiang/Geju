@@ -26,7 +26,7 @@ final class GhosttyNSView: NSView {
     var onHuman: ()->Void = {}
     var baseDirectories: ()->[String] = { [] }
     var hoveredLink: String = ""
-    private var contextTarget: TerminalTarget?
+    private var contextResolution: TerminalResolution?
 
     init(runtime: GhosttyRuntime, surfaceID: String) {
         self.runtime = runtime
@@ -299,35 +299,52 @@ final class GhosttyNSView: NSView {
         let col = Int(floor((point.x - metrics.padding_left) / metrics.cell_width))
         let row = Int(floor((topY - metrics.padding_top) / metrics.cell_height))
         guard (0..<cols).contains(col), (0..<rows).contains(row) else { return [] }
-        guard let cell = readViewportText(from: (col, row), to: (col, row)),
-              !cell.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
+        guard let cell = readViewportText(from: (col, row), to: (col, row)) else { return [] }
+        let isWhitespaceCell = cell.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        if isWhitespaceCell {
+            // Ghostty trims trailing empty cells on a row; bail out on blank margin past the last
+            // character, while still allowing clicks on spaces inside quoted paths or markdown links.
+            guard let rest = readViewportText(from: (col, row), to: (cols - 1, row)),
+                  !rest.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
+        }
         let startRow = max(0, row - 2)
         let endRow = min(rows - 1, row + 2)
         guard let windowText = readViewportText(from: (0, startRow), to: (cols - 1, endRow)),
               !windowText.isEmpty,
-              let prefix = readViewportText(from: (0, startRow), to: (col, row)),
-              !prefix.isEmpty else { return [] }
-        let cursorIndex = max(0, min(prefix.count - 1, windowText.count - 1))
+              let prefix = readViewportText(from: (0, startRow), to: (col, row)) else { return [] }
+        let windowChars = Array(windowText)
+        var cursorIndex: Int
+        if prefix.isEmpty {
+            cursorIndex = 0
+        } else {
+            cursorIndex = max(0, min(prefix.count - 1, windowChars.count - 1))
+            if isWhitespaceCell,
+               !windowChars[cursorIndex].isWhitespace,
+               prefix.count < windowChars.count,
+               windowChars[prefix.count].isWhitespace {
+                cursorIndex = prefix.count
+            }
+        }
         return TerminalPathResolver.extractCandidates(from: windowText, at: cursorIndex)
     }
+    private func contextURL(from sender: Any?) -> URL? {
+        if let url = (sender as? NSMenuItem)?.representedObject as? URL { return url }
+        switch contextResolution?.primaryTarget {
+        case let .file(url)?, let .web(url)?: return url
+        case nil: return nil
+        }
+    }
     @objc private func revealContextFile(_ sender: Any?) {
-        guard case let .file(url)? = contextTarget else { return }
+        guard let url = contextURL(from: sender), url.isFileURL else { return }
         NSWorkspace.shared.activateFileViewerSelecting([url])
     }
     @objc private func openContextTarget(_ sender: Any?) {
-        switch contextTarget {
-        case let .file(url)?: NSWorkspace.shared.open(url)
-        case let .web(url)?: NSWorkspace.shared.open(url)
-        case nil: break
-        }
+        guard let url = contextURL(from: sender) else { return }
+        NSWorkspace.shared.open(url)
     }
     @objc private func copyContextTarget(_ sender: Any?) {
-        let value: String? = switch contextTarget {
-        case let .file(url)?: url.path
-        case let .web(url)?: url.absoluteString
-        case nil: nil
-        }
-        guard let value else { return }
+        guard let url = contextURL(from: sender) else { return }
+        let value = url.isFileURL ? url.path : url.absoluteString
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(value, forType: .string)
     }
@@ -336,28 +353,45 @@ final class GhosttyNSView: NSView {
         if ghostty_surface_mouse_captured(t) { button(event,GHOSTTY_MOUSE_RIGHT,true); return }
         window?.makeFirstResponder(self)
         let point = convert(event.locationInWindow, from: nil)
-        contextTarget = TerminalPathResolver.resolve(
+        contextResolution = TerminalPathResolver.resolveMatches(
             hoveredLink: hoveredLink,
             selectedText: readSelectionSnapshot()?.string,
             cursorCandidates: viewportCandidates(at: point),
             baseDirectories: baseDirectories()
         )
         let menu = NSMenu()
-        switch contextTarget {
-        case .file?:
-            for (title,action) in [("Reveal in Finder", #selector(revealContextFile(_:))),
-                                   ("Open", #selector(openContextTarget(_:))),
-                                   ("Copy Path", #selector(copyContextTarget(_:)))] {
-                menu.addItem(withTitle:title,action:action,keyEquivalent:"").target = self
-            }
+        func addItem(_ title: String, action: Selector, url: URL) {
+            let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+            item.target = self
+            item.representedObject = url
+        }
+        switch contextResolution {
+        case let .files(matches)? where matches.count == 1:
+            let url = matches[0].url
+            addItem("Reveal in Finder", action: #selector(revealContextFile(_:)), url: url)
+            addItem("Open", action: #selector(openContextTarget(_:)), url: url)
+            addItem("Copy Path", action: #selector(copyContextTarget(_:)), url: url)
             menu.addItem(.separator())
-        case .web?:
-            for (title,action) in [("Open Link", #selector(openContextTarget(_:))),
-                                   ("Copy Link", #selector(copyContextTarget(_:)))] {
-                menu.addItem(withTitle:title,action:action,keyEquivalent:"").target = self
+        case let .files(matches)? where matches.count > 1:
+            let primary = matches[0]
+            addItem("Reveal “\(primary.displayPath)” in Finder", action: #selector(revealContextFile(_:)), url: primary.url)
+            addItem("Open “\(primary.displayPath)”", action: #selector(openContextTarget(_:)), url: primary.url)
+            addItem("Copy Path", action: #selector(copyContextTarget(_:)), url: primary.url)
+            let othersItem = NSMenuItem(title: "Other Matching Paths", action: nil, keyEquivalent: "")
+            let submenu = NSMenu(title: "Other Matching Paths")
+            for match in matches.dropFirst().prefix(7) {
+                let sub = submenu.addItem(withTitle: match.displayPath, action: #selector(revealContextFile(_:)), keyEquivalent: "")
+                sub.target = self
+                sub.representedObject = match.url
             }
+            othersItem.submenu = submenu
+            menu.addItem(othersItem)
             menu.addItem(.separator())
-        case nil: break
+        case let .web(url)?:
+            addItem("Open Link", action: #selector(openContextTarget(_:)), url: url)
+            addItem("Copy Link", action: #selector(copyContextTarget(_:)), url: url)
+            menu.addItem(.separator())
+        default: break
         }
         for (title,action) in [("Copy",#selector(copy(_:))),("Paste",#selector(paste(_:))),
                                 ("Select All",#selector(selectAll(_:)))] {

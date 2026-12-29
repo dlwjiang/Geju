@@ -35,7 +35,7 @@ const ink: Record<SpriteProvider, string> = {
   openai: '#65e2bb',
   claude: '#ff9169',
   gemini: '#79aaff',
-  shell: '#b79aff',
+  shell: 'var(--port, #d074ff)',
 }
 const face = 'color-mix(in srgb, currentColor 10%, #08090d)'
 

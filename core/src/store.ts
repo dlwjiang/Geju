@@ -3,16 +3,16 @@ import { ActivityLog } from './activity.ts'
 import { forBoard,packBoard } from './packing.ts'
 import { Ledger } from './database.ts'
 import { Mailbox } from './mailbox.ts'
-import { ChiefMem, QUERY_LIMIT, WAKE_BUDGET_CHARS } from './memory.ts'
+import { ChiefMem, LEAF_LIMIT, QUERY_LIMIT, SUMMARY_LIMIT, WAKE_BUDGET_CHARS } from './memory.ts'
 import {
-  type Fields, type Workspace, clean, extractDirective, facts, hash, id, isID, memoryKey, message, record, requireFact, sliceUnits, statuses, summary, u64
+  type Fields, type Workspace, Rejected, clean, extractDirective, facts, hash, id, isID, memoryKey, message, record, requireFact, sliceUnits, statuses, summary, u64
 } from './domain.ts'
 
 const ticketQuery = 'SELECT id,workspace,surface,incarnation,agent,coalesce(title_override,title) AS title,'+
  'coalesce(status_override,fact) AS status, CAST(revision AS TEXT) AS revision,'+
  'title_override IS NOT NULL OR status_override IS NOT NULL AS pinned,summary,note AS message,updated FROM tickets'
 const activeTasks = "state IN ('Pending','Claimed')"
-const memoryMethods = new Set(['memory_wake','memory_zoom','memory_recall','memory_note'])
+const memoryMethods = new Set(['memory_wake','memory_zoom','memory_recall','memory_note','memory_capture'])
 
 type Existing = { id:string;binding:string;live:number;title:string;fact:string;note:string;session:string|null;surface:string;incarnation:string }
 
@@ -28,6 +28,7 @@ export class Store {
     this.db = new Ledger(file,epoch,generation)
     this.activity = new ActivityLog(this.db)
     this.mem = new ChiefMem(this.db)
+    this.mem.purgeLegacyInputNoise(() => clock())
     this.box = new Mailbox(this.db,this.mem)
     this.time = clock
   }
@@ -331,6 +332,32 @@ export class Store {
         })
         return { ok:true, seq:leaf.seq, revision:leaf.revision, tainted:true }
       }
+      case 'memory_capture': {
+        requireFact(asAgent, 'unsupported_method')
+        this.mem.checkAgentRate(key, pane.id, now)
+        const raw = clean(args.text, LEAF_LIMIT)
+        if (!raw) return { ok:true, stored:false }
+        const label = clean(pane.alias || pane.sessionTitle || pane.agent, 32)
+        const prefixed = label && !raw.toLowerCase().startsWith(label.toLowerCase() + ':')
+          ? clean(`${label}: ${raw}`, LEAF_LIMIT)
+          : raw
+        const dedupe = typeof args.dedupe === 'string' && args.dedupe.trim()
+          ? 'stop:' + clean(args.dedupe, 128)
+          : undefined
+        const seq = this.mem.append({
+          workspace:key,
+          kind:'note',
+          origin:'agent',
+          tainted:true,
+          text:prefixed,
+          surfaces:[pane.id],
+          agents:[pane.agent],
+          dedupeKey:dedupe,
+          now
+        })
+        if (seq === null) return { ok:true, stored:false }
+        return { ok:true, stored:true, seq, tainted:true }
+      }
       default: requireFact(false,'unsupported_method')
     }
   }
@@ -464,6 +491,46 @@ export class Store {
         requireFact(r.type==='desktop','not_allowed')
         this.mem.inspect(memSpace,r.level,r.lo,r.query,r.toggle,r.collapse)
         return {ok:true}
+      }
+      case 'memoryRefine': {
+        requireFact(r.type==='desktop','not_allowed')
+        const raw = clean(typeof r.text === 'string' ? r.text : '', LEAF_LIMIT)
+        const surface = typeof r.target === 'string' ? r.target : ''
+        const dedupe = typeof r.digest === 'string' ? r.digest : ''
+        if (!raw || !surface || !dedupe) return {ok:true, refined:false}
+        const pane = w.panes.find(p => p.id === surface)
+        const label = pane ? clean(pane.alias || pane.sessionTitle || pane.agent, 32) : ''
+        const prefixed = label && !raw.toLowerCase().startsWith(label.toLowerCase() + ':')
+          ? clean(`${label}: ${raw}`, LEAF_LIMIT)
+          : raw
+        const refined = this.mem.refineCapturedLeaf(memSpace, r.seq, dedupe, surface, prefixed, now)
+        return {ok:true, refined}
+      }
+      case 'memoryNextRollup': {
+        requireFact(r.type==='desktop','not_allowed')
+        const skip = new Set<string>()
+        if (Array.isArray(r.skip)) {
+          for (const item of r.skip) {
+            if (typeof item === 'string' && item.length <= 64) skip.add(item)
+            if (skip.size >= 32) break
+          }
+        }
+        return {ok:true, rollup:this.mem.nextPendingRollup(memSpace, skip.size ? skip : undefined)}
+      }
+      case 'memoryAutoEnrich': {
+        requireFact(r.type==='desktop','not_allowed')
+        const cleaned = clean(typeof r.text === 'string' ? r.text : '', SUMMARY_LIMIT * 2).normalize('NFC')
+        const text = Array.from(cleaned).slice(0, SUMMARY_LIMIT).join('').trim()
+        if (!text) return {ok:true, enriched:false, next:this.mem.nextPendingRollup(memSpace)}
+        try {
+          const node = this.mem.enrichNode(memSpace, r.level, r.lo, r.revision, text, now)
+          return {ok:true, enriched:true, node, next:this.mem.nextPendingRollup(memSpace)}
+        } catch (error) {
+          if (error instanceof Rejected && error.message === 'stale') {
+            return {ok:true, enriched:false, stale:true, next:this.mem.nextPendingRollup(memSpace)}
+          }
+          throw error
+        }
       }
       case 'delegate':return this.box.stage(w,r,now)
       case 'resolve':return this.box.resolve(w,r,now)

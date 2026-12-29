@@ -1,0 +1,765 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Geju Playground 12 · Active Workspace Trench Expansion</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --base: #151412;
+    --rail: #191816;
+    --panel: #1d1c1a;
+    --card: #22211f;
+    --raised: #2a2926;
+    --seam: #0b0908;
+    --hair: #ffffff11;
+    --line: #ffffff1c;
+    --bright: #f3f1eb;
+    --text: #d3d1cc;
+    --muted: #a39f98;
+    --subtle: #8b8781;
+    --primary: #ffffffdf;
+    --secondary: #ffffff99;
+    --tertiary: #ffffff66;
+    --quiet: #ffffff40;
+    --focus: #e2b98a;
+    --green: #34d399;
+    --working: #ff9838;
+    --port: #d074ff;
+    --sunset-a: #ffcd67;
+    --sunset-b: #ff546e;
+    --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+
+    --dur: 260ms;
+    --ease: cubic-bezier(.22, 1, .36, 1);
+    --fade-stop: 88%;
+    --surface-alpha: 12%;
+  }
+  @supports (color: color(display-p3 1 1 1)) {
+    :root { --port: color(display-p3 .84 .48 1); }
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: #100f0d;
+    color: var(--text);
+    font: 13px/1.4 var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .topbar {
+    position: sticky; top: 0; z-index: 50;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 14px;
+    padding: 12px 20px;
+    background: rgba(18, 17, 15, .92);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--hair);
+  }
+  .topbar-title {
+    display: flex; flex-direction: column; gap: 2px; margin-right: auto;
+  }
+  .topbar-title h1 {
+    margin: 0; font-size: 14px; font-weight: 650; color: var(--bright); letter-spacing: -.01em;
+  }
+  .topbar-title p {
+    margin: 0; font-size: 11.5px; color: var(--muted);
+  }
+  .ctrl-group {
+    display: inline-flex; align-items: center; gap: 4px;
+    background: #ffffff08; border: 1px solid var(--hair); border-radius: 8px; padding: 3px;
+  }
+  .ctrl-label {
+    font: 500 10px var(--mono); text-transform: uppercase; letter-spacing: .06em;
+    color: var(--subtle); padding: 0 7px 0 6px;
+  }
+  .ctrl-btn {
+    border: 0; background: transparent; color: var(--muted);
+    font: 500 11px var(--sans); padding: 4px 9px; border-radius: 5px; cursor: pointer;
+    transition: background 120ms ease, color 120ms ease;
+  }
+  .ctrl-btn:hover { background: #ffffff0c; color: var(--bright); }
+  .ctrl-btn.on { background: #ffffff1a; color: var(--bright); }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+    gap: 18px;
+    padding: 20px;
+    max-width: 1460px;
+    margin: 0 auto;
+  }
+
+  .demo-card {
+    background: #141311;
+    border: 1px solid var(--hair);
+    border-radius: 14px;
+    overflow: hidden;
+    display: flex; flex-direction: column;
+  }
+  .demo-head {
+    padding: 12px 14px 10px;
+    border-bottom: 1px solid var(--hair);
+    display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+  }
+  .demo-head h2 {
+    margin: 0; font-size: 13px; font-weight: 650; color: var(--bright);
+  }
+  .demo-tag {
+    font: 500 10px var(--mono); color: var(--focus); opacity: .85;
+  }
+  .demo-desc {
+    padding: 0 14px 10px; margin: 0;
+    font-size: 11.5px; color: var(--muted); line-height: 1.45;
+  }
+
+  /* Simulated Geju split: Rail + 2px Trench + Stage preview */
+  .mock-shell {
+    display: flex;
+    height: 452px;
+    background: var(--seam);
+    border-top: 1px solid #000;
+    position: relative;
+    overflow: hidden;
+  }
+  .mock-rail {
+    width: 306px; flex: none;
+    background: var(--rail);
+    display: flex; flex-direction: column;
+    position: relative;
+    overflow: hidden;
+  }
+  .mock-rail-head {
+    padding: 10px 15px 6px;
+    display: flex; align-items: center; gap: 8px;
+    font: 9.5px var(--mono); text-transform: uppercase; letter-spacing: .09em; color: var(--quiet);
+  }
+  .mock-rail-head::after { content: ""; flex: 1; height: 1px; background: #ffffff0e; }
+
+  .spaces {
+    --rail-pad: 13px;
+    position: relative;
+    flex: 1;
+    padding: 2px var(--rail-pad) 14px;
+    overflow-y: auto; overflow-x: hidden;
+    scrollbar-width: none;
+  }
+  .spaces::-webkit-scrollbar { display: none; }
+
+  .mock-trench {
+    width: 3px; flex: none; background: var(--seam); position: relative; z-index: 3;
+  }
+  .mock-stage {
+    flex: 1; min-width: 0;
+    background: var(--seam);
+    padding: 6px 6px 6px 2px;
+    display: flex; flex-direction: column; gap: 4px;
+    position: relative;
+    overflow: hidden;
+  }
+  .mock-pane {
+    flex: 1; background: #14171c; border-radius: 4px;
+    border: 1px solid #ffffff0c;
+    overflow: hidden; display: flex; flex-direction: column;
+  }
+  .mock-pane-bar {
+    height: 26px; background: #1d1c1a; border-bottom: 1px solid var(--hair);
+    display: flex; align-items: center; padding: 0 9px; gap: 6px;
+    font-size: 11px; color: var(--bright); position: relative;
+  }
+  .mock-pane-bar::before {
+    content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px;
+    background: var(--pane-hue, #fbbf24);
+  }
+  .mock-pane-body {
+    padding: 9px 10px; font: 10px/1.55 var(--mono); color: #8c939e;
+    overflow: hidden; white-space: pre;
+  }
+  .mock-pane-body .hl { color: #e2e8f0; }
+  .mock-pane-body .ok { color: var(--green); }
+  .mock-pane-body .warn { color: var(--working); }
+
+  /* Workspace cards */
+  .ws {
+    position: relative; z-index: 2;
+    border-radius: 10px;
+    background: #ffffff0c;
+    box-shadow: inset 0 0 0 1px #ffffff1a;
+    padding: 8px 8px 6px 10px;
+    cursor: pointer; user-select: none;
+    transition: background 180ms ease, box-shadow 180ms ease;
+  }
+  .ws + .ws { margin-top: 8px; }
+  .ws:hover { background: #ffffff13; }
+  .ws.selected { background: transparent; box-shadow: none; }
+
+  .project {
+    position: relative; padding-bottom: 4px; margin-bottom: 3px;
+    border-bottom: 1px solid #ffffff0a;
+  }
+  .project-top {
+    display: flex; align-items: center; gap: 6px; padding-left: 16px;
+  }
+  .project-idx {
+    position: absolute; left: 0; top: 1px;
+    font: 10px var(--mono); color: var(--quiet);
+  }
+  .ws.selected .project-idx { color: var(--secondary); }
+  .project-name {
+    font-size: 13px; font-weight: 700; color: var(--primary); letter-spacing: -.01em;
+  }
+  .project-sub {
+    padding-left: 16px; font: 9.5px var(--mono); color: var(--quiet); margin-top: 1px;
+  }
+  .badge-pill {
+    border-radius: 8px; padding: 1px 5.5px; min-width: 17px; text-align: center;
+    font: 700 10px/12px var(--mono); color: #fff;
+    background: linear-gradient(125deg, var(--sunset-a), var(--sunset-b));
+    text-shadow: 0 1px 1px rgba(0, 0, 0, .24);
+  }
+
+  .strip {
+    display: flex; align-items: center; gap: 6px; height: 19px; padding-left: 2px;
+  }
+  .strip-name {
+    font-size: 11px; color: var(--secondary); flex: 1; min-width: 0;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .strip.shell .strip-name { font: 10px var(--mono); color: var(--quiet); }
+  .strip-pill {
+    font: 500 10px var(--mono); flex: none;
+  }
+  .strip-pill.running { color: var(--working); }
+  .strip-pill.ready { color: var(--green); }
+  .strip-pill.serving { color: var(--port); }
+  .strip-pill.result { color: var(--sunset-a); }
+  .strip-pill.shell { color: var(--quiet); }
+  .focus-bar {
+    width: 2px; height: 12px; border-radius: 1px; background: transparent; flex: none;
+  }
+  .ws.selected .strip.current .focus-bar { background: var(--working); }
+  .ws.selected .strip.current.is-ready .focus-bar { background: var(--green); }
+  .ws.selected .strip.current.is-result .focus-bar { background: var(--sunset-a); }
+
+  .glyph {
+    width: 13px; height: 13px; flex: none; display: inline-flex; align-items: center; justify-content: center;
+  }
+
+  /* =====================================================================
+     SHARED SLIDING INDICATOR BASE
+     All 6 concepts animate a single persistent layer smoothly between
+     workspace cards (transform + height), zero abrupt snapping.
+     ===================================================================== */
+  .dock-plate {
+    position: absolute;
+    left: var(--rail-pad);
+    top: 0;
+    z-index: 1;
+    pointer-events: none;
+    will-change: transform, height;
+    transition:
+      transform var(--dur) var(--ease),
+      height var(--dur) var(--ease),
+      opacity 180ms ease;
+  }
+
+  /* ---------------------------------------------------------------------
+     CONCEPT A: Sliding Trench Bridge (Gradient Dissolve)
+     Card surface + top/bottom hairlines glide smoothly and dissolve into
+     the right trench so there is never a harsh square cutoff.
+     --------------------------------------------------------------------- */
+  .concept-a .dock-plate {
+    right: 0;
+    border-radius: 10px 0 0 10px;
+    background: linear-gradient(90deg,
+      rgba(255, 255, 255, .13) 0%,
+      rgba(255, 255, 255, .11) 66%,
+      rgba(255, 255, 255, .04) 88%,
+      rgba(11, 9, 8, .55) 100%);
+  }
+  .concept-a .dock-plate::before {
+    /* Fading top/left/bottom border using mask */
+    content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    border: 1px solid rgba(255, 255, 255, .28);
+    border-right: 0;
+    -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 62%, transparent 98%);
+    mask-image: linear-gradient(90deg, #000 0%, #000 62%, transparent 98%);
+  }
+
+  /* ---------------------------------------------------------------------
+     CONCEPT B: Aperture Spill (Warm Taper + Synced Trench Seam Glow)
+     Surface smoothly darkens into --seam on the right, and a subtle warm
+     luminous edge sits right along the trench wall gliding in lockstep.
+     --------------------------------------------------------------------- */
+  .concept-b .dock-plate {
+    right: 0;
+    border-radius: 10px 0 0 10px;
+    background: linear-gradient(90deg,
+      rgba(255, 255, 255, .13) 0%,
+      rgba(255, 255, 255, .10) 58%,
+      rgba(226, 185, 138, .06) 84%,
+      rgba(11, 9, 8, .85) 100%);
+  }
+  .concept-b .dock-plate::before {
+    content: ""; position: absolute; inset: 0; border-radius: inherit;
+    border: 1px solid rgba(255, 255, 255, .26);
+    border-right: 0;
+    -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 52%, transparent 96%);
+    mask-image: linear-gradient(90deg, #000 0%, #000 52%, transparent 96%);
+  }
+  .concept-b .trench-beam {
+    position: absolute; left: 0; right: 0; top: 0;
+    pointer-events: none;
+    background: linear-gradient(180deg,
+      transparent 0%,
+      rgba(226, 185, 138, .48) 18%,
+      rgba(226, 185, 138, .62) 50%,
+      rgba(226, 185, 138, .48) 82%,
+      transparent 100%);
+    transition: transform var(--dur) var(--ease), height var(--dur) var(--ease);
+  }
+
+  /* ---------------------------------------------------------------------
+     CONCEPT C: Sliding Concave Folder Tab + Trench Vignette Fade
+     True concave fillets on top-right/bottom-right, but the whole tab
+     slides smoothly AND fades toward --seam as it enters the trench.
+     --------------------------------------------------------------------- */
+  .concept-c .dock-plate {
+    --tab-bg: color-mix(in srgb, #fff 11%, var(--rail));
+    --tab-edge: color-mix(in srgb, var(--seam) 78%, var(--rail));
+    --tab-bd: color-mix(in srgb, #fff 24%, var(--rail));
+    right: 0;
+    border-radius: 10px 0 0 10px;
+    background: linear-gradient(90deg,
+      var(--tab-bg) 0%,
+      var(--tab-bg) 68%,
+      var(--tab-edge) 100%);
+    box-shadow: inset 1px 0 0 var(--tab-bd);
+  }
+  .concept-c .dock-plate::before,
+  .concept-c .dock-plate::after {
+    content: ""; position: absolute; left: 10px; right: 0; height: 1px; pointer-events: none;
+    background: linear-gradient(90deg, var(--tab-bd) 0%, var(--tab-bd) 68%, rgba(255,255,255,.06) 100%);
+  }
+  .concept-c .dock-plate::before { top: 0; }
+  .concept-c .dock-plate::after { bottom: 0; }
+  .concept-c .fillet-top,
+  .concept-c .fillet-bot {
+    position: absolute; right: 0; width: 10px; height: 10px; pointer-events: none;
+  }
+  .concept-c .fillet-top {
+    top: -10px;
+    background: radial-gradient(circle at 0 0, transparent 9.5px, var(--tab-edge) 10px);
+  }
+  .concept-c .fillet-bot {
+    bottom: -10px;
+    background: radial-gradient(circle at 0 100%, transparent 9.5px, var(--tab-edge) 10px);
+  }
+
+  /* ---------------------------------------------------------------------
+     CONCEPT D: Cutaway Viewport (Right Wall Dissolves Open)
+     Left + top + bottom rim smoothly fades into pure trench darkness on
+     the right so the card feels recessed directly into the dark stage.
+     --------------------------------------------------------------------- */
+  .concept-d .dock-plate {
+    right: 0;
+    border-radius: 10px 0 0 10px;
+    background: linear-gradient(90deg,
+      rgba(255, 255, 255, .14) 0%,
+      rgba(255, 255, 255, .09) 55%,
+      rgba(11, 9, 8, .45) 82%,
+      var(--seam) 100%);
+  }
+  .concept-d .dock-plate::before {
+    content: ""; position: absolute; inset: 0; border-radius: inherit;
+    border: 1px solid rgba(255, 255, 255, .32);
+    border-right: 0;
+    -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 45%, transparent 92%);
+    mask-image: linear-gradient(90deg, #000 0%, #000 45%, transparent 92%);
+  }
+  .concept-d .dock-plate::after {
+    /* Soft inner shadow along top/bottom near the trench mouth */
+    content: ""; position: absolute; top: 1px; bottom: 1px; right: 0; width: 34px;
+    background: linear-gradient(90deg, transparent, rgba(0, 0, 0, .55));
+  }
+
+  /* ---------------------------------------------------------------------
+     CONCEPT E: Crisp Active Card + Fading Outrigger Bridge
+     Keeps the active card's own rounded 10px identity intact, while a
+     feathered bridge wedge connects its right side into the dark trench.
+     --------------------------------------------------------------------- */
+  .concept-e .dock-plate {
+    right: var(--rail-pad);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, .12);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .28);
+  }
+  .concept-e .dock-plate::after {
+    content: ""; position: absolute;
+    left: calc(100% - 2px); width: calc(var(--rail-pad) + 2px);
+    top: 8px; bottom: 8px;
+    background: linear-gradient(90deg,
+      rgba(255, 255, 255, .11) 0%,
+      rgba(255, 255, 255, .04) 55%,
+      transparent 100%);
+    -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 18%, #000 82%, transparent 100%);
+    mask-image: linear-gradient(180deg, transparent 0%, #000 18%, #000 82%, transparent 100%);
+  }
+
+  /* ---------------------------------------------------------------------
+     CONCEPT F: Spotlight Horizon (Feathered Open Card + Stage Ambient Echo)
+     The active workspace opens out into the trench with a clean top/bottom
+     fade AND casts a whisper-quiet ambient glow onto the stage edge right
+     across the trench.
+     --------------------------------------------------------------------- */
+  .concept-f .dock-plate {
+    right: 0;
+    border-radius: 10px 0 0 10px;
+    background:
+      radial-gradient(120% 95% at 0% 50%, rgba(255, 255, 255, .14) 0%, rgba(255, 255, 255, .07) 58%, transparent 100%),
+      linear-gradient(90deg, rgba(255,255,255,.04) 0%, rgba(11,9,8,.65) 100%);
+  }
+  .concept-f .dock-plate::before {
+    content: ""; position: absolute; inset: 0; border-radius: inherit;
+    border: 1px solid rgba(255, 255, 255, .26);
+    border-right: 0;
+    -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 38%, transparent 94%);
+    mask-image: linear-gradient(90deg, #000 0%, #000 38%, transparent 94%);
+  }
+  .concept-f .stage-echo {
+    position: absolute; left: 0; top: 0; width: 18px; pointer-events: none; z-index: 4;
+    background: radial-gradient(ellipse at 0% 50%, rgba(226, 185, 138, .20) 0%, transparent 72%);
+    transition: transform var(--dur) var(--ease), height var(--dur) var(--ease);
+  }
+
+  /* Fade strength modifier overrides */
+  body[data-fade="subtle"] .concept-a .dock-plate {
+    background: linear-gradient(90deg, rgba(255,255,255,.12) 0%, rgba(255,255,255,.10) 76%, rgba(11,9,8,.28) 100%);
+  }
+  body[data-fade="deep"] .concept-a .dock-plate {
+    background: linear-gradient(90deg, rgba(255,255,255,.14) 0%, rgba(255,255,255,.09) 48%, rgba(11,9,8,.88) 100%);
+  }
+  body[data-fade="deep"] .concept-d .dock-plate {
+    background: linear-gradient(90deg, rgba(255,255,255,.15) 0%, rgba(255,255,255,.07) 40%, var(--seam) 92%);
+  }
+  body[data-fade="deep"] .concept-c .dock-plate {
+    --tab-edge: var(--seam);
+  }
+</style>
+</head>
+<body data-fade="balanced">
+  <header class="topbar">
+    <div class="topbar-title">
+      <h1>Active Workspace → Dark Trench Expansion</h1>
+      <p>Click any workspace card (or press <code style="font-family:var(--mono);color:var(--bright)">1–4</code>) to test interpolation &amp; right-edge fade. Notice Kanso Marketing has an unread pill with zero card bg tint.</p>
+    </div>
+
+    <div class="ctrl-group" id="speed-ctrls">
+      <span class="ctrl-label">Motion</span>
+      <button class="ctrl-btn" data-dur="180ms">Snappy 180ms</button>
+      <button class="ctrl-btn on" data-dur="260ms">Smooth 260ms</button>
+      <button class="ctrl-btn" data-dur="380ms">Calm 380ms</button>
+      <button class="ctrl-btn" data-dur="900ms">Slow-Mo</button>
+    </div>
+
+    <div class="ctrl-group" id="fade-ctrls">
+      <span class="ctrl-label">Fade</span>
+      <button class="ctrl-btn" data-fade="subtle">Subtle</button>
+      <button class="ctrl-btn on" data-fade="balanced">Balanced</button>
+      <button class="ctrl-btn" data-fade="deep">Deep</button>
+    </div>
+
+    <div class="ctrl-group">
+      <button class="ctrl-btn on" id="sync-btn">Sync All 6</button>
+      <button class="ctrl-btn" id="auto-btn">Auto-Cycle</button>
+    </div>
+  </header>
+
+  <main class="grid" id="grid"></main>
+
+<script>
+(function() {
+  const WORKSPACES = [
+    {
+      id: 'yubai',
+      name: 'Yubai -',
+      sub: '~/GitHub/yubai · main',
+      hue: '#fbbf24',
+      paneTitle: 'Combine videos into Yubai trailer',
+      paneBody: `<span class="warn">● Working</span>  rendering 1080p master…\n<span class="hl">ffmpeg</span> -i intro.mp4 -i demo.mp4\nframe= 1420 fps=84 q=18.0\n<span class="ok">✓</span> audio mix synced`,
+      rows: [
+        { kind: 'gemini', active: true, name: 'Combine videos into Yubai trailer', pill: 'running · 25m', cls: 'running', current: true },
+        { kind: 'openai', active: true, name: 'Marketing', pill: 'running · 19m', cls: 'running' },
+        { kind: 'gemini', active: false, name: 'Investigate phantom moved to today toasts', pill: 'ready', cls: 'ready' },
+        { kind: 'shell', active: true, name: 'Pearl', pill: ':5180', cls: 'serving' },
+        { kind: 'shell', active: false, name: 'zsh marketing', pill: 'shell', cls: 'shell' },
+      ]
+    },
+    {
+      id: 'komi',
+      name: 'Komi Count',
+      sub: '~/GitHub/BadukWeiqiGoScorer · main',
+      hue: '#34d399',
+      paneTitle: 'Conduct cognitive walkthrough',
+      paneBody: `<span class="ok">✓</span> 14/14 scoring tests pass\n<span class="hl">PlayPage.tsx</span> board contrast tuned\nwaiting for next instruction…`,
+      rows: [
+        { kind: 'gemini', active: false, name: 'Conduct cognitive walkthrough of play page', pill: 'ready', cls: 'ready', current: true },
+        { kind: 'gemini', active: false, name: 'Improve Go board readability', pill: 'ready', cls: 'ready' },
+        { kind: 'shell', active: false, name: 'zsh', pill: 'shell', cls: 'shell' },
+      ]
+    },
+    {
+      id: 'theory',
+      name: 'Theory A Explanation',
+      sub: '~/GitHub/StockAnalyzer · main',
+      hue: '#60a5fa',
+      paneTitle: 'Redesign about page for investing',
+      paneBody: `<span class="ok">✓</span> updated hero narrative copy\n<span class="hl">AboutSection.tsx</span> clean diff\nready for review`,
+      rows: [
+        { kind: 'gemini', active: false, name: 'Redesign about page for investing …', pill: 'ready', cls: 'ready', current: true },
+        { kind: 'shell', active: false, name: 'zsh stock_analyzer', pill: 'shell', cls: 'shell' },
+      ]
+    },
+    {
+      id: 'kanso',
+      name: 'Kanso Marketing',
+      sub: '~/GitHub/RWKV · main',
+      badge: 1,
+      hue: '#fb7185',
+      paneTitle: 'Find day points riso stamp setting',
+      paneBody: `<span class="hl">riso-stamp.ts</span> density=0.68\n<span class="ok">✓ Result ready</span>\nUpdated grain texture & exported preview`,
+      rows: [
+        { kind: 'gemini', active: true, done: true, name: 'Find day points riso stamp setting', pill: 'result', cls: 'result', current: true },
+        { kind: 'openai', active: false, name: 'Create marketing mission control', pill: 'ready', cls: 'ready' },
+        { kind: 'openai', active: false, name: 'Improve progress chart hierarchy', pill: 'ready', cls: 'ready' },
+        { kind: 'shell', active: false, name: 'zsh', pill: 'shell', cls: 'shell' },
+      ]
+    }
+  ];
+
+  const CONCEPTS = [
+    {
+      key: 'a',
+      title: 'A · Sliding Trench Bridge',
+      tag: 'Gradient dissolve',
+      desc: 'A single persistent plate glides between cards. Both surface fill and top/bottom hairlines fade cleanly to transparent before meeting the dark trench.',
+      extras: ''
+    },
+    {
+      key: 'b',
+      title: 'B · Aperture Spill + Trench Beam',
+      tag: 'Synced seam glow',
+      desc: 'Extended surface fades into the trench while a whisper-thin warm beam along the trench divider slides in exact lockstep with the active workspace.',
+      trenchExtra: '<div class="trench-beam"></div>'
+    },
+    {
+      key: 'c',
+      title: 'C · Sliding Concave Tab + Vignette',
+      tag: 'Soft folder tab',
+      desc: 'Concave top/bottom fillets glide up and down as one sliding piece, while the tab darkens smoothly toward the trench color at its right edge.',
+      plateExtra: '<div class="fillet-top"></div><div class="fillet-bot"></div>'
+    },
+    {
+      key: 'd',
+      title: 'D · Cutaway Viewport',
+      tag: 'Open right wall',
+      desc: 'Crisp left/top/bottom rim dissolves into pitch-black trench depth across the right third, making the active card read like an open doorway to the stage.',
+      extras: ''
+    },
+    {
+      key: 'e',
+      title: 'E · Crisp Card + Fading Outrigger',
+      tag: 'Preserves card radius',
+      desc: 'Keeps the active card’s rounded silhouette completely intact, connected to the dark trench by a soft feathered bridge that glides with it.',
+      extras: ''
+    },
+    {
+      key: 'f',
+      title: 'F · Spotlight Horizon',
+      tag: 'Feathered + stage echo',
+      desc: 'Soft radial surface + early-fading border opens into the trench and casts a quiet warm ambient echo onto the left edge of the stage opposite the active card.',
+      stageExtra: '<div class="stage-echo"></div>'
+    }
+  ];
+
+  function glyphSvg(row) {
+    if (row.kind === 'gemini') {
+      const col = row.active ? '#79aaff' : '#8a8680';
+      return `<svg width="13" height="13" viewBox="0 0 64 64" fill="${col}"><path d="M32 6 C36 22 42 28 58 32 C42 36 36 42 32 58 C28 42 22 36 6 32 C22 28 28 22 32 6Z"/><circle cx="26" cy="32" r="3" fill="#151412"/><circle cx="38" cy="32" r="3" fill="#151412"/></svg>`;
+    }
+    if (row.kind === 'openai') {
+      const col = row.active ? '#65e2bb' : '#8a8680';
+      return `<svg width="13" height="13" viewBox="0 0 64 64" fill="${col}"><rect x="12" y="18" width="40" height="32" rx="10"/><rect x="28" y="8" width="8" height="10" rx="4"/><circle cx="24" cy="34" r="4" fill="#151412"/><circle cx="40" cy="34" r="4" fill="#151412"/></svg>`;
+    }
+    const col = row.active ? 'var(--port)' : '#6e6a65';
+    return `<svg width="13" height="13" viewBox="0 0 64 64" fill="${col}"><rect x="8" y="12" width="48" height="40" rx="8"/><path d="M20 26 L30 34 L20 42 M34 42 H44" stroke="#151412" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>`;
+  }
+
+  let syncAll = true;
+  const instances = [];
+
+  const grid = document.getElementById('grid');
+
+  CONCEPTS.forEach(concept => {
+    const card = document.createElement('section');
+    card.className = 'demo-card concept-' + concept.key;
+    card.innerHTML = `
+      <div class="demo-head">
+        <h2>${concept.title}</h2>
+        <span class="demo-tag">${concept.tag}</span>
+      </div>
+      <p class="demo-desc">${concept.desc}</p>
+      <div class="mock-shell">
+        <div class="mock-rail">
+          <div class="mock-rail-head">Workspaces</div>
+          <div class="spaces">
+            <div class="dock-plate">${concept.plateExtra || ''}</div>
+            ${WORKSPACES.map((ws, idx) => `
+              <div class="ws${idx === 0 ? ' selected' : ''}" data-idx="${idx}">
+                <div class="project">
+                  <span class="project-idx">${idx + 1}</span>
+                  <div class="project-top">
+                    <span class="project-name">${ws.name}</span>
+                    ${ws.badge ? `<span class="badge-pill">${ws.badge}</span>` : ''}
+                  </div>
+                  <div class="project-sub">${ws.sub}</div>
+                </div>
+                ${ws.rows.map(r => `
+                  <div class="strip${r.kind === 'shell' ? ' shell' : ''}${r.current ? ' current is-' + r.cls : ''}">
+                    <span class="glyph">${glyphSvg(r)}</span>
+                    <span class="strip-name">${r.name}</span>
+                    <span class="strip-pill ${r.cls}">${r.pill}</span>
+                    <span class="focus-bar"></span>
+                  </div>
+                `).join('')}
+              </div>
+            `).join('')}
+          </div>
+        </div>
+        <div class="mock-trench">${concept.trenchExtra || ''}</div>
+        <div class="mock-stage">
+          ${concept.stageExtra || ''}
+          <div class="mock-pane">
+            <div class="mock-pane-bar"><span class="pane-title"></span></div>
+            <div class="mock-pane-body"></div>
+          </div>
+        </div>
+      </div>
+    `;
+    grid.appendChild(card);
+
+    const spaces = card.querySelector('.spaces');
+    const plate = card.querySelector('.dock-plate');
+    const trenchBeam = card.querySelector('.trench-beam');
+    const stageEcho = card.querySelector('.stage-echo');
+    const paneBar = card.querySelector('.mock-pane-bar');
+    const paneTitle = card.querySelector('.pane-title');
+    const paneBody = card.querySelector('.mock-pane-body');
+    const wsEls = Array.from(card.querySelectorAll('.ws'));
+
+    const inst = {
+      selected: 0,
+      select(idx, animate = true) {
+        inst.selected = idx;
+        wsEls.forEach((el, i) => el.classList.toggle('selected', i === idx));
+        const target = wsEls[idx];
+        const top = target.offsetTop;
+        const height = target.offsetHeight;
+        const shellTop = spaces.offsetTop + top - spaces.scrollTop;
+
+        if (!animate) {
+          plate.style.transition = 'none';
+          if (trenchBeam) trenchBeam.style.transition = 'none';
+          if (stageEcho) stageEcho.style.transition = 'none';
+        }
+        plate.style.transform = `translate3d(0, ${top}px, 0)`;
+        plate.style.height = `${height}px`;
+        if (trenchBeam) {
+          trenchBeam.style.transform = `translate3d(0, ${shellTop}px, 0)`;
+          trenchBeam.style.height = `${height}px`;
+        }
+        if (stageEcho) {
+          stageEcho.style.transform = `translate3d(0, ${shellTop - 16}px, 0)`;
+          stageEcho.style.height = `${height + 32}px`;
+        }
+        if (!animate) {
+          void plate.offsetHeight;
+          plate.style.transition = '';
+          if (trenchBeam) trenchBeam.style.transition = '';
+          if (stageEcho) stageEcho.style.transition = '';
+        }
+
+        const ws = WORKSPACES[idx];
+        paneBar.style.setProperty('--pane-hue', ws.hue);
+        paneTitle.textContent = ws.paneTitle;
+        paneBody.innerHTML = ws.paneBody;
+      }
+    };
+
+    wsEls.forEach((el, idx) => {
+      el.addEventListener('click', () => {
+        if (syncAll) instances.forEach(i => i.select(idx, true));
+        else inst.select(idx, true);
+      });
+    });
+
+    spaces.addEventListener('scroll', () => inst.select(inst.selected, false));
+    instances.push(inst);
+  });
+
+  // Initial layout placement without initial transition
+  requestAnimationFrame(() => instances.forEach(i => i.select(0, false)));
+  window.addEventListener('resize', () => instances.forEach(i => i.select(i.selected, false)));
+
+  // Controls
+  document.querySelectorAll('#speed-ctrls .ctrl-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#speed-ctrls .ctrl-btn').forEach(b => b.classList.remove('on'));
+      btn.classList.add('on');
+      document.documentElement.style.setProperty('--dur', btn.dataset.dur);
+    });
+  });
+
+  document.querySelectorAll('#fade-ctrls .ctrl-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#fade-ctrls .ctrl-btn').forEach(b => b.classList.remove('on'));
+      btn.classList.add('on');
+      document.body.dataset.fade = btn.dataset.fade;
+    });
+  });
+
+  const syncBtn = document.getElementById('sync-btn');
+  syncBtn.addEventListener('click', () => {
+    syncAll = !syncAll;
+    syncBtn.classList.toggle('on', syncAll);
+  });
+
+  let autoTimer = null;
+  const autoBtn = document.getElementById('auto-btn');
+  autoBtn.addEventListener('click', () => {
+    if (autoTimer) {
+      clearInterval(autoTimer);
+      autoTimer = null;
+      autoBtn.classList.remove('on');
+      return;
+    }
+    autoBtn.classList.add('on');
+    let cur = instances[0]?.selected || 0;
+    autoTimer = setInterval(() => {
+      cur = (cur + 1) % WORKSPACES.length;
+      instances.forEach(i => i.select(cur, true));
+    }, 1500);
+  });
+
+  window.addEventListener('keydown', e => {
+    const n = Number(e.key);
+    if (n >= 1 && n <= WORKSPACES.length) {
+      instances.forEach(i => i.select(n - 1, true));
+    }
+  });
+})();
+</script>
+</body>
+</html>

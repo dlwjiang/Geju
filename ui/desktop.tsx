@@ -7,7 +7,7 @@ import type { DesktopSnapshot, Pane, PaneHue, Space, Tree } from '../protocol/ty
 import { act, agents, measure, post, receive, tilde, title } from './bridge'
 import { Icon, Tool } from './icons'
 import { AgentSprite } from './agent-sprite'
-import { noticeInk } from './completion'
+import { contrastInk, noticeInk } from './completion'
 import { Rail } from './rail'
 import { effectiveStatus, paneLabel, paneSignal, paneSummary } from './strips'
 import { AttentionDot, syncPulse } from './attention'
@@ -327,9 +327,12 @@ function App({s}:{s:DesktopSnapshot}) {
   React.useEffect(()=>{ hideCockpitTooltip() },[s.mode,s.current,s.zoomed])
   const footPane = s.mode==='chief' && s.chiefDeck?.pane ? s.chiefDeck.pane : p
   const width = !s.navigation && s.sidebar===268 ? sidebar.initial : s.sidebar
+  const noticeOn = s.completionColor ? contrastInk(s.completionColor.start, s.completionColor.end) : '#ffffff'
   const style = {'--width':(s.sidebarVisible?width:0)+'px',
     '--completion':s.completionColor && noticeInk(s.completionColor.start),
-    '--completion-end':s.completionColor && noticeInk(s.completionColor.end)} as React.CSSProperties
+    '--completion-end':s.completionColor && noticeInk(s.completionColor.end),
+    '--notice-on':noticeOn,
+    '--notice-shadow':noticeOn==='#ffffff'?'0 1px 1px rgba(0,0,0,.22)':'none'} as React.CSSProperties
   return <div ref={ref} style={style} data-theme={s.theme} className={'app'+(s.sidebarVisible?'':' no-rail')}>
     {s.sidebarVisible && <><Rail s={s} w={w}/><Handle axis="x" value={width} resize={checkSpace}/></>}
     <div className="main">

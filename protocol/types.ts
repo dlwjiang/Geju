@@ -17,7 +17,7 @@ export type Tree = { key:string; tabs:string[]; tab:number } |
 export interface Pane {
   id: string; incarnation: U64; revision: U64; attention: U64
   attentionReason?:AttentionReason; activityUnread?:boolean; activity?:U64; outcome?:TurnOutcome
-  title: string; terminalTitle?:string; sessionTitle?:string; cwd: string; alias: string; label?: string; hue?: PaneHue; agent: Vendor; status: Strip
+  title: string; terminalTitle?:string; sessionTitle?:string; latestSummary?:string; cwd: string; alias: string; label?: string; hue?: PaneHue; agent: Vendor; status: Strip
   execution: 'unknown' | 'running' | 'idle' | 'waiting'
   ports: number[]; workers: number; tasks?: number; unread: boolean; changedAt: number
   created: number; branch: string; questions: string[]; notice: string; stale: boolean; resumable: string
@@ -152,9 +152,17 @@ export interface DevHotReloadState {
   files:string[]
   updatedAt:number
 }
+export interface SummarySettingsState {
+  provider:'auto'|'codex'|'agy'|'off'
+  model:string
+  activeProvider?:string
+  activeModel?:string
+  available:string[]
+}
 export interface DesktopSnapshot extends Snapshot<Pane> {
   setup?:AgentSetupState
   briefing?:BriefingState
+  summary?:SummarySettingsState
   devStatus?:DevHotReloadState
   publication?:U64
   profile:string; generation:string; mode:Mode; theme:'luminance'|'stone'|'sage'

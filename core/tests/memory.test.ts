@@ -524,6 +524,56 @@ test('Proactive COO captures strategic founder directives, synthesizes company p
   assert.ok(!reply3.includes('[PROMPT a '))
 })
 
+test('startup purges historical system Needs-input noise while preserving real memory and rebuilding tree summaries', t => {
+  const { s, w, note, desktop, cleanMem } = fixture()
+  t.after(() => s.close())
+  cleanMem('clear')
+
+  // Seed legacy system question noise alongside real notes and an edited question.
+  s.mem.append({
+    workspace: w.id, kind: 'question', origin: 'system', tainted: true,
+    text: 'agy: Needs input — Needs your input', dedupeKey: 'legacy-1', now: 100
+  })
+  note('Keep real architecture decision: use dyadic tree', 'real-1')
+  s.mem.append({
+    workspace: w.id, kind: 'question', origin: 'system', tainted: true,
+    text: 'Marketing: Needs input — Bash', dedupeKey: 'legacy-2', now: 102
+  })
+  const editedSeq = s.mem.append({
+    workspace: w.id, kind: 'question', origin: 'system', tainted: true,
+    text: 'Test: Needs input — Needs your input', dedupeKey: 'legacy-3', now: 103
+  })!
+  const editedLeaf = s.mem.zoom(w.id, 0, editedSeq).leaves[0]
+  desktop('memoryEdit', { seq: String(editedSeq), text: 'Human-edited clarification to keep', revision: editedLeaf.revision })
+
+  // A second workspace with ONLY legacy noise should drop to 0 entries cleanly.
+  const noisyOnly = 'repo:/tmp/noisy-only'
+  s.mem.append({
+    workspace: noisyOnly, kind: 'question', origin: 'system', tainted: true,
+    text: 'agy: Needs input — Needs your input', dedupeKey: 'noisy-only-1', now: 104
+  })
+  s.mem.append({
+    workspace: noisyOnly, kind: 'question', origin: 'system', tainted: true,
+    text: 'yubai: Needs input — Bash', dedupeKey: 'noisy-only-2', now: 105
+  })
+
+  const purged = s.mem.purgeLegacyInputNoise(200)
+  assert.equal(purged, 4)
+  // Idempotent on second run.
+  assert.equal(s.mem.purgeLegacyInputNoise(201), 0)
+
+  const cleaned = s.mem.project(w.id)
+  assert.equal(cleaned.liveCount, 2)
+  assert.equal(cleaned.recent.some(l => l.text.includes('Needs input —')), false)
+  assert.equal(cleaned.roots.some(r => r.summary.includes('Needs input —')), false)
+  assert.ok(cleaned.recent.some(l => l.text.includes('Keep real architecture decision')))
+  assert.ok(cleaned.recent.some(l => l.text.includes('Human-edited clarification to keep')))
+
+  const empty = s.mem.project(noisyOnly)
+  assert.equal(empty.liveCount, 0)
+  assert.equal(empty.roots.length, 0)
+})
+
 test('pruning has one desktop-only undo and cannot undo redaction, cross scopes or replace a newer write', t => {
   const {s,w,note,desktop,phone,cleanMem}=fixture()
   t.after(()=>s.close())
@@ -655,4 +705,175 @@ test('canonical repo memoryKey persists memories across closing and reopening wo
   assert.equal(foldSnapshot(), true)
   assert.equal(s.project(transient.id).memory.liveCount, 1)
   assert.ok(s.project(transient.id).memory.recent[0].text.includes('Unrelated home note'))
+})
+
+test('memory_capture auto-records completed agent turns into the dyadic tree with dedupe and taint', t => {
+  const { s, w, agent, cli, fold } = fixture()
+  t.after(() => s.close())
+
+  w.panes[0].alias = 'Pearl'
+  fold()
+
+  // 1. Live agent pane captures a turn: prefixes pane alias, marks tainted agent origin, and dedupes exact replays.
+  const first = agent('a', 'memory_capture', {
+    text: 'Implemented automatic Stop-hook ChiefMem capture across AgY, Claude, and Codex.',
+    dedupe: 'conv-1:step:14'
+  }) as { ok:boolean; stored:boolean; seq:number; tainted:boolean }
+  assert.equal(first.ok, true)
+  assert.equal(first.stored, true)
+  assert.equal(first.seq, 0)
+  assert.equal(first.tainted, true)
+
+  const replay = agent('a', 'memory_capture', {
+    text: 'Implemented automatic Stop-hook ChiefMem capture across AgY, Claude, and Codex.',
+    dedupe: 'conv-1:step:14'
+  }) as { ok:boolean; stored:boolean }
+  assert.equal(replay.ok, true)
+  assert.equal(replay.stored, false)
+  assert.equal(s.project(w.id).memory.liveCount, 1)
+
+  // 2. Subsequent turns fold naturally into dyadic tree nodes (no artificial session throttling).
+  const second = agent('a', 'memory_capture', {
+    text: 'Verified Codex footer telemetry tracks live model and persistent effort switches.',
+    dedupe: 'conv-1:step:22'
+  }) as { ok:boolean; stored:boolean; seq:number }
+  assert.equal(second.stored, true)
+  assert.equal(second.seq, 1)
+
+  const view = s.project(w.id).memory
+  assert.equal(view.liveCount, 2)
+  assert.equal(view.roots.length, 1)
+  assert.equal(view.roots[0].level, 1)
+  assert.equal(view.roots[0].tainted, true)
+  assert.ok(view.recent.some(l => l.text.startsWith('Pearl: Implemented automatic Stop-hook')))
+  assert.ok(view.recent.some(l => l.text.startsWith('Pearl: Verified Codex footer telemetry')))
+
+  // 3. Non-agent shell CLI callers cannot invoke internal memory_capture.
+  assert.throws(() => cli('a', 'memory_capture', { text: 'shell spoof', dedupe: 'x' }), /unsupported_method/)
+})
+
+test('memoryRefine upgrades auto-captured agent leaf without overwriting human edits or mismatched dedupe', t => {
+  const { s, w, agent, desktop, fold } = fixture()
+  t.after(() => s.close())
+
+  w.panes[0].alias = 'Pearl'
+  fold()
+
+  const captured = agent('a', 'memory_capture', {
+    text: 'Sure! I looked through the codebase and started auditing recurring tasks.',
+    dedupe: 'conv-9:step:4'
+  }) as { ok:boolean; stored:boolean; seq:number }
+  assert.equal(captured.stored, true)
+
+  // Matching seq + dedupe + surface upgrades the leaf and rebuilds ancestors.
+  const upgraded = desktop('memoryRefine', {
+    seq: captured.seq,
+    target: 'a',
+    digest: 'conv-9:step:4',
+    text: 'Auditing spawn-on-check vs lazy-projection across @yubai/core, Web, and CloudKit.'
+  }) as { ok:boolean; refined:boolean }
+  assert.equal(upgraded.refined, true)
+  const afterUpgrade = s.project(w.id).memory
+  assert.equal(afterUpgrade.recent[0].text, 'Pearl: Auditing spawn-on-check vs lazy-projection across @yubai/core, Web, and CloudKit.')
+  assert.equal(afterUpgrade.recent[0].tainted, true)
+  assert.equal(afterUpgrade.recent[0].edited, false)
+
+  // Wrong dedupe key is safely ignored.
+  const wrongDedupe = desktop('memoryRefine', {
+    seq: captured.seq,
+    target: 'a',
+    digest: 'conv-9:step:999',
+    text: 'Should not overwrite.'
+  }) as { ok:boolean; refined:boolean }
+  assert.equal(wrongDedupe.refined, false)
+
+  // Once a human edits the leaf, background AI refinement never overwrites it.
+  desktop('memoryEdit', {
+    seq: captured.seq,
+    revision: afterUpgrade.recent[0].revision,
+    text: 'Human-edited decision: keep spawn-on-check.'
+  })
+  const afterHuman = desktop('memoryRefine', {
+    seq: captured.seq,
+    target: 'a',
+    digest: 'conv-9:step:4',
+    text: 'Late AI summary should not overwrite human edit.'
+  }) as { ok:boolean; refined:boolean }
+  assert.equal(afterHuman.refined, false)
+  assert.equal(s.project(w.id).memory.recent[0].text, 'Human-edited decision: keep spawn-on-check.')
+})
+
+test('memoryNextRollup & memoryAutoEnrich cascade strictly bottom-up with CAS safety and skip pinned/single-sided nodes', t => {
+  const { s, w, desktop } = fixture()
+  t.after(() => s.close())
+
+  // Add 4 leaves -> creates L1[0..1], L1[2..3], and L2[0..3].
+  for (let i = 0; i < 4; i++) {
+    desktop('memoryNote', { text: `Leaf ${i}: concrete engineering milestone ${i}`, nonce: `n-${i}` })
+  }
+
+  // First pending rollup must be newest ready L1 (L1[2..3]), never L2[0..3] before children.
+  const r1 = desktop('memoryNextRollup') as { ok:boolean; rollup:{ level:number; lo:number; hi:number; subtreeRev:string; left:string; right:string } | null }
+  assert.equal(r1.ok, true)
+  assert.equal(r1.rollup?.level, 1)
+  assert.equal(r1.rollup?.lo, 2)
+  assert.equal(r1.rollup?.hi, 3)
+
+  // Stale CAS revision is rejected cleanly without mutating the node.
+  const badCas = desktop('memoryAutoEnrich', {
+    level: 1, lo: 2, revision: '999999', text: 'Should not commit'
+  }) as { ok:boolean; enriched:boolean; stale?:boolean }
+  assert.equal(badCas.enriched, false)
+  assert.equal(badCas.stale, true)
+
+  // Enrich L1[2..3] -> next returned should be L1[0..1] (L2[0..3] still waits on L1[0..1]).
+  const e1 = desktop('memoryAutoEnrich', {
+    level: r1.rollup!.level,
+    lo: r1.rollup!.lo,
+    revision: r1.rollup!.subtreeRev,
+    text: 'Synthesized L1[2..3]: milestones 2 and 3 completed.'
+  }) as { ok:boolean; enriched:boolean; next:{ level:number; lo:number; hi:number; subtreeRev:string; left:string; right:string } | null }
+  assert.equal(e1.enriched, true)
+  assert.equal(e1.next?.level, 1)
+  assert.equal(e1.next?.lo, 0)
+
+  // Enrich L1[0..1] -> now BOTH children of L2[0..3] are enriched, so L2[0..3] unlocks with their AI summaries!
+  const e2 = desktop('memoryAutoEnrich', {
+    level: e1.next!.level,
+    lo: e1.next!.lo,
+    revision: e1.next!.subtreeRev,
+    text: 'Synthesized L1[0..1]: milestones 0 and 1 completed.'
+  }) as { ok:boolean; enriched:boolean; next:{ level:number; lo:number; hi:number; subtreeRev:string; left:string; right:string } | null }
+  assert.equal(e2.enriched, true)
+  assert.equal(e2.next?.level, 2)
+  assert.equal(e2.next?.lo, 0)
+  assert.equal(e2.next?.left, 'Synthesized L1[0..1]: milestones 0 and 1 completed.')
+  assert.equal(e2.next?.right, 'Synthesized L1[2..3]: milestones 2 and 3 completed.')
+
+  // Enrich L2[0..3] -> tree is completely enriched; next is null.
+  const e3 = desktop('memoryAutoEnrich', {
+    level: e2.next!.level,
+    lo: e2.next!.lo,
+    revision: e2.next!.subtreeRev,
+    text: 'Synthesized L2[0..3]: all four milestones complete.'
+  }) as { ok:boolean; enriched:boolean; next:unknown }
+  assert.equal(e3.enriched, true)
+  assert.equal(e3.next, null)
+
+  const root = s.project(w.id).memory.roots[0]
+  assert.equal(root.level, 2)
+  assert.equal(root.enriched, true)
+  assert.equal(root.tainted, true)
+  assert.equal(root.summary, 'Synthesized L2[0..3]: all four milestones complete.')
+
+  // Human-pinned parent blocks are never overwritten or selected for auto rollup.
+  desktop('memoryEdit', { level: 2, lo: 0, revision: root.revision, text: 'Pinned human L2 summary' })
+  assert.equal((desktop('memoryNextRollup') as { rollup:unknown }).rollup, null)
+
+  // Redacting one leaf of a new L1 pair makes L1 single-sided (skipped), while L2+ still synthesizes cleanly when paired.
+  desktop('memoryNote', { text: 'Leaf 4: transient secret', nonce: 'n-4' })
+  desktop('memoryNote', { text: 'Leaf 5: surviving fact', nonce: 'n-5' })
+  const leaf4 = s.project(w.id).memory.recent.find(l => l.seq === 4)!
+  desktop('memoryRedact', { seq: 4, revision: leaf4.revision })
+  assert.equal((desktop('memoryNextRollup') as { rollup:unknown }).rollup, null)
 })

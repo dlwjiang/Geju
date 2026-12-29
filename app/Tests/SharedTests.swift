@@ -67,10 +67,12 @@ enum Traces {
         try chiefLayoutAndLaunch()
         missionControl()
         try wireTraceAndRealCliReplays()
+        try codexTelemetryExtraction()
         try agySetupAndMigration()
-        pathResolver()
+        try pathResolver()
         try repoIdentity()
         memoryWakeFormatting()
+        try memoryCaptureExtraction()
         try ProtocolExplorer.run()
         print("Shared host tests passed")
     }
@@ -1651,6 +1653,222 @@ enum Traces {
         print("Passed sanitized hook wire-tracer and real Codex/AgY CLI replays")
     }
 
+    static func codexTelemetryExtraction() throws {
+        // 1. StatusLine parses string model + top-level effort aliases cleanly.
+        let t1 = StatusLine.telemetry(["model": "gpt-6.3-astra", "model_effort": "high"])
+        expect(t1.model == "gpt-6.3-astra" && t1.effort == "high")
+        let t2 = StatusLine.telemetry(["model": "gpt-6.3-astra", "reasoning_effort": "extra_high"])
+        expect(t2.model == "gpt-6.3-astra" && t2.effort == "xhigh")
+        let t3 = StatusLine.telemetry(["model": "gpt-6.3-astra", "effort": "minimal"])
+        expect(t3.model == "gpt-6.3-astra" && t3.effort == "minimal")
+        let t4 = StatusLine.telemetry(["model_effort": "medium"])
+        expect(t4.model.isEmpty && t4.effort == "med")
+
+        // 2. CLI flag parsing extracts -c model_reasoning_effort and -p profile.
+        let cli1 = CodexTelemetry.cliFlags(["-c", "model_reasoning_effort=\"xhigh\"", "-p", "deep", "--", "-c", "model_reasoning_effort=low"])
+        expect(cli1.effort == "xhigh" && cli1.profile == "deep")
+        let cli2 = CodexTelemetry.cliFlags(["--config=model_reasoning_effort=medium", "--profile=fast"])
+        expect(cli2.effort == "medium" && cli2.profile == "fast")
+
+        // 3. Config + rollout JSONL enrichment with strict path containment.
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("geju-codex-telem-\(id())", isDirectory: true)
+        let codexHome = root.appendingPathComponent(".codex", isDirectory: true)
+        let sessionsDir = codexHome.appendingPathComponent("sessions/2026/12/28", isDirectory: true)
+        try FileManager.default.createDirectory(at: sessionsDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let configToml = """
+        # Codex defaults
+        model = "gpt-6.3-astra"
+        model_reasoning_effort = "medium" # inline comment
+        sandbox_mode = "workspace-write"
+        approval_policy = "on-request"
+
+        [profiles.deep]
+        model_reasoning_effort = "xhigh"
+        sandbox_mode = "danger-full-access"
+        approval_policy = "never"
+        """
+        try configToml.write(to: codexHome.appendingPathComponent("config.toml"), atomically: true, encoding: .utf8)
+
+        let rollout = sessionsDir.appendingPathComponent("rollout-2026-12-28-01a2bc15.jsonl")
+        let initialMeta = #"{"timestamp":"2026-12-28T10:00:00Z","type":"session_meta","payload":{"id":"01a2bc15"}}"# + "\n"
+        try initialMeta.write(to: rollout, atomically: true, encoding: .utf8)
+
+        let baseEnv = ["CODEX_HOME": codexHome.path, "GEJU_AGENT": "codex"]
+        let nowSec: Double = 1_798_470_000
+
+        // Fresh SessionStart before first turn_context: falls back to config.toml defaults.
+        var startPayload: JSON = [
+            "hook_event_name": "SessionStart",
+            "session_id": "01a2bc15",
+            "model": "gpt-6.3-astra",
+            "transcript_path": rollout.path
+        ]
+        CodexTelemetry.enrich(&startPayload, env: baseEnv, home: root, nowSec: nowSec)
+        let startReduced = Launch.reduced(startPayload)
+        expect(startReduced["model_name"] as? String == "gpt-6.3-astra")
+        expect(startReduced["model_effort"] as? String == "med")
+        expect(startReduced["sandbox"] as? Bool == true)
+        expect(startReduced["cycle_mode"] == nil)
+
+        // Profile override via GEJU_CODEX_PROFILE picks up [profiles.deep].
+        var profPayload: JSON = [
+            "hook_event_name": "SessionStart",
+            "session_id": "01a2bc15",
+            "model": "gpt-6.3-astra",
+            "transcript_path": rollout.path
+        ]
+        CodexTelemetry.enrich(&profPayload, env: baseEnv.merging(["GEJU_CODEX_PROFILE": "deep"]) { $1 }, home: root, nowSec: nowSec)
+        let profTelem = StatusLine.telemetry(Launch.reduced(profPayload))
+        expect(profTelem.effort == "xhigh" && profTelem.sandbox == false && profTelem.mode == "auto")
+
+        // CLI -c model_reasoning_effort override beats config.toml before first turn_context.
+        var cliPayload: JSON = [
+            "hook_event_name": "SessionStart",
+            "session_id": "01a2bc15",
+            "model": "gpt-6.3-astra",
+            "transcript_path": rollout.path
+        ]
+        CodexTelemetry.enrich(&cliPayload, env: baseEnv.merging(["GEJU_CODEX_EFFORT": "high"]) { $1 }, home: root, nowSec: nowSec)
+        expect(StatusLine.telemetry(Launch.reduced(cliPayload)).effort == "high")
+
+        // Live rollout turn_context + token_count (including a trailing rate-limits-only token_count with info:null).
+        let liveLines = [
+            initialMeta.trimmingCharacters(in: .newlines),
+            #"{"timestamp":"2026-12-28T10:01:00Z","type":"turn_context","payload":{"model":"gpt-6.3-astra","effort":"medium","sandbox_policy":{"type":"workspace-write"},"approval_policy":"on-request"}}"#,
+            #"{"timestamp":"2026-12-28T10:02:00Z","type":"event_msg","payload":{"type":"token_count","info":{"model_context_window":272000,"last_token_usage":{"input_tokens":100000,"output_tokens":8800,"total_tokens":108800}},"rate_limits":{"primary":{"used_percent":12.0,"resets_at":1798473600},"secondary":{"used_percent":35.0,"resets_at":1798556400}}}}"#,
+            #"{"timestamp":"2026-12-28T10:03:00Z","type":"turn_context","payload":{"model":"gpt-6.3-astra","collaboration_mode":{"mode":"plan","settings":{"model":"gpt-6.3-astra","reasoning_effort":"xhigh"}},"sandbox_policy":{"type":"workspace-write"}}}"#,
+            #"{"timestamp":"2026-12-28T10:03:10Z","type":"event_msg","payload":{"type":"token_count","info":null,"rate_limits":{"primary":{"used_percent":20.0,"resets_at":1798473600},"secondary":{"used_percent":70.0,"resets_at":1798556400}}}}"#
+        ].joined(separator: "\n") + "\n"
+        try liveLines.write(to: rollout, atomically: true, encoding: .utf8)
+
+        var stopPayload: JSON = [
+            "hook_event_name": "Stop",
+            "session_id": "01a2bc15",
+            "transcript_path": rollout.path
+        ]
+        CodexTelemetry.enrich(&stopPayload, env: baseEnv, home: root, nowSec: nowSec)
+        let liveTelem = StatusLine.telemetry(Launch.reduced(stopPayload))
+        expect(liveTelem.model == "gpt-6.3-astra")
+        expect(liveTelem.effort == "xhigh")
+        expect(liveTelem.mode == "plan")
+        expect(liveTelem.sandbox == true)
+        expect(liveTelem.contextPct == 40) // 108800 / 272000 = 40%
+        expect(liveTelem.quotaPct == 30)   // tighter secondary window: 100 - 70 = 30%
+        expect(liveTelem.quotaResetSec == 86_400)
+
+        // End-to-end Session replay verifies Codex cockpit receives effort, overdrive, context, and quota.
+        let launchTok = id()
+        var session = Session()
+        try session.begin(.codex, token: launchTok, from: Traces.owner, directory: "/tmp", at: 1_000)
+        _ = try session.observe(["mode": "SessionStart", "launch": launchTok, "stamp": "1", "event": startReduced], at: 1_050)
+        expect(session.state.telemetry.model == "gpt-6.3-astra" && session.state.telemetry.effort == "med" && session.state.overdriveSince == nil)
+        _ = try session.observe(["mode": "UserPromptSubmit", "launch": launchTok, "stamp": "2", "event": Launch.reduced(stopPayload)], at: 1_100)
+        expect(session.state.telemetry.effort == "xhigh" && session.state.overdriveSince == 1_100)
+        expect(session.state.telemetry.contextPct == 40 && session.state.telemetry.quotaPct == 30)
+
+        // Resumed Codex session: begin(resume:) pre-populates conversation + .idle; subsequent
+        // SessionStart and PostToolUse hooks must still merge telemetry and report changed=true
+        // even when transcript_path is null (located via session_id).
+        var resumedStart: JSON = [
+            "hook_event_name": "SessionStart",
+            "session_id": "01a2bc15",
+            "transcript_path": NSNull()
+        ]
+        CodexTelemetry.enrich(&resumedStart, env: baseEnv, home: root, nowSec: nowSec)
+        let resumedReduced = Launch.reduced(resumedStart)
+        let resumeTok = id()
+        var resumed = Session()
+        try resumed.begin(.codex, token: resumeTok, from: Traces.owner, resume: "01a2bc15", directory: "/tmp", at: 2_000)
+        let revBeforeResumeStart = resumed.state.revision
+        let changedBeforeResumeStart = resumed.state.changedAt
+        let startUpdated = try resumed.observe(["mode": "SessionStart", "launch": resumeTok, "stamp": "10", "event": resumedReduced], at: 2_050)
+        expect(startUpdated)
+        expect(resumed.state.revision == revBeforeResumeStart && resumed.state.changedAt == changedBeforeResumeStart)
+        expect(resumed.state.telemetry.model == "gpt-6.3-astra" && resumed.state.telemetry.effort == "xhigh")
+        expect(resumed.state.telemetry.contextPct == 40 && resumed.state.telemetry.quotaPct == 30)
+        // PostToolUse without pending approval also merges fresh context/quota telemetry.
+        var postPayload: JSON = [
+            "hook_event_name": "PostToolUse",
+            "session_id": "01a2bc15",
+            "tool_name": "Bash",
+            "tool_use_id": "call_99",
+            "context_pct": 52,
+            "quota_pct": 25
+        ]
+        CodexTelemetry.enrich(&postPayload, env: baseEnv, home: root, nowSec: nowSec)
+        let postUpdated = try resumed.observe(["mode": "PostToolUse", "launch": resumeTok, "stamp": "11", "event": Launch.reduced(postPayload)], at: 2_100)
+        expect(postUpdated && resumed.state.telemetry.contextPct == 52 && resumed.state.telemetry.quotaPct == 25)
+
+        // Launch-time seed immediately populates Codex cockpit on resume before any hook arrives,
+        // and subsequent live hooks still override it cleanly.
+        let seeded = CodexTelemetry.seed(resume: "01a2bc15", flags: ["resume", "01a2bc15"], env: baseEnv, home: root, nowSec: nowSec)
+        let seedTok = id()
+        var seededSession = Session()
+        try seededSession.begin(.codex, token: seedTok, from: Traces.owner, resume: "01a2bc15", directory: "/tmp", at: 3_000)
+        expect(seededSession.seedTelemetry(seeded, at: 3_000))
+        expect(seededSession.state.telemetry.model == "gpt-6.3-astra" && seededSession.state.telemetry.effort == "xhigh" && seededSession.state.telemetry.contextPct == 40)
+        let hookOverride = try seededSession.observe(["mode": "UserPromptSubmit", "launch": seedTok, "stamp": "1", "event": Launch.reduced(["model": "gpt-6.3-astra", "model_effort": "high"])], at: 3_100)
+        expect(hookOverride && seededSession.state.telemetry.effort == "high" && seededSession.state.overdriveSince == nil)
+
+        // Persistent effort (Codex 0.179+ overdrive mode) and live TUI footer parsing (/model changes).
+        expect(StatusLine.isOverdrive("persistent"))
+        let persistT = StatusLine.telemetry(["model_name": "gpt-6.3-astra", "model_effort": "persistent"])
+        expect(persistT.model == "gpt-6.3-astra" && persistT.effort == "persistent")
+
+        let persistScreen = """
+        Local  ^x b cycle
+        > Ask Codex to do anything
+        GPT-6.3-Astra persistent · ~/Documents/GitHub/RWKV
+        ← for agents     ∞ Persistent · ⚠ 4 warnings · f2 to view
+        """
+        let persistFooter = CodexTelemetry.parseFooter(persistScreen)
+        expect(persistFooter?["model_name"] as? String == "gpt-6.3-astra")
+        expect(persistFooter?["model_effort"] as? String == "persistent")
+        expect(seededSession.seedTelemetry(persistFooter!, at: 3_200))
+        expect(seededSession.state.telemetry.effort == "persistent" && seededSession.state.overdriveSince == 3_200)
+        expect(seededSession.state.telemetry.contextPct == 40) // preserves existing metrics
+
+        let xhighScreen = """
+        • Model changed to gpt-6.3-astra xhigh
+        > Ask Codex to do anything
+        GPT-6.3-Astra xhigh · 84% left · ~/Documents/GitHub/RWKV
+        ← for agents · ? for shortcuts   ⚠ 4 warnings
+        """
+        let xhighFooter = CodexTelemetry.parseFooter(xhighScreen)
+        expect(xhighFooter?["model_name"] as? String == "gpt-6.3-astra")
+        expect(xhighFooter?["model_effort"] as? String == "xhigh")
+        expect(xhighFooter?["context_pct"] as? Int == 16)
+        expect(seededSession.seedTelemetry(xhighFooter!, at: 3_300))
+        expect(seededSession.state.telemetry.effort == "xhigh" && seededSession.state.telemetry.contextPct == 16)
+
+        let fastScreen = "GPT-6.2-Sol medium fast · /tmp/work\n"
+        let fastFooter = CodexTelemetry.parseFooter(fastScreen)
+        expect(fastFooter?["model_name"] as? String == "gpt-6.2-sol" && fastFooter?["model_effort"] as? String == "med")
+
+        let proseScreen = "notes about high quality · ~/Documents/GitHub/RWKV\n"
+        expect(CodexTelemetry.parseFooter(proseScreen) == nil)
+
+        // 4. Security boundary: paths outside $CODEX_HOME/sessions/ and non-Codex hooks are never read.
+        let outside = root.appendingPathComponent("secret.jsonl")
+        try liveLines.write(to: outside, atomically: true, encoding: .utf8)
+        let symlinkEscape = sessionsDir.appendingPathComponent("rollout-escape.jsonl")
+        try FileManager.default.createSymbolicLink(at: symlinkEscape, withDestinationURL: outside)
+        expect(!CodexTelemetry.isCodexTranscriptPath(outside.path, codexHome: codexHome))
+        expect(!CodexTelemetry.isCodexTranscriptPath(symlinkEscape.path, codexHome: codexHome))
+
+        var claudePayload: JSON = [
+            "hook_event_name": "SessionStart",
+            "session_id": "claude-1",
+            "transcript_path": outside.path
+        ]
+        CodexTelemetry.enrich(&claudePayload, env: ["CODEX_HOME": codexHome.path, "GEJU_AGENT": "claude"], home: root, nowSec: nowSec)
+        expect(claudePayload["model_effort"] == nil && claudePayload["context_pct"] == nil)
+
+        print("Passed Codex rollout and config telemetry extraction")
+    }
+
     static func agySetupAndMigration() throws {
         let fm = FileManager.default
         let base = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
@@ -1900,7 +2118,7 @@ enum Traces {
         print("Passed undo-close capture and exact tab, nested split, beacon, and workspace restoration")
     }
 
-    static func pathResolver() {
+    static func pathResolver() throws {
         let existing: Set<String> = [
             "/Users/alice/repo/.git",
             "/Users/alice/repo/playgrounds/pearl-material-playground.html",
@@ -1929,7 +2147,7 @@ enum Traces {
             baseDirectories: ["/Users/alice/repo/apps/web"], homeDirectory: "/Users/alice", fileExists: exists
         ) == .file(URL(fileURLWithPath: "/Users/alice/repo/apps/web/vite-playgrounds.ts")))
 
-        // 3. Quoted path with spaces resolves cleanly.
+        // 3. Quoted path with spaces resolves cleanly — including clicking directly on the space.
         let line3 = "saved to \"docs/My Design.png\" successfully"
         let idx3 = line3.distance(from: line3.startIndex, to: line3.range(of: "Design")!.lowerBound)
         let c3 = TerminalPathResolver.extractCandidates(from: line3, at: idx3)
@@ -1937,10 +2155,34 @@ enum Traces {
             hoveredLink: nil, selectedText: nil, cursorCandidates: c3,
             baseDirectories: ["/Users/alice/repo"], homeDirectory: "/Users/alice", fileExists: exists
         ) == .file(URL(fileURLWithPath: "/Users/alice/repo/docs/My Design.png")))
+        let idx3Space = line3.distance(from: line3.startIndex, to: line3.range(of: " Design")!.lowerBound)
+        let c3Space = TerminalPathResolver.extractCandidates(from: line3, at: idx3Space)
+        expect(TerminalPathResolver.resolve(
+            hoveredLink: nil, selectedText: nil, cursorCandidates: c3Space,
+            baseDirectories: ["/Users/alice/repo"], homeDirectory: "/Users/alice", fileExists: exists
+        ) == .file(URL(fileURLWithPath: "/Users/alice/repo/docs/My Design.png")))
+        // Clicking whitespace outside quotes returns no candidates.
+        let idx3OutsideSpace = line3.distance(from: line3.startIndex, to: line3.range(of: " successfully")!.lowerBound)
+        expect(TerminalPathResolver.extractCandidates(from: line3, at: idx3OutsideSpace).isEmpty)
 
-        // 4. OSC-8 file:// URL with percent-encoding and line fragment resolves directly.
+        // 4. OSC-8 file:// URL with percent-encoding, file://localhost, and editor URLs resolve directly.
         expect(TerminalPathResolver.resolve(
             hoveredLink: "file:///Users/alice/repo/docs/My%20Design.png#L1",
+            selectedText: nil, cursorCandidates: [],
+            baseDirectories: ["/tmp"], homeDirectory: "/Users/alice", fileExists: exists
+        ) == .file(URL(fileURLWithPath: "/Users/alice/repo/docs/My Design.png")))
+        expect(TerminalPathResolver.resolve(
+            hoveredLink: "file://localhost/Users/alice/notes.md#L3",
+            selectedText: nil, cursorCandidates: [],
+            baseDirectories: ["/tmp"], homeDirectory: "/Users/alice", fileExists: exists
+        ) == .file(URL(fileURLWithPath: "/Users/alice/notes.md")))
+        expect(TerminalPathResolver.resolve(
+            hoveredLink: "vscode://file/Users/alice/repo/apps/web/vite-playgrounds.ts:12:4",
+            selectedText: nil, cursorCandidates: [],
+            baseDirectories: ["/tmp"], homeDirectory: "/Users/alice", fileExists: exists
+        ) == .file(URL(fileURLWithPath: "/Users/alice/repo/apps/web/vite-playgrounds.ts")))
+        expect(TerminalPathResolver.resolve(
+            hoveredLink: "cursor://file/Users/alice/repo/docs/My%20Design.png",
             selectedText: nil, cursorCandidates: [],
             baseDirectories: ["/tmp"], homeDirectory: "/Users/alice", fileExists: exists
         ) == .file(URL(fileURLWithPath: "/Users/alice/repo/docs/My Design.png")))
@@ -1959,7 +2201,68 @@ enum Traces {
             baseDirectories: ["/Users/alice/repo"], homeDirectory: "/Users/alice", fileExists: exists
         ) == .file(URL(fileURLWithPath: "/Users/alice/repo/playgrounds/pearl-material-playground.html")))
 
-        // 6. Web URLs resolve to .web, non-existent routes like /test or /__playgrounds/... return nil.
+        // 6. Markdown links `[label](target)` resolve when clicking either label or target.
+        let mdLine = "updated [vite-playgrounds.ts](file:///Users/alice/repo/apps/web/vite-playgrounds.ts#L10-L20) cleanly"
+        let mdLabelIdx = mdLine.distance(from: mdLine.startIndex, to: mdLine.range(of: "vite-playgrounds")!.lowerBound)
+        let mdTargetIdx = mdLine.distance(from: mdLine.startIndex, to: mdLine.range(of: "apps/web")!.lowerBound)
+        expect(TerminalPathResolver.resolve(
+            hoveredLink: nil, selectedText: nil,
+            cursorCandidates: TerminalPathResolver.extractCandidates(from: mdLine, at: mdLabelIdx),
+            baseDirectories: ["/tmp"], homeDirectory: "/Users/alice", fileExists: exists
+        ) == .file(URL(fileURLWithPath: "/Users/alice/repo/apps/web/vite-playgrounds.ts")))
+        expect(TerminalPathResolver.resolve(
+            hoveredLink: nil, selectedText: nil,
+            cursorCandidates: TerminalPathResolver.extractCandidates(from: mdLine, at: mdTargetIdx),
+            baseDirectories: ["/tmp"], homeDirectory: "/Users/alice", fileExists: exists
+        ) == .file(URL(fileURLWithPath: "/Users/alice/repo/apps/web/vite-playgrounds.ts")))
+
+        // 7. Hard line-wrapped paths across newlines & TUI box gutters stitch cleanly from either row.
+        let wrapped = "│   /Users/alice/repo/playgrounds/\n│   pearl-material-playground.html:42"
+        let wrapIdx1 = wrapped.distance(from: wrapped.startIndex, to: wrapped.range(of: "playgrounds")!.lowerBound)
+        let wrapIdx2 = wrapped.distance(from: wrapped.startIndex, to: wrapped.range(of: "pearl")!.lowerBound)
+        expect(TerminalPathResolver.resolve(
+            hoveredLink: nil, selectedText: nil,
+            cursorCandidates: TerminalPathResolver.extractCandidates(from: wrapped, at: wrapIdx1),
+            baseDirectories: ["/tmp"], homeDirectory: "/Users/alice", fileExists: exists
+        ) == .file(URL(fileURLWithPath: "/Users/alice/repo/playgrounds/pearl-material-playground.html")))
+        expect(TerminalPathResolver.resolve(
+            hoveredLink: nil, selectedText: nil,
+            cursorCandidates: TerminalPathResolver.extractCandidates(from: wrapped, at: wrapIdx2),
+            baseDirectories: ["/tmp"], homeDirectory: "/Users/alice", fileExists: exists
+        ) == .file(URL(fileURLWithPath: "/Users/alice/repo/playgrounds/pearl-material-playground.html")))
+
+        // 8. CLI token wrappers: key=value, file(line,col), and rename arrows (old->new).
+        let kvLine = "run --file=apps/web/vite-playgrounds.ts --check"
+        let kvIdx = kvLine.distance(from: kvLine.startIndex, to: kvLine.range(of: "vite")!.lowerBound)
+        expect(TerminalPathResolver.resolve(
+            hoveredLink: nil, selectedText: nil,
+            cursorCandidates: TerminalPathResolver.extractCandidates(from: kvLine, at: kvIdx),
+            baseDirectories: ["/Users/alice/repo"], homeDirectory: "/Users/alice", fileExists: exists
+        ) == .file(URL(fileURLWithPath: "/Users/alice/repo/apps/web/vite-playgrounds.ts")))
+
+        let parenLine = "error at apps/web/vite-playgrounds.ts(42,5): bad type"
+        let parenIdx = parenLine.distance(from: parenLine.startIndex, to: parenLine.range(of: "vite")!.lowerBound)
+        expect(TerminalPathResolver.resolve(
+            hoveredLink: nil, selectedText: nil,
+            cursorCandidates: TerminalPathResolver.extractCandidates(from: parenLine, at: parenIdx),
+            baseDirectories: ["/Users/alice/repo"], homeDirectory: "/Users/alice", fileExists: exists
+        ) == .file(URL(fileURLWithPath: "/Users/alice/repo/apps/web/vite-playgrounds.ts")))
+
+        let arrowLine = "playgrounds/pearl-material-playground.html->apps/web/vite-playgrounds.ts"
+        let arrowLeft = arrowLine.distance(from: arrowLine.startIndex, to: arrowLine.range(of: "pearl")!.lowerBound)
+        let arrowRight = arrowLine.distance(from: arrowLine.startIndex, to: arrowLine.range(of: "vite")!.lowerBound)
+        expect(TerminalPathResolver.resolve(
+            hoveredLink: nil, selectedText: nil,
+            cursorCandidates: TerminalPathResolver.extractCandidates(from: arrowLine, at: arrowLeft),
+            baseDirectories: ["/Users/alice/repo"], homeDirectory: "/Users/alice", fileExists: exists
+        ) == .file(URL(fileURLWithPath: "/Users/alice/repo/playgrounds/pearl-material-playground.html")))
+        expect(TerminalPathResolver.resolve(
+            hoveredLink: nil, selectedText: nil,
+            cursorCandidates: TerminalPathResolver.extractCandidates(from: arrowLine, at: arrowRight),
+            baseDirectories: ["/Users/alice/repo"], homeDirectory: "/Users/alice", fileExists: exists
+        ) == .file(URL(fileURLWithPath: "/Users/alice/repo/apps/web/vite-playgrounds.ts")))
+
+        // 9. Web URLs resolve to .web, non-existent routes return nil.
         expect(TerminalPathResolver.resolve(
             hoveredLink: "https://example.com/docs", selectedText: nil, cursorCandidates: [],
             baseDirectories: ["/Users/alice/repo"], homeDirectory: "/Users/alice", fileExists: exists
@@ -1969,7 +2272,79 @@ enum Traces {
             baseDirectories: ["/Users/alice/repo"], homeDirectory: "/Users/alice", fileExists: exists
         ) == nil)
 
-        print("Passed terminal path extraction, OSC-8 link, and git-root filesystem inference")
+        // 10. Real filesystem bounded suffix / bare-filename / ellipsized inference & multi-match ranking.
+        let fm = FileManager.default
+        let tmpRoot = fm.temporaryDirectory.appendingPathComponent("geju-path-resolver-\(UUID().uuidString)")
+        try fm.createDirectory(at: tmpRoot.appendingPathComponent(".git"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: tmpRoot.appendingPathComponent("app/Shared"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: tmpRoot.appendingPathComponent("core/src"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: tmpRoot.appendingPathComponent("ui"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: tmpRoot.appendingPathComponent("relay"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: tmpRoot.appendingPathComponent("node_modules/pkg"), withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: tmpRoot) }
+
+        let swiftFile = tmpRoot.appendingPathComponent("app/Shared/PathResolver.swift")
+        let storeFile = tmpRoot.appendingPathComponent("core/src/store.ts")
+        let coreIndex = tmpRoot.appendingPathComponent("core/src/index.ts")
+        let uiIndex = tmpRoot.appendingPathComponent("ui/index.ts")
+        let relayIndex = tmpRoot.appendingPathComponent("relay/index.ts")
+        let ignoredNmIndex = tmpRoot.appendingPathComponent("node_modules/pkg/index.ts")
+        let ignoredGitIndex = tmpRoot.appendingPathComponent(".git/index.ts")
+        for f in [swiftFile, storeFile, coreIndex, uiIndex, relayIndex, ignoredNmIndex, ignoredGitIndex] {
+            try "x".write(to: f, atomically: true, encoding: .utf8)
+        }
+
+        // Unique bare filename resolves to a single verified match with relative displayPath.
+        let bareRes = TerminalPathResolver.resolveMatches(
+            hoveredLink: nil, selectedText: nil, cursorCandidates: ["PathResolver.swift:88"],
+            baseDirectories: [tmpRoot.appendingPathComponent("core/src").path]
+        )
+        expect(bareRes == .files([TerminalFileMatch(url: swiftFile.standardizedFileURL, displayPath: "app/Shared/PathResolver.swift")]))
+
+        // Ellipsized paths (`…/` and `.../`) resolve via suffix match.
+        let ellip1 = TerminalPathResolver.resolveMatches(
+            hoveredLink: nil, selectedText: nil, cursorCandidates: ["…/core/src/store.ts#L12"],
+            baseDirectories: [tmpRoot.path]
+        )
+        expect(ellip1 == .files([TerminalFileMatch(url: storeFile.standardizedFileURL, displayPath: "core/src/store.ts")]))
+        let ellip2 = TerminalPathResolver.resolveMatches(
+            hoveredLink: nil, selectedText: nil, cursorCandidates: [".../Shared/PathResolver.swift"],
+            baseDirectories: [tmpRoot.path]
+        )
+        expect(ellip2 == .files([TerminalFileMatch(url: swiftFile.standardizedFileURL, displayPath: "app/Shared/PathResolver.swift")]))
+
+        // Direct cwd hit wins immediately when `index.ts` exists right inside pane cwd.
+        let directCwd = TerminalPathResolver.resolveMatches(
+            hoveredLink: nil, selectedText: nil, cursorCandidates: ["index.ts"],
+            baseDirectories: [tmpRoot.appendingPathComponent("core/src").path, tmpRoot.path]
+        )
+        expect(directCwd == .files([TerminalFileMatch(url: coreIndex.standardizedFileURL, displayPath: "index.ts")]))
+
+        // Ambiguous bare filename (not directly in cwd) returns all verified repo matches
+        // (skipping node_modules & .git), ranked with the file inside pane cwd (`core/`) first.
+        let multiRes = TerminalPathResolver.resolveMatches(
+            hoveredLink: nil, selectedText: nil, cursorCandidates: ["index.ts"],
+            baseDirectories: [tmpRoot.appendingPathComponent("core").path, tmpRoot.path]
+        )
+        guard case let .files(matches)? = multiRes else {
+            expect(false, "expected multiple matches for index.ts")
+            return
+        }
+        expect(matches.count == 3, "expected 3 matches (skipping node_modules and .git), got \(matches.count)")
+        expect(matches[0].url == coreIndex.standardizedFileURL, "expected pane cwd match ranked first, got \(matches[0].url.path)")
+        expect(matches[0].displayPath == "src/index.ts", "expected shortest displayPath, got \(matches[0].displayPath)")
+        let matchedURLs = Set(matches.map(\.url))
+        expect(matchedURLs == Set([coreIndex.standardizedFileURL, uiIndex.standardizedFileURL, relayIndex.standardizedFileURL]))
+
+        // Plain English words, version numbers, IPs, and nonexistent files return nil.
+        for noise in ["hello", "v1.0", "3.14", "127.0.0.1", "e.g.", "nonexistent.ts"] {
+            expect(TerminalPathResolver.resolveMatches(
+                hoveredLink: nil, selectedText: nil, cursorCandidates: [noise],
+                baseDirectories: [tmpRoot.path]
+            ) == nil, "expected nil for noise token \(noise)")
+        }
+
+        print("Passed terminal path extraction, wrapped/markdown/editor links, and bounded multi-match filesystem inference")
     }
 
     static func repoIdentity() throws {
@@ -2097,5 +2472,217 @@ enum Traces {
         expect(standardOut.count == 1 && specific?["hookEventName"] as? String == "SessionStart" && specific?["additionalContext"] as? String == "hello")
 
         print("Passed ChiefMem SessionStart wake formatting and hook output schemas")
+    }
+
+    static func memoryCaptureExtraction() throws {
+        let fm = FileManager.default
+        let tmp = fm.temporaryDirectory.appendingPathComponent("geju-memcap-\(id())", isDirectory: true)
+        try fm.createDirectory(at: tmp, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: tmp) }
+
+        // 1. Claude / Codex direct Stop payload strips markdown, file:// URLs, and code fences cleanly.
+        let markdownReply = """
+        ### Done
+        1. Wired automatic Stop-hook capture in [store.ts](file:///Users/alice/geju/core/src/store.ts#L320-L360) and `MemoryCapture.swift`.
+        ```swift
+        let secret = "should not eat digest budget"
+        ```
+        - Verified **all tests** pass cleanly.
+        """
+        let claudeStop: JSON = [
+            "hook_event_name": "Stop",
+            "session_id": "sess-1",
+            "turn_id": "turn-42",
+            "last_assistant_message": markdownReply
+        ]
+        let cEntry = MemoryCapture.extract(claudeStop, mode: "Stop", agyMode: false, env: [:], home: tmp)
+        expect(cEntry != nil)
+        expect(cEntry!.text.contains("Done — Wired automatic Stop-hook capture in store.ts and MemoryCapture.swift."))
+        expect(cEntry!.text.contains("Verified all tests pass cleanly."))
+        expect(!cEntry!.text.contains("file://"))
+        expect(!cEntry!.text.contains("should not eat digest budget"))
+        expect(cEntry!.text.count <= MemoryCapture.maxDigestChars)
+        expect(cEntry!.dedupeKey == "sess-1:turn:turn-42")
+
+        // 2. Gemini AfterAgent uses prompt_response.
+        let geminiStop: JSON = [
+            "hook_event_name": "AfterAgent",
+            "session_id": "gem-1",
+            "prompt_response": "Refactored shader uniforms to share a single buffer across viewport resizes."
+        ]
+        let gEntry = MemoryCapture.extract(geminiStop, mode: "AfterAgent", agyMode: false, env: [:], home: tmp)
+        expect(gEntry != nil && gEntry!.text.contains("Refactored shader uniforms"))
+
+        // 3. AgY Stop reads final PLANNER_RESPONSE from $HOME/.gemini/.../transcript.jsonl and stops at USER_INPUT.
+        let agyLogs = tmp.appendingPathComponent(".gemini/antigravity-cli/brain/conv-1/.system_generated/logs", isDirectory: true)
+        try fm.createDirectory(at: agyLogs, withIntermediateDirectories: true)
+        let agyTranscript = agyLogs.appendingPathComponent("transcript.jsonl")
+        let agyLines = [
+            #"{"step_index":10,"type":"USER_INPUT","content":"first prompt"}"#,
+            #"{"step_index":11,"type":"PLANNER_RESPONSE","content":"Older turn response that should not be reused."}"#,
+            #"{"step_index":12,"type":"USER_INPUT","content":"second prompt"}"#,
+            #"{"step_index":13,"type":"PLANNER_RESPONSE","tool_calls":[{"name":"read_file"}]}"#,
+            #"{"step_index":14,"type":"PLANNER_RESPONSE","content":"Fixed the dyadic tree compaction bug in [memory.ts](file:///tmp/memory.ts) and added regression coverage."}"#
+        ].joined(separator: "\n") + "\n"
+        try Data(agyLines.utf8).write(to: agyTranscript)
+
+        let agyStop: JSON = [
+            "hookEventName": "Stop",
+            "conversationId": "conv-1",
+            "transcriptPath": agyTranscript.path,
+            "terminationReason": "NO_TOOL_CALL",
+            "error": "",
+            "fullyIdle": true
+        ]
+        let aEntry = MemoryCapture.extract(agyStop, mode: "Stop", agyMode: true, env: [:], home: tmp)
+        expect(aEntry != nil)
+        expect(aEntry!.text == "Fixed the dyadic tree compaction bug in memory.ts and added regression coverage.")
+        expect(aEntry!.dedupeKey == "conv-1:step:14")
+
+        // If the current turn ended with USER_INPUT and no new PLANNER_RESPONSE content, never leak the previous turn.
+        let noReplyTranscript = agyLogs.appendingPathComponent("no-reply.jsonl")
+        let noReplyLines = [
+            #"{"step_index":1,"type":"PLANNER_RESPONSE","content":"Previous turn completed with full details."}"#,
+            #"{"step_index":2,"type":"USER_INPUT","content":"new prompt"}"#,
+            #"{"step_index":3,"type":"PLANNER_RESPONSE","tool_calls":[{"name":"run_command"}]}"#
+        ].joined(separator: "\n") + "\n"
+        try Data(noReplyLines.utf8).write(to: noReplyTranscript)
+        expect(MemoryCapture.extract(
+            agyStop.merging(["transcriptPath": noReplyTranscript.path]) { _, v in v },
+            mode: "Stop", agyMode: true, env: [:], home: tmp
+        ) == nil)
+
+        // Symlink / outside-.gemini transcript paths are strictly rejected.
+        let outside = tmp.appendingPathComponent("outside.jsonl")
+        try Data(agyLines.utf8).write(to: outside)
+        expect(MemoryCapture.extract(
+            agyStop.merging(["transcriptPath": outside.path]) { _, v in v },
+            mode: "Stop", agyMode: true, env: [:], home: tmp
+        ) == nil)
+        let escapeLink = agyLogs.appendingPathComponent("escape.jsonl")
+        try fm.createSymbolicLink(at: escapeLink, withDestinationURL: outside)
+        expect(MemoryCapture.extract(
+            agyStop.merging(["transcriptPath": escapeLink.path]) { _, v in v },
+            mode: "Stop", agyMode: true, env: [:], home: tmp
+        ) == nil)
+
+        // 4. Codex Stop falls back to rollout JSONL under $CODEX_HOME/sessions/ if last_assistant_message is omitted.
+        let codexSess = tmp.appendingPathComponent(".codex/sessions/2026/12/29", isDirectory: true)
+        try fm.createDirectory(at: codexSess, withIntermediateDirectories: true)
+        let rollout = codexSess.appendingPathComponent("rollout-codex-1.jsonl")
+        let rolloutLines = [
+            #"{"type":"event_msg","payload":{"type":"user_message","message":"fix parser"}}"#,
+            #"{"type":"event_msg","payload":{"type":"agent_message","message":"Updated Codex footer parser to handle persistent effort mode."}}"#
+        ].joined(separator: "\n") + "\n"
+        try Data(rolloutLines.utf8).write(to: rollout)
+        let codexFallback: JSON = [
+            "hook_event_name": "Stop",
+            "session_id": "codex-1",
+            "transcript_path": rollout.path
+        ]
+        let cxEntry = MemoryCapture.extract(codexFallback, mode: "Stop", agyMode: false, env: [:], home: tmp)
+        expect(cxEntry != nil && cxEntry!.text == "Updated Codex footer parser to handle persistent effort mode.")
+
+        // 5. Rejections: subagent, error, user cancellation, non-idle, stop_hook_active, trivial ack, code-only, wrong event.
+        for bad: JSON in [
+            ["agent_id": "worker-1"],
+            ["error": "request failed"],
+            ["terminationReason": "USER_CANCELED"],
+            ["fullyIdle": false],
+            ["stop_hook_active": true],
+            ["status": "cancelled"],
+            ["last_assistant_message": "Done."],
+            ["last_assistant_message": "```js\nconsole.log(1)\n```"]
+        ] {
+            expect(MemoryCapture.extract(
+                claudeStop.merging(bad) { _, v in v },
+                mode: "Stop", agyMode: false, env: [:], home: tmp
+            ) == nil, "should reject \(bad)")
+        }
+        expect(MemoryCapture.extract(claudeStop, mode: "PostToolUse", agyMode: false, env: [:], home: tmp) == nil)
+
+        // 6. Prompt extraction filters trivial acks and preserves substantive user prompts,
+        // and Session AI summary state respects topic shift + resets on conversation end.
+        expect(MemoryCapture.extractPrompt(["prompt": "ok"], mode: "UserPromptSubmit") == nil)
+        expect(MemoryCapture.extractPrompt(["prompt": "lgtm!"], mode: "BeforeAgent") == nil)
+        expect(MemoryCapture.extractPrompt(["prompt": "audit recurring tasks with astra"], mode: "PostToolUse") == nil)
+        let extractedPrompt = MemoryCapture.extractPrompt(
+            ["prompt": "Audit recurring tasks\u{202E} across core and web"],
+            mode: "UserPromptSubmit"
+        )
+        expect(extractedPrompt == "Audit recurring tasks across core and web")
+        expect(cEntry!.replyExcerpt.contains("Wired automatic Stop-hook capture"))
+
+        // Long replies preserve both opening context (head) and final conclusion/files (tail).
+        let longBody = "OPENING_ANALYSIS: investigated recurring scheduler race. " +
+            String(repeating: "intermediate log detail chunk ", count: 320) +
+            "FINAL_VERDICT: migrated to spawn-on-check in projection.ts and all 116 tests pass."
+        let longExcerpt = MemoryCapture.excerptHeadTail(longBody)
+        expect(longExcerpt.contains("OPENING_ANALYSIS: investigated recurring scheduler race."))
+        expect(longExcerpt.contains(" […] "))
+        expect(longExcerpt.contains("FINAL_VERDICT: migrated to spawn-on-check in projection.ts and all 116 tests pass."))
+        expect(longExcerpt.count <= MemoryCapture.maxReplyExcerptChars)
+        expect(MemoryCapture.excerptHeadTail("Short reply stays intact.") == "Short reply stays intact.")
+
+        var sess = Session()
+        let launch = UUID().uuidString
+        try sess.begin(.agy, token: launch, from: Origin(pid: 42, group: 42, birth: 1), directory: "/tmp", at: 1000)
+        sess.setPrompt("Audit recurring tasks")
+        sess.applyFallbackSummary("Started architecture audit")
+        expect(sess.latestSummary == "Started architecture audit")
+        sess.applyAISummary(title: "Audit recurring tasks", topicShifted: true, summary: "Auditing spawn-on-check with Astra")
+        expect(sess.aiTitle == "Audit recurring tasks")
+        expect(sess.latestSummary == "Auditing spawn-on-check with Astra")
+        // Non-shifted turn keeps existing aiTitle while updating summary.
+        sess.applyAISummary(title: "Ignored title", topicShifted: false, summary: "Applied spawn-on-check migration")
+        expect(sess.aiTitle == "Audit recurring tasks")
+        expect(sess.latestSummary == "Applied spawn-on-check migration")
+
+        // Explicit memory_note sets notedThisTurn for the active turn so Stop-hook
+        // memory_capture is skipped (even across permission waits and duplicate Stop hooks),
+        // and resets cleanly on the next turn start, conversation switch, or process end.
+        var stamp: UInt64 = 10
+        func observe(_ mode: String, _ event: JSON) throws {
+            stamp += 1
+            _ = try sess.observe(["launch": launch, "mode": mode, "event": Launch.reduced(event), "stamp": String(stamp)], at: Int64(stamp))
+        }
+        try observe("UserPromptSubmit", ["session_id": "conv-1", "turn_id": "t1"])
+        expect(!sess.notedThisTurn)
+        sess.markNotedThisTurn()
+        expect(sess.notedThisTurn)
+        // Permission prompt -> resume in the same turn must keep notedThisTurn intact.
+        try observe("PermissionRequest", ["session_id": "conv-1", "turn_id": "t1", "tool_use_id": "req-1"])
+        try observe("PostToolUse", ["session_id": "conv-1", "turn_id": "t1", "tool_use_id": "req-1"])
+        expect(sess.notedThisTurn)
+        // Stop (and duplicate Stop) must keep notedThisTurn true so auto-capture stays skipped.
+        try observe("Stop", ["session_id": "conv-1", "turn_id": "t1"])
+        expect(sess.notedThisTurn)
+        try observe("Stop", ["session_id": "conv-1", "turn_id": "t1"])
+        expect(sess.notedThisTurn)
+        // Next turn via UserPromptSubmit resets notedThisTurn.
+        try observe("UserPromptSubmit", ["session_id": "conv-1", "turn_id": "t2"])
+        expect(!sess.notedThisTurn)
+        // Statusline idle -> running transition (for CLIs without UserPromptSubmit) resets notedThisTurn.
+        sess.markNotedThisTurn()
+        try observe("Stop", ["session_id": "conv-1", "turn_id": "t2"])
+        expect(sess.notedThisTurn)
+        try observe("statusline", ["session_id": "conv-1", "agent_state": "thinking"])
+        expect(!sess.notedThisTurn)
+        // Root PreToolUse starting a new turn from idle also resets notedThisTurn.
+        sess.markNotedThisTurn()
+        try observe("Stop", ["session_id": "conv-1"])
+        expect(sess.notedThisTurn)
+        try observe("PreToolUse", ["session_id": "conv-1", "tool_use_id": "req-2"])
+        expect(!sess.notedThisTurn)
+        // SessionEnd resets notedThisTurn.
+        sess.markNotedThisTurn()
+        try observe("SessionEnd", ["session_id": "conv-1"])
+        expect(!sess.notedThisTurn)
+
+        sess.markNotedThisTurn()
+        sess.end(at: 2000)
+        expect(sess.aiTitle.isEmpty && sess.latestSummary.isEmpty && sess.lastPrompt.isEmpty && !sess.notedThisTurn)
+
+        print("Passed Stop-hook MemoryCapture extraction, transcript tail fallback, and security filters")
     }
 }

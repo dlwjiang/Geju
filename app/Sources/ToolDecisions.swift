@@ -154,6 +154,193 @@ extension Desktop {
         if briefCapture.reconcile(surface:p.key,state:p.state,at:nowMs(),workspace:workspace) { schedule() }
         return ["accepted":true]
     }
+    func turnPrompt(_ p:Pane,_ fields:JSON,pid:pid_t) throws -> JSON {
+        guard panes[p.key] === p, !p.closed, p.activeOwner,
+              fields["launch"] as? String == p.state.launch,
+              let prompt = fields["prompt"] as? String else {
+            throw LocalRejection("stale_launch")
+        }
+        p.session.setPrompt(prompt)
+        return ["accepted":true]
+    }
+    func turnSummary(_ p:Pane,_ fields:JSON,pid:pid_t) throws -> JSON {
+        guard panes[p.key] === p, !p.closed, p.activeOwner,
+              fields["launch"] as? String == p.state.launch else {
+            throw LocalRejection("stale_launch")
+        }
+        let fallback = fields["fallback"] as? String ?? ""
+        if !fallback.isEmpty {
+            p.session.applyFallbackSummary(fallback)
+            changed("observation", p.key)
+        }
+        guard p.key != chiefKey,
+              layout.resolvedSummaryProvider != "off",
+              let reply = fields["reply"] as? String, !reply.isEmpty,
+              let workspaceKey = layout.spaces.first(where:{ $0.tree.all.contains(p.key) })?.key else {
+            return ["accepted":true]
+        }
+        let launch = p.state.launch
+        let conversation = (fields["conversation"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? p.state.conversation
+        let dedupe = fields["dedupe"] as? String ?? ""
+        let memorySeq: Int?
+        if let s = fields["seq"] as? Int { memorySeq = s }
+        else if let n = fields["seq"] as? NSNumber { memorySeq = n.intValue }
+        else { memorySeq = nil }
+        let currentTitle = !p.session.aiTitle.isEmpty ? p.session.aiTitle : (!p.session.title.isEmpty ? p.session.title : p.title)
+        let job = TurnSummaryJob(
+            paneKey: p.key,
+            workspaceKey: workspaceKey,
+            launch: launch,
+            conversation: conversation,
+            currentTitle: currentTitle,
+            prompt: p.session.lastPrompt,
+            reply: reply,
+            dedupe: dedupe,
+            memorySeq: memorySeq,
+            preferredProvider: layout.resolvedSummaryProvider,
+            preferredModel: layout.resolvedSummaryModel
+        )
+        summarizer.enqueue(job, profile: profile, revision: supervisor.revision) { [weak self] out in
+            guard let self, !self.stopping else { return }
+            guard let out else {
+                self.drainMemoryRollups(workspaceKey: job.workspaceKey)
+                return
+            }
+            guard let pane = self.panes[job.paneKey], !pane.closed,
+                  pane.state.launch == job.launch else {
+                self.drainMemoryRollups(workspaceKey: job.workspaceKey)
+                return
+            }
+            if !job.conversation.isEmpty && !pane.state.conversation.isEmpty && pane.state.conversation != job.conversation {
+                self.drainMemoryRollups(workspaceKey: job.workspaceKey)
+                return
+            }
+            pane.session.applyAISummary(title: out.title, topicShifted: out.topicShifted, summary: out.summary)
+            self.changed("observation", job.paneKey)
+            if let seq = job.memorySeq, !job.dedupe.isEmpty, !out.memory.isEmpty,
+               self.layout.spaces.contains(where: { $0.key == job.workspaceKey && $0.tree.all.contains(job.paneKey) }) {
+                let req: JSON = [
+                    "type": "desktop",
+                    "workspace": job.workspaceKey,
+                    "action": "memoryRefine",
+                    "cut": String(self.journal.seq),
+                    "seq": seq,
+                    "target": job.paneKey,
+                    "digest": job.dedupe,
+                    "text": out.memory
+                ]
+                self.supervisor.call(req) { [weak self] _ in
+                    self?.drainMemoryRollups(workspaceKey: job.workspaceKey)
+                }
+            } else {
+                self.drainMemoryRollups(workspaceKey: job.workspaceKey)
+            }
+        }
+        return ["accepted":true]
+    }
+
+    func drainMemoryRollups(workspaceKey: String, remaining: Int = 6) {
+        guard !stopping, remaining > 0,
+              layout.resolvedSummaryProvider != "off",
+              layout.spaces.contains(where: { $0.key == workspaceKey }),
+              summarizer.beginRollupDrain(workspaceKey: workspaceKey) else { return }
+        stepMemoryRollup(workspaceKey: workspaceKey, remaining: remaining, skipped: [], prefetched: nil)
+    }
+
+    private func finishMemoryRollupDrain(workspaceKey: String) {
+        let rescan = summarizer.endRollupDrain(workspaceKey: workspaceKey)
+        if rescan {
+            drainMemoryRollups(workspaceKey: workspaceKey)
+        }
+    }
+
+    private func stepMemoryRollup(workspaceKey: String, remaining: Int, skipped: Set<String>, prefetched: JSON?) {
+        guard !stopping, remaining > 0,
+              layout.resolvedSummaryProvider != "off",
+              layout.spaces.contains(where: { $0.key == workspaceKey }) else {
+            finishMemoryRollupDrain(workspaceKey: workspaceKey)
+            return
+        }
+        let handleRollup: (JSON?) -> Void = { [weak self] rollup in
+            guard let self, !self.stopping,
+                  let rollup,
+                  let level = (rollup["level"] as? Int) ?? (rollup["level"] as? NSNumber)?.intValue,
+                  let lo = (rollup["lo"] as? Int) ?? (rollup["lo"] as? NSNumber)?.intValue,
+                  let hi = (rollup["hi"] as? Int) ?? (rollup["hi"] as? NSNumber)?.intValue,
+                  let subtreeRev = rollup["subtreeRev"] as? String, !subtreeRev.isEmpty,
+                  let left = rollup["left"] as? String, !left.isEmpty,
+                  let right = rollup["right"] as? String, !right.isEmpty else {
+                self?.finishMemoryRollupDrain(workspaceKey: workspaceKey)
+                return
+            }
+            let attemptKey = "\(level):\(lo):\(subtreeRev)"
+            if skipped.contains(attemptKey) {
+                self.finishMemoryRollupDrain(workspaceKey: workspaceKey)
+                return
+            }
+            let job = MemoryRollupJob(
+                workspaceKey: workspaceKey,
+                level: level,
+                lo: lo,
+                hi: hi,
+                subtreeRev: subtreeRev,
+                left: left,
+                right: right,
+                preferredProvider: self.layout.resolvedSummaryProvider,
+                preferredModel: self.layout.resolvedSummaryModel
+            )
+            self.summarizer.enqueueRollup(job, profile: self.profile, revision: self.supervisor.revision) { [weak self] out in
+                guard let self, !self.stopping else { return }
+                guard let out, !out.summary.isEmpty else {
+                    self.finishMemoryRollupDrain(workspaceKey: workspaceKey)
+                    return
+                }
+                let enrichReq: JSON = [
+                    "type": "desktop",
+                    "workspace": workspaceKey,
+                    "action": "memoryAutoEnrich",
+                    "cut": String(self.journal.seq),
+                    "level": level,
+                    "lo": lo,
+                    "revision": subtreeRev,
+                    "text": out.summary
+                ]
+                self.supervisor.call(enrichReq) { [weak self] result in
+                    guard let self, !self.stopping else { return }
+                    let enriched = result["enriched"] as? Bool == true
+                    let stale = result["stale"] as? Bool == true
+                    guard enriched || stale else {
+                        self.finishMemoryRollupDrain(workspaceKey: workspaceKey)
+                        return
+                    }
+                    if let next = result["next"] as? JSON {
+                        self.stepMemoryRollup(workspaceKey: workspaceKey, remaining: remaining - 1, skipped: skipped, prefetched: next)
+                    } else {
+                        self.finishMemoryRollupDrain(workspaceKey: workspaceKey)
+                    }
+                }
+            }
+        }
+
+        if let prefetched {
+            handleRollup(prefetched)
+            return
+        }
+        var req: JSON = [
+            "type": "desktop",
+            "workspace": workspaceKey,
+            "action": "memoryNextRollup",
+            "cut": String(journal.seq)
+        ]
+        if !skipped.isEmpty { req["skip"] = Array(skipped) }
+        supervisor.call(req) { [weak self] result in
+            guard let self, !self.stopping, result["ok"] as? Bool == true else {
+                self?.finishMemoryRollupDrain(workspaceKey: workspaceKey)
+                return
+            }
+            handleRollup(result["rollup"] as? JSON)
+        }
+    }
     func collectDecision(_ p:Pane,_ fields:JSON,pid:pid_t) throws -> JSON {
         guard let r=p.review,r.key==fields["review"] as? String,r.caller.pid==pid,r.launch==fields["launch"] as? String,
               valid(r,p) else { throw LocalRejection("revoked") }

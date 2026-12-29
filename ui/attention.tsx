@@ -2,7 +2,7 @@ import * as React from 'react'
 import type { Pane } from '../protocol/types.ts'
 import { paneLabel, quietActivity, unreadSignal } from './strips'
 
-const SYNCED_ANIMATIONS = new Set(['pulse'])
+const SYNCED_ANIMATIONS = new Set(['pulse', 'glow-breathe'])
 
 function alignAnimation(anim: Animation) {
   if (!anim.timeline) return
@@ -11,9 +11,9 @@ function alignAnimation(anim: Animation) {
   if (anim.startTime !== 0) anim.startTime = 0
 }
 
-// Anchor every `pulse` CSS animation to document.timeline epoch 0 so all
-// running badges and dots across the rail and panes breathe in lockstep on
-// the compositor thread with zero JS frame timers.
+// Anchor every synced breathing CSS animation to document.timeline epoch 0 so
+// all working glow bars, dots, "Working" labels, and sidebar running badges
+// breathe in lockstep on the compositor thread with zero JS frame timers.
 export function syncPulse(root?: Element | null) {
   if (typeof document === 'undefined') return
   const list = root ? root.getAnimations?.({ subtree: true }) : document.getAnimations?.()
@@ -25,9 +25,13 @@ if (typeof document !== 'undefined') {
   syncPulse()
   document.addEventListener('animationstart', e => {
     if (!SYNCED_ANIMATIONS.has(e.animationName)) return
+    if (e.pseudoElement) {
+      syncPulse()
+      return
+    }
     const target = e.target instanceof Element ? e.target : null
     if (!target?.getAnimations) return
-    for (const anim of target.getAnimations()) alignAnimation(anim)
+    for (const anim of target.getAnimations({ subtree: true })) alignAnimation(anim)
   }, true)
 }
 

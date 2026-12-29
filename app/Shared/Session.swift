@@ -25,6 +25,10 @@ struct Session {
     private(set) var state = SurfaceState()
     private(set) var owner: Origin?
     private(set) var title = ""
+    private(set) var aiTitle = ""
+    private(set) var latestSummary = ""
+    private(set) var lastPrompt = ""
+    private(set) var notedThisTurn = false
     // A per-launch drift signal. Retain no callback contents or arguments.
     private(set) var unsupportedCallbacks = 0
     private var previous:ResumePoint?
@@ -57,6 +61,12 @@ struct Session {
 
     mutating func clearBookmark() { previous = nil }
 
+    @discardableResult
+    mutating func seedTelemetry(_ payload: JSON, at time: Int64) -> Bool {
+        guard owner != nil else { return false }
+        return state.seedTelemetry(StatusLine.telemetry(payload), at: time)
+    }
+
     mutating func end(at time:Int64) {
         if !state.launch.isEmpty {
             retired.append(state.launch)
@@ -66,6 +76,10 @@ struct Session {
         launchDirectory = ""
         state.reclaim(ownerAlive:false,at:time)
         title = ""
+        aiTitle = ""
+        latestSummary = ""
+        lastPrompt = ""
+        notedThisTurn = false
         owner = nil
         gate.cancel()
     }
@@ -137,6 +151,10 @@ struct Session {
             let ended = state.endConversation(launch: token, sequence: sequence, at: time)
             if ended {
                 title = ""
+                aiTitle = ""
+                latestSummary = ""
+                lastPrompt = ""
+                notedThisTurn = false
                 gate.cancel()
             }
             return ended
@@ -144,19 +162,46 @@ struct Session {
         let lifecycleChanged: Bool
         let telemetryChanged: Bool
         if observation.event == "status" {
+            let previousConversation = state.conversation
+            let previousExecution = state.execution
             let observed = state.observe(observation,launch:token,sequence:sequence,at:time,deferCompletion:deferCompletion)
             lifecycleChanged = observed.lifecycle
             telemetryChanged = observed.telemetry
+            if lifecycleChanged && sequence >= state.lastRootTime {
+                if !previousConversation.isEmpty && state.conversation != previousConversation {
+                    aiTitle = ""
+                    latestSummary = ""
+                    lastPrompt = ""
+                    notedThisTurn = false
+                }
+                if (previousExecution == .idle || previousExecution == .unknown) && state.execution == .running {
+                    notedThisTurn = false
+                }
+            }
             if (lifecycleChanged || telemetryChanged) && sequence >= state.lastRootTime && !observation.title.isEmpty { title = observation.title }
         } else {
             let previousConversation = state.conversation
+            let previousExecution = state.execution
             lifecycleChanged = state.hook(observation,launch:token,sequence:sequence,at:time,deferCompletion:deferCompletion)
-            telemetryChanged = false
+            telemetryChanged = !lifecycleChanged && state.observeHookTelemetry(observation,launch:token,sequence:sequence,at:time)
             if lifecycleChanged && sequence >= state.lastRootTime {
+                if observation.child.isEmpty &&
+                    (observation.event == "begin" || ((previousExecution == .idle || previousExecution == .unknown) && state.execution == .running)) {
+                    notedThisTurn = false
+                }
                 if !observation.conversationTitle.isEmpty {
                     title = observation.conversationTitle
                 } else if !previousConversation.isEmpty && state.conversation != previousConversation {
                     title = ""
+                    aiTitle = ""
+                    latestSummary = ""
+                    lastPrompt = ""
+                }
+                if !previousConversation.isEmpty && state.conversation != previousConversation {
+                    aiTitle = ""
+                    latestSummary = ""
+                    lastPrompt = ""
+                    notedThisTurn = false
                 }
             }
         }
@@ -164,6 +209,26 @@ struct Session {
         return lifecycleChanged || telemetryChanged
     }
 
+    mutating func setPrompt(_ value: String) {
+        notedThisTurn = false
+        let cleaned = clean(value, limit: 500)
+        if !cleaned.isEmpty { lastPrompt = cleaned }
+    }
+    mutating func markNotedThisTurn() {
+        notedThisTurn = true
+    }
+    mutating func applyFallbackSummary(_ value: String) {
+        let cleaned = clean(value, limit: 180)
+        if !cleaned.isEmpty { latestSummary = cleaned }
+    }
+    mutating func applyAISummary(title nextTitle: String, topicShifted: Bool, summary nextSummary: String) {
+        let cleanSummary = clean(nextSummary, limit: 120)
+        if !cleanSummary.isEmpty { latestSummary = cleanSummary }
+        let cleanTitle = clean(nextTitle, limit: 72)
+        if !cleanTitle.isEmpty && (topicShifted || (aiTitle.isEmpty && title.isEmpty)) {
+            aiTitle = cleanTitle
+        }
+    }
     mutating func human(at t:UInt64 = mono()) { state.humanInput(at:t); gate.cancel() }
     mutating func resolved(_ key:String, at t:Int64) {
         let request=String(key.dropFirst("root/".count))

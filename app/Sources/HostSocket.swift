@@ -46,7 +46,7 @@ extension Desktop {
 
     private func agentRequest(_ data:JSON,pid:pid_t,reply:@escaping (JSON)->Void) throws {
         let mailboxMethods = ["peers","inbox","send","claim","reply","cancel"]
-        let memoryMethods = ["memory_wake","memory_zoom","memory_recall","memory_note"]
+        let memoryMethods = ["memory_wake","memory_zoom","memory_recall","memory_note","memory_capture"]
         let chiefOnlyMethods = ["fleet_status","fleet_memory","tail_pane","chief_stage_prompt"]
         guard let key = data["surface"] as? String, let p = panes[key], !p.closed,
               let name = data["method"] as? String, let args = data["args"] as? JSON else {
@@ -70,15 +70,26 @@ extension Desktop {
             }
             if p.activeOwner, !p.state.stale, !p.state.launch.isEmpty,
                data["launch"] as? String == p.state.launch {
+                if name == "memory_capture", p.session.notedThisTurn {
+                    reply(["ok":true,"stored":false,"skipped":"noted_this_turn"])
+                    return
+                }
+                let launchToken = p.state.launch
                 supervisor.call(["type":"agent","workspace":workspace.key,"actor":key,"incarnation":String(incarnation),
                                  "method":name,"args":args,"cut":String(journal.seq)]) { [weak self] result in
                     guard let self, let pane = self.panes[key], pane.state.incarnation == incarnation,
                           stillInWorkspace(self), pane.activeOwner else { reply(["error":"revoked"]); return }
+                    if name == "memory_note", result["ok"] as? Bool == true, result["error"] == nil {
+                        if pane.state.launch == launchToken {
+                            pane.session.markNotedThisTurn()
+                        }
+                        self.drainMemoryRollups(workspaceKey: workspace.key)
+                    }
                     reply(result)
                 }
                 return
             }
-            if data["cap"] as? String == p.cap {
+            if name != "memory_capture", data["cap"] as? String == p.cap {
                 let info = geju_peer(pid)
                 guard info.birth != 0, let ttyName = p.view.tty, info.tty == geju_tty("/dev/"+ttyName) else {
                     throw LocalRejection("unauthorized")
@@ -87,6 +98,9 @@ extension Desktop {
                                  "method":name,"args":args,"cut":String(journal.seq)]) { [weak self] result in
                     guard let self, let pane = self.panes[key], pane.state.incarnation == incarnation,
                           stillInWorkspace(self) else { reply(["error":"revoked"]); return }
+                    if name == "memory_note", result["ok"] as? Bool == true, result["error"] == nil {
+                        self.drainMemoryRollups(workspaceKey: workspace.key)
+                    }
                     reply(result)
                 }
                 return
@@ -201,6 +215,10 @@ extension Desktop {
                              "guardrail":guardrail,"method":name,"args":args,"cut":String(journal.seq)]) { [weak self] result in
                 guard let self, let pane = self.panes[p.key], pane.state.incarnation == incarnation,
                       (!asAgent || pane.activeOwner) else { reply(["error":"revoked"]); return }
+                if name == "memory_note", result["ok"] as? Bool == true, result["error"] == nil,
+                   let targetWorkspace = result["workspace"] as? String, !targetWorkspace.isEmpty {
+                    self.drainMemoryRollups(workspaceKey: targetWorkspace)
+                }
                 reply(result)
             }
         default:
@@ -257,6 +275,8 @@ extension Desktop {
         guard let key = data["surface"] as? String, let p = panes[key], !p.closed else { throw LocalRejection("unknown_surface") }
         if op == "hook" {return try hook(p,data,pid:pid)}
         if op == "briefResult" { return try briefResult(p,data,pid:pid) }
+        if op == "turnPrompt" { return try turnPrompt(p,data,pid:pid) }
+        if op == "turnSummary" { return try turnSummary(p,data,pid:pid) }
         if op == "decision" {return try collectDecision(p,data,pid:pid)}
         let shell = data["cap"] as? String == p.cap
         if op == "status", shell || (!p.state.launch.isEmpty && data["launch"] as? String == p.state.launch) {
@@ -273,7 +293,11 @@ extension Desktop {
                 throw LocalRejection("not_foreground")
             }
             let who = Origin(pid:pid,group:info.group,birth:info.birth)
-            try p.session.begin(agent,token:token,from:who,resume:data["resume"] as? String ?? "",directory:p.directory,at:nowMs())
+            let launchNow = nowMs()
+            try p.session.begin(agent,token:token,from:who,resume:data["resume"] as? String ?? "",directory:p.directory,at:launchNow)
+            if let telem = data["telemetry"] as? JSON {
+                _ = p.session.seedTelemetry(telem, at: launchNow)
+            }
             p.remote = nil
             p.notice = ""
             changed("bind",key)

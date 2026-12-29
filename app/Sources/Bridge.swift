@@ -332,6 +332,14 @@ extension Desktop:WKNavigationDelegate, WKScriptMessageHandler {
                         "permission": notifications.permission
                     ]
                     state["agyIntegration"] = AgySetup.inspect().asJSON
+                    var summaryState: JSON = [
+                        "provider": layout.resolvedSummaryProvider,
+                        "model": layout.resolvedSummaryModel,
+                        "available": summarizer.availableProviders(profile: profile)
+                    ]
+                    if let ap = summarizer.lastResolvedProvider { summaryState["activeProvider"] = ap }
+                    if let am = summarizer.lastResolvedModel { summaryState["activeModel"] = am }
+                    state["summary"] = summaryState
                 }
             }
             state["zoomed"] = zoomed

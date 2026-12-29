@@ -267,10 +267,20 @@ struct Layout: Codable, Equatable {
     var sidebarCustomized:Bool?
     static let chiefClis = ["agy","claude","codex"]
     static let chiefGuardrails = ["observe","direct"]
+    static let summaryProviders = ["auto","codex","agy","off"]
     var chiefPane: String?
     var chiefCli: String?
     var chiefGuardrail: String?
     var chiefSplit: Double?
+    var summaryProvider: String?
+    var summaryModel: String?
+    var resolvedSummaryProvider: String {
+        if let v = summaryProvider, Self.summaryProviders.contains(v) { return v }
+        return "auto"
+    }
+    var resolvedSummaryModel: String {
+        clean(summaryModel ?? "", limit: 80)
+    }
     var resolvedChiefCli: String {
         if let v = chiefCli, Self.chiefClis.contains(v) { return v }
         return "agy"
@@ -311,6 +321,7 @@ struct Layout: Codable, Equatable {
         }
         if let cli = chiefCli, !Self.chiefClis.contains(cli) { return false }
         if let gr = chiefGuardrail, !Self.chiefGuardrails.contains(gr) { return false }
+        if let sp = summaryProvider, !Self.summaryProviders.contains(sp) { return false }
         if let sp = chiefSplit, (!sp.isFinite || !(0.25...0.72).contains(sp)) { return false }
         return true
     }
@@ -512,6 +523,11 @@ struct Layout: Codable, Equatable {
         guard let data = try? Data(contentsOf:path), data.count < 512*1024,
               var state = try? JSONDecoder().decode(Self.self, from:data) else { return Layout(home:home) }
         if let cli = state.chiefCli, !Self.chiefClis.contains(cli) { state.chiefCli = nil }
+        if let sp = state.summaryProvider, !Self.summaryProviders.contains(sp) { state.summaryProvider = nil }
+        if let sm = state.summaryModel {
+            let cleaned = clean(sm, limit: 80)
+            state.summaryModel = cleaned.isEmpty ? nil : cleaned
+        }
         if let gr = state.chiefGuardrail {
             if gr == "staged" { state.chiefGuardrail = "direct" }
             else if !Self.chiefGuardrails.contains(gr) { state.chiefGuardrail = nil }

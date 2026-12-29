@@ -62,8 +62,22 @@ func start(_ agent:Agent, _ flags:[String]) -> Never {
     if launch.isEmpty && Launch.interactive(flags) {
         let ticket = id()
         let resume = Launch.session(agent,args:flags) ?? ""
-        if let response = try? request("launch",["agent":agent.rawValue,"token":ticket,"resume":resume]) {
+        var launchFields:JSON = ["agent":agent.rawValue,"token":ticket,"resume":resume]
+        if agent == .codex {
+            let seeded = CodexTelemetry.seed(resume: resume, flags: flags, env: env)
+            if !seeded.isEmpty { launchFields["telemetry"] = seeded }
+        }
+        if let response = try? request("launch",launchFields) {
             setenv("GEJU_LAUNCH",ticket,1)
+            setenv("GEJU_AGENT",agent.rawValue,1)
+            if agent == .codex {
+                let parsed = CodexTelemetry.cliFlags(flags)
+                if let eff = parsed.effort { setenv("GEJU_CODEX_EFFORT",eff,1) } else { unsetenv("GEJU_CODEX_EFFORT") }
+                if let prof = parsed.profile { setenv("GEJU_CODEX_PROFILE",prof,1) } else { unsetenv("GEJU_CODEX_PROFILE") }
+            } else {
+                unsetenv("GEJU_CODEX_EFFORT")
+                unsetenv("GEJU_CODEX_PROFILE")
+            }
             let enabled = env["GEJU_HOOKS_DISABLED"] != "1"
             if response["review"] as? Bool == true { setenv("GEJU_REVIEW_TOOLS","1",1) }
             else { unsetenv("GEJU_REVIEW_TOOLS") }
@@ -101,8 +115,12 @@ func hook(_ rawArgs:[String]) {
         data.append(chunk)
         if data.count > 2*1024*1024 { return }
     }
-    guard let object = try? JSONSerialization.jsonObject(with:data) as? JSON else { return }
-    var fields:JSON = ["mode":name, "event":Launch.reduced(object), "rawKeys":HookTracer.rawKeyNames(object), "stamp":String(stamp)]
+    guard var object = try? JSONSerialization.jsonObject(with:data) as? JSON else { return }
+    let rawKeys = HookTracer.rawKeyNames(object)
+    if !agyMode {
+        CodexTelemetry.enrich(&object, env: env)
+    }
+    var fields:JSON = ["mode":name, "event":Launch.reduced(object), "rawKeys":rawKeys, "stamp":String(stamp)]
     let reply = BriefCapture.finalReply(object,mode:name)
     if reply != nil { fields["briefAvailable"] = true }
     if !agyMode && name == "PermissionRequest" && env["GEJU_REVIEW_TOOLS"]=="1",
@@ -112,6 +130,28 @@ func hook(_ rawArgs:[String]) {
     // accepted the corresponding lifecycle event. No text enters hook tracing.
     if let nonce = response["briefNonce"] as? String, let reply, let text = BriefCapture.bounded(reply) {
         _ = try? request("briefResult",["nonce":nonce,"text":text])
+    }
+    if !isChief, let prompt = MemoryCapture.extractPrompt(object, mode: name) {
+        _ = try? request("turnPrompt", ["launch": launch, "prompt": prompt])
+    }
+    if (name == "Stop" || name == "AfterAgent") && !isChief,
+       let capture = MemoryCapture.extract(object, mode: name, agyMode: agyMode, env: env) {
+        var memSeq: Int?
+        if env["GEJU_MEMORY_AUTO"] != "0",
+           let capReply = try? request("bus", ["method": "memory_capture", "args": ["text": capture.text, "dedupe": capture.dedupeKey]]),
+           capReply["stored"] as? Bool == true {
+            if let s = capReply["seq"] as? Int { memSeq = s }
+            else if let n = capReply["seq"] as? NSNumber { memSeq = n.intValue }
+        }
+        var summaryArgs: JSON = [
+            "launch": launch,
+            "conversation": Observation(payload: object, mode: name).conversation,
+            "fallback": capture.text,
+            "reply": capture.replyExcerpt,
+            "dedupe": capture.dedupeKey
+        ]
+        if let memSeq { summaryArgs["seq"] = memSeq }
+        _ = try? request("turnSummary", summaryArgs)
     }
     if name == "SessionStart" && env["GEJU_MEMORY_AUTO"] != "0" {
         let context: String?

@@ -113,12 +113,18 @@ extension Desktop {
 
     func submit(_ fields:JSON) {
         supervisor.call(fields) { [weak self] result in
+            let ok = result["ok"] as? Bool == true && result["error"] == nil
+            if let self, !self.stopping, ok,
+               let action = fields["action"] as? String,
+               ["memoryNote", "memoryEdit", "memoryRedact", "memoryAblate"].contains(action),
+               let workspace = fields["workspace"] as? String {
+                self.drainMemoryRollups(workspaceKey: workspace)
+            }
             if let self, !self.stopping,
                let action = fields["action"] as? String, action == "memoryNote" || action == "memoryEdit",
                let nonce = fields["nonce"] as? String, let workspace = fields["workspace"] as? String {
                 // A save can finish between JS documents. Match only the
                 // original nonce in both copies and never echo saved text.
-                let ok = result["ok"] as? Bool == true && result["error"] == nil
                 self.memoryDrafts.receive(workspace,action:action,nonce:nonce,
                                           error:ok ? nil : (result["error"] as? String ?? "outcome_unknown"))
                 guard self.webReady, self.publication > 0 else { return }

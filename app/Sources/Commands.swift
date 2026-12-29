@@ -139,6 +139,7 @@ extension Desktop {
             }
             pendingStart[key] = nil
             briefCapture.closed(key)
+            summarizer.cancel(paneKey:key)
             p.session.end(at:nowMs())
             layout.close(key,fallback:NSHomeDirectory())
             p.shutdown()
@@ -157,6 +158,7 @@ extension Desktop {
         compositions = compositions.filter {remaining.contains($0.key)}
         memoryDrafts.retain(remaining)
         briefCapture.retain(remaining)
+        summarizer.retainRollups(remaining)
         briefings.retain(remaining)
         toolGrants = toolGrants.filter { remaining.contains($0.key) }
         zoomed = false
@@ -273,6 +275,7 @@ extension Desktop {
 
         pendingStart[key] = nil
         briefCapture.closed(key)
+        summarizer.cancel(paneKey:key)
         if chiefPeek?.surface == key { chiefPeek = nil }
         chiefStaged.removeAll { $0.target == key }
 
@@ -607,6 +610,17 @@ extension Desktop {
         case "chiefGuardrail":
             guard Layout.chiefGuardrails.contains(text) else { return }
             layout.chiefGuardrail = text
+            persistence.write(layout)
+            schedule()
+        case "summaryProvider":
+            guard Layout.summaryProviders.contains(text) else { return }
+            layout.summaryProvider = text
+            if text == "off" { summarizer.cancelAll() }
+            persistence.write(layout)
+            schedule()
+        case "summaryModel":
+            let cleaned = clean(text, limit: 80)
+            layout.summaryModel = cleaned.isEmpty ? nil : cleaned
             persistence.write(layout)
             schedule()
         case "chiefSplit":

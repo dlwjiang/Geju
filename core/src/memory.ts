@@ -61,6 +61,15 @@ export interface InspectorCursor {
   expanded?:Set<string>
 }
 
+export interface PendingRollup {
+  level:number
+  lo:number
+  hi:number
+  subtreeRev:string
+  left:string
+  right:string
+}
+
 const MAX_EXPANDED_NODES = 32
 
 function parseBlockKey(raw:string):{ level:number; lo:number }|null {
@@ -266,6 +275,73 @@ export class ChiefMem {
     this.views.delete('desktop:' + to)
     this.views.delete('relay:' + to)
     return true
+  }
+
+  // One-time idempotent startup cleanup for historical system-generated
+  // "Needs input — ..." approval-prompt leaves recorded before ephemeral
+  // prompts were removed from ChiefMem. Preserves all human/agent notes,
+  // decisions, tickets, tasks, and user-edited leaves, and rebuilds the
+  // dyadic tree cleanly for every affected workspace.
+  purgeLegacyInputNoise(nowOrClock:number | (() => number)):number {
+    const noisePredicate = "kind='question' AND origin='system' AND edited=0 AND text LIKE '%: Needs input — %'"
+    const spaces = this.db.all<{ workspace:string }>(
+      `SELECT DISTINCT workspace FROM memory_leaves WHERE ${noisePredicate}`
+    )
+    if (spaces.length === 0) return 0
+    const now = typeof nowOrClock === 'function' ? nowOrClock() : nowOrClock
+    let removedTotal = 0
+    this.db.transaction(() => {
+      for (const { workspace } of spaces) {
+        const allLeaves = this.db.all<LeafRow>(
+          'SELECT * FROM memory_leaves WHERE workspace=? ORDER BY seq ASC',
+          workspace
+        )
+        const survivors = allLeaves.filter(row => {
+          if (row.redacted) return false
+          return !(row.kind === 'question' && row.origin === 'system' && row.edited === 0 && row.text.includes(': Needs input — '))
+        })
+        const removed = allLeaves.length - survivors.length
+        if (removed <= 0) continue
+        removedTotal += removed
+
+        const pinnedNodes = this.db.all<Pick<NodeRow,'level'|'lo'|'hi'|'summary'>>(
+          'SELECT level,lo,hi,summary FROM memory_tree WHERE workspace=? AND pinned=1 AND redacted_count=0 ORDER BY level ASC, lo ASC',
+          workspace
+        )
+        this.cursors.delete(workspace)
+        const { revision:rev } = this.bumpRevision(workspace, survivors.length)
+        this.db.run('DELETE FROM memory_leaves WHERE workspace=?', workspace)
+        this.db.run('DELETE FROM memory_tree WHERE workspace=?', workspace)
+        const oldToNew = new Map<number,number>()
+        for (let i = 0; i < survivors.length; i++) {
+          const s = survivors[i]
+          oldToNew.set(s.seq, i)
+          this.db.run(
+            'INSERT INTO memory_leaves(workspace,seq,kind,origin,text,tickets,surfaces,agents,tainted,redacted,edited,revision,digest,created_at,updated_at) '+
+            'VALUES(?,?,?,?,?,?,?,?,?,0,?,?,?,?,?)',
+            workspace, i, s.kind, s.origin, s.text, s.tickets, s.surfaces, s.agents,
+            s.tainted, s.edited, rev, s.digest, s.created_at, s.updated_at
+          )
+          this.updateAncestorsFromLeaf(workspace, i, i + 1, 'append', rev, now)
+        }
+        for (const p of pinnedNodes) {
+          const span = 1 << p.level
+          const newLo = oldToNew.get(p.lo)
+          const newHi = oldToNew.get(p.hi)
+          if (newLo === undefined || newHi === undefined) continue
+          if (newHi - newLo + 1 !== span || newLo % span !== 0 || newLo + span > survivors.length) continue
+          const updated = this.db.run(
+            'UPDATE memory_tree SET summary=?,pinned=1,enriched_rev=0,revision=?,updated_at=? WHERE workspace=? AND level=? AND lo=?',
+            p.summary, rev, now, workspace, p.level, newLo
+          )
+          if (updated === 1) {
+            this.updateAncestorsAboveNode(workspace, p.level, newLo, survivors.length, 'child_summary_changed', rev, now)
+          }
+        }
+        this.db.audit(now, workspace, 'memory.purgeLegacyInputNoise', hash(removed, survivors.length, rev))
+      }
+    })
+    return removedTotal
   }
 
   private bumpRevision(workspace:string, nextSeq?:number):{ nextSeq:number; revision:number } {
@@ -476,6 +552,32 @@ export class ChiefMem {
     return toLeafView(this.db.one<LeafRow>('SELECT * FROM memory_leaves WHERE workspace=? AND seq=?', workspace, seq)!)
   }
 
+  // Upgrade an auto-captured agent leaf with a concise AI summary once the
+  // background CLI worker finishes. Never overwrites human edits, redactions,
+  // or repacked/unrelated leaves (enforced by matching the original dedupe digest).
+  refineCapturedLeaf(workspace:string, rawSeq:unknown, rawDedupe:unknown, surface:string, rawText:unknown, now:number):boolean {
+    const text = clean(typeof rawText === 'string' ? rawText : '', LEAF_LIMIT)
+    const dedupe = typeof rawDedupe === 'string' ? clean(rawDedupe, 128) : ''
+    if (!text || !dedupe || !surface) return false
+    const cur = this.meta(workspace)
+    const seq = typeof rawSeq === 'number' ? rawSeq : Number(rawSeq)
+    if (!Number.isInteger(seq) || seq < 0 || seq >= cur.next_seq) return false
+    const row = this.db.one<LeafRow>('SELECT * FROM memory_leaves WHERE workspace=? AND seq=?', workspace, seq)
+    if (!row || row.origin !== 'agent' || row.redacted || row.edited) return false
+    const expectedDigest = hash('note', 'stop:' + dedupe, [], uniqueTags([surface], 6))
+    if (row.digest !== expectedDigest) return false
+    if (row.text === text) return true
+    const { revision } = this.bumpRevision(workspace)
+    const changed = this.db.run(
+      'UPDATE memory_leaves SET text=?,tainted=1,revision=?,updated_at=? WHERE workspace=? AND seq=? AND revision=? AND redacted=0 AND edited=0',
+      text, revision, now, workspace, seq, row.revision
+    )
+    if (changed !== 1) return false
+    this.updateAncestorsFromLeaf(workspace, seq, cur.next_seq, 'leaf_changed', revision, now)
+    this.db.audit(now, workspace, 'memory.refine', hash(seq, revision))
+    return true
+  }
+
   redactLeaf(workspace:string, rawSeq:unknown, expectedRevision:unknown, now:number):MemoryLeaf {
     const cur = this.meta(workspace)
     requireFact(cur.next_seq > 0, 'unknown_leaf')
@@ -611,6 +713,51 @@ export class ChiefMem {
     this.updateAncestorsAboveNode(workspace, level, lo, cur.next_seq, 'child_summary_changed', revision, now)
     this.db.audit(now, workspace, 'memory.enrich', hash(level, lo, expectedSubtreeRev, summary))
     return toNodeView(this.db.one<NodeRow>('SELECT * FROM memory_tree WHERE workspace=? AND level=? AND lo=?', workspace, level, lo)!)
+  }
+
+  // Pick the next internal dyadic block eligible for background AI synthesis.
+  // Strictly bottom-up (children must already be enriched, pinned, or have no
+  // pair to synthesize) and highest-ready-level, newest-first so newly
+  // completed power-of-two spines cascade cleanly without CAS collisions.
+  nextPendingRollup(workspace:string, skip?:ReadonlySet<string>):PendingRollup|null {
+    const candidates = this.db.all<Pick<NodeRow,'level'|'lo'|'hi'|'redacted_count'|'leaf_count'|'subtree_rev'>>(
+      'SELECT level,lo,hi,redacted_count,leaf_count,subtree_rev FROM memory_tree '+
+      'WHERE workspace=? AND level>=1 AND pinned=0 AND redacted_count<leaf_count AND enriched_rev<subtree_rev '+
+      'ORDER BY level DESC, lo DESC',
+      workspace
+    )
+    if (!candidates.length) return null
+    const eligible:typeof candidates = []
+    const pending = new Set<string>()
+    for (const row of candidates) {
+      if (row.redacted_count > 0) {
+        const half = 1 << (row.level - 1)
+        const left = this.childFactFromNode(workspace, row.level - 1, row.lo)
+        const right = this.childFactFromNode(workspace, row.level - 1, row.lo + half)
+        if (!left.summary || !right.summary) continue
+      }
+      eligible.push(row)
+      pending.add(`${row.level}:${row.lo}`)
+    }
+    for (const row of eligible) {
+      if (skip?.has(`${row.level}:${row.lo}:${row.subtree_rev}`)) continue
+      const half = 1 << (row.level - 1)
+      if (row.level > 1) {
+        if (pending.has(`${row.level - 1}:${row.lo}`) || pending.has(`${row.level - 1}:${row.lo + half}`)) continue
+      }
+      const left = this.childFactFromNode(workspace, row.level - 1, row.lo)
+      const right = this.childFactFromNode(workspace, row.level - 1, row.lo + half)
+      if (!left.summary || !right.summary) continue
+      return {
+        level:row.level,
+        lo:row.lo,
+        hi:row.hi,
+        subtreeRev:String(row.subtree_rev),
+        left:left.summary,
+        right:right.summary
+      }
+    }
+    return null
   }
 
   // Clean workspace memory:

@@ -65,7 +65,7 @@ enum StatusLine {
 
     static func isOverdrive(_ effort: String) -> Bool {
         let e = effort.lowercased()
-        return e == "xhigh" || e == "max" || e == "ultra"
+        return e == "xhigh" || e == "max" || e == "ultra" || e == "persistent"
     }
 
     private static func prismText(_ text: String, phase: Int) -> String {
@@ -108,15 +108,20 @@ enum StatusLine {
         return min(64, active)
     }
     private static let effortAliases: [String: (label: String, level: Int)] = [
+        "minimal": ("minimal", 1),
         "low": ("low", 1),
         "medium": ("med", 2),
         "med": ("med", 2),
         "high": ("high", 3),
         "xhigh": ("xhigh", 4),
         "extra high": ("xhigh", 4),
+        "extra_high": ("xhigh", 4),
+        "extra-high": ("xhigh", 4),
         "extra": ("xhigh", 4),
         "max": ("max", 5),
         "ultra": ("ultra", 5),
+        "persistent": ("persistent", 5),
+        "persist": ("persistent", 5),
     ]
 
     static func numDouble(_ any: Any?) -> Double? {
@@ -202,9 +207,19 @@ enum StatusLine {
             rawName = clean(s, limit: 80)
             rawEffort = clean(payload["model_effort"] as? String ?? "", limit: 24).lowercased()
         }
+        if rawEffort.isEmpty {
+            for key in ["model_effort", "reasoning_effort", "effort"] {
+                if let s = payload[key] as? String, !s.isEmpty {
+                    rawEffort = clean(s, limit: 24).lowercased()
+                    break
+                }
+            }
+        }
 
         guard !rawName.isEmpty else {
-            return ParsedModel(shortName: "", effortLabel: "", effortLevel: 0, family: .idle, isFast: false, tokens: [])
+            let (effortLabel, effortLevel) = effortAliases[rawEffort] ?? ("", 0)
+            return ParsedModel(shortName: "", effortLabel: effortLabel, effortLevel: effortLevel,
+                               family: .idle, isFast: false, tokens: [])
         }
 
         if rawName.hasSuffix(")"), let open = rawName.lastIndex(of: "(") {

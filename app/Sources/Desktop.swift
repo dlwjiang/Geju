@@ -61,6 +61,7 @@ final class Pane {
     var shell:Int32 = 0
     var closed = false
     var lastRemote:UInt64 = 0
+    var lastCodexFooterOffset:UInt64 = 0
     var remote:RemotePermit?
     var review:ToolReview?
     var state:SurfaceState { session.state }
@@ -77,6 +78,7 @@ final class Pane {
             info.foreground == o.group && view.foreground == o.group && info.tty == geju_tty("/dev/"+tty)
     }
     var name:String {
+        if !session.aiTitle.isEmpty { return session.aiTitle }
         if !session.title.isEmpty { return session.title }
         if !title.isEmpty && title != "zsh" && title != "bash" { return title }
         if state.adapter != .shell { return state.adapter.rawValue }
@@ -128,7 +130,9 @@ final class Pane {
         p["title"] = alias ?? name
         if !forCore {
             p["terminalTitle"] = title
-            if !session.title.isEmpty { p["sessionTitle"] = session.title }
+            if !session.aiTitle.isEmpty { p["sessionTitle"] = session.aiTitle }
+            else if !session.title.isEmpty { p["sessionTitle"] = session.title }
+            if !session.latestSummary.isEmpty { p["latestSummary"] = session.latestSummary }
             if !state.conversation.isEmpty { p["conversation"] = state.conversation }
             if session.unsupportedCallbacks > 0 { p["unsupportedCallbacks"] = session.unsupportedCallbacks }
         }
@@ -193,6 +197,7 @@ final class Desktop:NSObject, NSWindowDelegate {
     var memoryDrafts = DraftRecovery()
     var briefCapture = BriefCapture()
     let briefings = Briefings()
+    let summarizer = SummaryCoordinator()
     var document = ""
     var frameGuard = RevisionedFrame(generation:"",revision:"0")
     var geometry:UInt64 = 1
@@ -423,8 +428,14 @@ final class Desktop:NSObject, NSWindowDelegate {
         view.baseDirectories = { [weak self, weak pane] in
             guard let self, let pane else { return [] }
             var dirs = [pane.directory]
-            if let ws = self.layout.spaces.first(where: { $0.tree.all.contains(key) }),
-               !dirs.contains(ws.home) { dirs.append(ws.home) }
+            if let ws = self.layout.spaces.first(where: { $0.tree.all.contains(key) }) {
+                if !ws.home.isEmpty && !dirs.contains(ws.home) { dirs.append(ws.home) }
+                for siblingKey in ws.tree.all where siblingKey != key {
+                    if let dir = self.panes[siblingKey]?.directory, !dir.isEmpty, !dirs.contains(dir) {
+                        dirs.append(dir)
+                    }
+                }
+            }
             return dirs
         }
         view.onHuman = { [weak self, weak pane] in
@@ -527,6 +538,17 @@ final class Desktop:NSObject, NSWindowDelegate {
                     }
                 }
             }
+            if p.state.adapter == .codex && p.activeOwner {
+                let offset = p.view.context.output.mark().offset
+                if offset != p.lastCodexFooterOffset {
+                    p.lastCodexFooterOffset = offset
+                    if let text = p.view.readText(GHOSTTY_POINT_ACTIVE),
+                       let footer = CodexTelemetry.parseFooter(text),
+                       p.session.seedTelemetry(footer, at: nowMs()) {
+                        changed("observation", p.key)
+                    }
+                }
+            }
             if let review=p.review, !valid(review,p) {
                 p.review=nil
                 if p.state.adapter == .codex { p.session.resolved(review.request, at: nowMs()) }
@@ -602,9 +624,11 @@ final class Desktop:NSObject, NSWindowDelegate {
 
     func reclaim(_ p:Pane) {
         guard p.session.owner != nil else { return }
+        summarizer.cancel(paneKey:p.key)
         p.session.end(at:nowMs())
         p.title = ""
         p.notice = ""
+        p.lastCodexFooterOffset = 0
         changed("reclaim",p.key)
     }
     func directory(_ pane:Pane,_ path:String) {
@@ -935,6 +959,7 @@ final class Desktop:NSObject, NSWindowDelegate {
         poll?.invalidate()
         probeTimer?.invalidate()
         briefings.cancelAll()
+        summarizer.cancelAll()
         provider.revoke()
         supervisor.shutdown()
         persistence.write(layout,final:true)

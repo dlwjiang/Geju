@@ -608,6 +608,20 @@ struct SurfaceState {
     }
 
     @discardableResult
+    mutating func seedTelemetry(_ value: AgentTelemetry, at time: Int64) -> Bool {
+        guard adapter != .shell, !value.isEmpty else { return false }
+        return updateTelemetry(value, authoritative: false, sequence: nil, at: time)
+    }
+
+    @discardableResult
+    mutating func observeHookTelemetry(_ o: Observation, launch token: String, sequence: UInt64, at time: Int64) -> Bool {
+        guard adapter != .shell, !token.isEmpty, launch == token, o.child.isEmpty, !o.telemetry.isEmpty else { return false }
+        let root = o.root.isEmpty ? o.conversation : o.root
+        if !root.isEmpty && !conversation.isEmpty && conversation != root { return false }
+        return updateTelemetry(o.telemetry, authoritative: false, sequence: sequence, at: time)
+    }
+
+    @discardableResult
     mutating func apply(_ o: Observation, launch token: String, at time: Int64, sequence:UInt64? = nil,
                         deferCompletion:Bool = false) -> Bool {
         guard adapter != .shell, !token.isEmpty, launch == token, o.event != "ignore" else { return false }
