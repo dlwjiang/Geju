@@ -1,3 +1,8 @@
+// An open ticket or a live session ranks ahead of archived history.
+export const closedTickets = "coalesce(status_override,fact) IN ('Done','Interrupted')"
+export const openTickets = '('+closedTickets+')=0'
+export const priorityTickets = 'live=1 OR '+openTickets
+
 export const schema = [
   'CREATE TABLE IF NOT EXISTS lease(singleton INTEGER PRIMARY KEY CHECK(singleton=1), epoch TEXT NOT NULL, gen TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS tickets('+[
@@ -7,6 +12,9 @@ export const schema = [
     "summary TEXT NOT NULL DEFAULT ''",'enriched INTEGER NOT NULL DEFAULT 0','updated INTEGER NOT NULL','live INTEGER NOT NULL'
   ].join(',')+')',
   'CREATE INDEX IF NOT EXISTS tickets_workspace ON tickets(workspace,updated DESC)',
+  // The leading live flag lets a snapshot find all active sessions across
+  // workspaces. A single board can seek both flags in display order.
+  `CREATE INDEX IF NOT EXISTS tickets_priority ON tickets(live DESC,workspace,(${closedTickets}),updated DESC) WHERE ${priorityTickets}`,
   'CREATE INDEX IF NOT EXISTS tickets_session ON tickets(session,live)',
   'CREATE TABLE IF NOT EXISTS chat(id TEXT PRIMARY KEY, workspace TEXT NOT NULL, role TEXT NOT NULL, text TEXT NOT NULL, created INTEGER NOT NULL)',
   'CREATE INDEX IF NOT EXISTS chat_workspace ON chat(workspace,created DESC)',

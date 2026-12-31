@@ -1,313 +1,419 @@
 import * as React from 'react'
-import type { DesktopSnapshot, Space } from '../protocol/types.ts'
-import { post, title } from './bridge'
+import type { CoordinationMode, DesktopSnapshot, Space, UserConfigShortcut } from '../protocol/types.ts'
+import { post, tilde, title } from './bridge'
 import { Tool } from './icons'
 import { CompletionSettings } from './completion'
 import { BriefSettings } from './codex-brief'
 import { AgentSetup } from './agent-setup'
+import { configIssue, notificationMode, providerNames, summaryStatus } from './settings'
 
 type Props = { s:DesktopSnapshot; w:Space }
 
-export function Preferences({s,w}:Props) {
-  if (s.setup?.open) return <AgentSetup setup={s.setup}/>
-  const relayHere = s.relay.workspace===w.id
-  const ws = {workspace:w.id}
+function ShortcutSettings({shortcuts}:{shortcuts:UserConfigShortcut[]}) {
+  const [filter, setFilter] = React.useState('')
+  const [editing, setEditing] = React.useState<string|null>(null)
+  const [draft, setDraft] = React.useState('')
+  const query = filter.trim().toLowerCase()
+  const customCount = shortcuts.filter(item=>item.custom).length
+  const visible = query
+    ? shortcuts.filter(item=>
+        item.label.toLowerCase().includes(query) ||
+        item.category.toLowerCase().includes(query) ||
+        item.binding.toLowerCase().includes(query) ||
+        item.id.toLowerCase().includes(query))
+    : shortcuts
+
+  const groups:Array<{category:string; items:UserConfigShortcut[]}> = []
+  for (const item of visible) {
+    let group = groups.find(g=>g.category===item.category)
+    if (!group) { group = {category:item.category, items:[]}; groups.push(group) }
+    group.items.push(item)
+  }
+
+  const startEdit = (item:UserConfigShortcut) => {
+    setEditing(item.id)
+    setDraft(item.binding)
+  }
+  const commitEdit = (item:UserConfigShortcut) => {
+    const next = draft.trim()
+    setEditing(null)
+    if (next !== item.binding) {
+      post('setShortcut', {shortcutAction:item.id, binding:next})
+    }
+  }
+
+  return <>
+    <div className="shortcut-toolbar">
+      <input
+        className="setting-input shortcut-search"
+        aria-label="Filter keyboard shortcuts"
+        placeholder="Filter shortcuts (e.g. split, chief, cmd+d)…"
+        value={filter}
+        onChange={e=>setFilter(e.currentTarget.value)}
+      />
+      <div className="grow"/>
+      {customCount>0 && <span className="setting-tag on">{customCount} custom</span>}
+      <button className="plain" disabled={customCount===0} onClick={()=>post('resetShortcuts')}>
+        Reset all defaults
+      </button>
+    </div>
+    <p className="settings-scope-note">
+      Use chord syntax like <code>cmd+shift+d</code>, <code>ctrl+alt+1</code>, or leave blank to unbind. Saved immediately to <code>config.json</code>.
+    </p>
+    {groups.length===0 && <p className="setting-meta">No shortcuts match “{filter}”.</p>}
+    {groups.map(group=><div key={group.category} className="shortcut-group">
+      <div className="shortcut-group-title">{group.category}</div>
+      {group.items.map(item=>{
+        const isEditing = editing===item.id
+        return <div key={item.id} className="shortcut-row">
+          <div className="shortcut-label">
+            <span>{item.label}</span>
+            {item.custom && <span className="setting-tag on">Custom</span>}
+          </div>
+          <div className="shortcut-controls">
+            {isEditing ? <>
+              <input
+                autoFocus
+                className="setting-input shortcut-edit-input"
+                aria-label={`Shortcut for ${item.label}`}
+                placeholder="e.g. cmd+shift+d (empty = unbind)"
+                value={draft}
+                maxLength={48}
+                onChange={e=>setDraft(e.currentTarget.value)}
+                onKeyDown={e=>{
+                  if (e.key==='Enter') { e.preventDefault(); commitEdit(item) }
+                  else if (e.key==='Escape') { e.preventDefault(); setEditing(null) }
+                }}
+              />
+              <button className="primary" onClick={()=>commitEdit(item)}>Save</button>
+              <button className="plain" onClick={()=>setEditing(null)}>Cancel</button>
+            </> : <>
+              <kbd className={'shortcut-kbd'+(item.binding?'':' unbound')}>{item.display}</kbd>
+              <button className="plain" onClick={()=>startEdit(item)}>Edit</button>
+              {item.custom && <button className="plain" onClick={()=>post('setShortcut',{shortcutAction:item.id,binding:item.defaultBinding})}>Reset</button>}
+            </>}
+          </div>
+        </div>
+      })}
+    </div>)}
+  </>
+}
+
+const coordinationModes:Record<CoordinationMode,{label:string; help:string}> = {
+  off: { label:'Off', help:'Task sharing is off. Choose Manual to wake agents yourself or Auto to let Geju wake them.' },
+  manual: { label:'Manual', help:'Agents can share tasks. Click Run on a waiting pane to wake the agent.' },
+  auto: { label:'Auto', help:'Geju wakes idle agents and checks for tasks at the end of a turn. This can use credits.' },
+}
+
+function CoordinationSettings({s,w}:Props) {
+  const mode = w.coordination
   const inbox = s.board.inbox?.workspace===w.id && s.board.inbox.policy===w.cooperationId ? s.board.inbox : null
-  const unsupported = w.panes.filter(p=>p.agent!=='shell' && p.unsupportedCallbacks)
-  const toolReviewOn = w.id===s.current && s.toolReview
-  return <div className="panel settings">
-    <div className="panel-heading">
-      <h1>Settings</h1><div className="grow"/>
-      {s.setup && <button className="plain setup-open" onClick={()=>post('agentSetupOpen')}>Agent setup…</button>}
-      <Tool name="close" label="Back to terminal" hit={()=>post('terminal')}/>
+  return <div className="setting">
+    <div className="setting-copy">
+      <div className="setting-head">
+        <b>Agent coordination</b>
+      </div>
+      <p id="coordination-help">{mode ? coordinationModes[mode].help : 'Rebuild and reopen Geju to configure agent coordination.'}</p>
+      {mode && mode!=='off' && <p className="setting-status" role="status">
+        {s.controller.status!=='ready' ? 'Controller offline' : !inbox ? 'Checking inbox…' : <>
+          {inbox.pending} waiting · {inbox.claimed} claimed
+          {inbox.pending+inbox.claimed>0 && <> · Switching to <b>Off</b> closes open requests.</>}
+        </>}
+      </p>}
+      <details className="setting-more">
+        <summary>How it works</summary>
+        <ul>
+          <li>After enabling, start fresh Claude, Codex or local Antigravity sessions in <b>{title(w)}</b>. Install the Antigravity plugin once under App → Agents.</li>
+          <li>Ask an agent to delegate a task to a peer. Geju sends a fixed inbox reminder only at an empty prompt. The peer claims the task to read it.</li>
+          <li>Switching between Manual and Auto keeps the queue. Off ends outstanding tasks.</li>
+        </ul>
+      </details>
     </div>
-
-    <h3>Appearance</h3>
-    <div className="setting">
-      <div className="setting-copy">
-        <div className="setting-head"><b>Workspace palette</b></div>
-        <p>Changes the chrome around your terminals. Terminal colors stay controlled by Ghostty.</p>
-      </div>
-      <div className="setting-actions">
-        <select aria-label="Palette" value={s.theme} onChange={e=>post('theme',{text:e.target.value})}>
-          <option value="luminance">Dark Trench</option><option value="stone">Stone</option><option value="sage">Sage</option>
-        </select>
-      </div>
-    </div>
-    {s.completionColor && s.completionPalette ?
-      <CompletionSettings selected={s.completionColor} palette={s.completionPalette}/> :
-      <div className="setting"><div className="setting-copy"><div className="setting-head"><b>Completion signal</b></div><p>Rebuild and reopen Geju to enable completion colors.</p></div></div>}
-
-    <h3>Notifications</h3>
-    {s.desktopNotifications ? <>
-      <div className="setting">
-        <div className="setting-copy">
-          <div className="setting-head">
-            <b>macOS notifications</b>
-            {s.desktopNotifications.enabled && s.desktopNotifications.permission==='authorized' && <span className="setting-tag on">Allowed</span>}
-            {s.desktopNotifications.permission==='denied' && <span className="setting-tag">Blocked in macOS</span>}
-            {s.desktopNotifications.enabled && s.desktopNotifications.permission==='notDetermined' && <span className="setting-tag">Permission needed</span>}
-          </div>
-          <p>Sends a macOS banner and updates the Dock badge when an agent finishes, fails, or needs input while you’re in another pane or app. Click a banner to jump straight to that session.</p>
-        </div>
-        <div className="setting-actions">
-          {s.desktopNotifications.permission==='denied' && <button className="plain" onClick={()=>post('desktopNotificationSettings')}>System Settings…</button>}
-          {s.desktopNotifications.enabled && s.desktopNotifications.permission!=='denied' && <button className="plain" onClick={()=>post('desktopNotificationTest')}>Test</button>}
-          <button className={s.desktopNotifications.enabled?'plain':'primary'} onClick={()=>post('desktopNotifications',{value:!s.desktopNotifications!.enabled})}>
-            {s.desktopNotifications.enabled?'Disable':'Enable'}
-          </button>
-        </div>
-      </div>
-      {s.desktopNotifications.enabled && <div className="setting">
-        <div className="setting-copy">
-          <div className="setting-head">
-            <b>Notification sound</b>
-            {s.desktopNotifications.sound && <span className="setting-tag on">On</span>}
-          </div>
-          <p>Plays the default macOS alert chime alongside desktop banners.</p>
-        </div>
-        <div className="setting-actions">
-          <button className="plain" onClick={()=>post('desktopNotificationSound',{value:!s.desktopNotifications!.sound})}>
-            {s.desktopNotifications.sound?'Mute':'Enable'}
-          </button>
-        </div>
-      </div>}
-    </> :
-      <div className="setting"><div className="setting-copy"><div className="setting-head"><b>macOS notifications</b></div><p>Rebuild and reopen Geju to enable native macOS notifications.</p></div></div>}
-
-    <h3>Agent integrations</h3>
-    {s.agyIntegration && <div className="setting">
-      <div className="setting-copy">
-        <div className="setting-head">
-          <b>Antigravity CLI (<code>agy</code>)</b>
-          <span className={'setting-tag'+(s.agyIntegration.health==='ready'?' on':'')}>{s.agyIntegration.summary}</span>
-        </div>
-        <p>{s.agyIntegration.detail}</p>
-      </div>
-      <div className="setting-actions">
-        {s.agyIntegration.health==='ready' ?
-          <button className="plain" onClick={()=>post('agySetup',{text:'uninstall'})}>Uninstall</button> :
-          <button className="primary" disabled={s.agyIntegration.health==='invalid_config'} onClick={()=>post('agySetup',{text:'install'})}>
-            {s.agyIntegration.health==='conflict' ? 'Clean up & install' :
-             s.agyIntegration.health==='disabled' ? 'Enable' :
-             s.agyIntegration.health==='needs_update' ? 'Update' : 'Install'}
-          </button>}
+    {mode && <div className="setting-actions">
+      <div className="m-segments coordination-modes" role="group" aria-label="Agent coordination" aria-describedby="coordination-help">
+        {(['off','manual','auto'] as const).map(option=>
+          <button type="button" key={option} aria-pressed={mode===option}
+            title={option==='off' ? 'Stop sharing tasks and close open requests.' : coordinationModes[option].help}
+            onClick={()=>{ if (mode!==option) post('setCoordination',{workspace:w.id, policy:w.cooperationId??'', from:mode, mode:option}) }}>
+            {coordinationModes[option].label}
+          </button>)}
       </div>
     </div>}
-    <div className="setting">
-      <div className="setting-copy">
-        <div className="setting-head">
-          <b>Claude Code · Codex · Gemini CLI</b>
-          <span className="setting-tag on">Automatic</span>
-        </div>
-        <p>Lifecycle hooks and statusline telemetry inject per launch inside Geju — no global config files needed.</p>
-      </div>
+  </div>
+}
+
+function Setting({label, tag, children, actions}:{
+  label:string; tag?:React.ReactNode; children?:React.ReactNode; actions?:React.ReactNode
+}) {
+  return <div className="setting">
+    <div className="setting-copy">
+      <div className="setting-head"><b>{label}</b>{tag}</div>
+      {children}
     </div>
+    {actions && <div className="setting-actions">{actions}</div>}
+  </div>
+}
 
-    <h3>AI titles &amp; memory</h3>
-    {s.summary ? (() => {
-      const sum = s.summary
-      const providerLabel = (p:string) => p==='codex' ? 'Codex CLI' : p==='agy' ? 'Antigravity' : p
-      const effectiveProvider = sum.provider==='auto' ? (sum.activeProvider || sum.available[0] || '') : sum.provider
-      const statusText = sum.provider==='off' ? 'Text-only'
-        : !effectiveProvider ? 'No CLI found'
-        : sum.activeModel ? `${providerLabel(effectiveProvider)} · ${sum.activeModel}`
-        : `${providerLabel(effectiveProvider)} · auto-fast`
-      return <>
-        <div className="setting">
-          <div className="setting-copy">
-            <div className="setting-head">
-              <b>Background CLI summarizer</b>
-              <span className={'setting-tag'+(sum.provider!=='off' && effectiveProvider?' on':'')}>{statusText}</span>
-            </div>
-            <p>Runs an invisible ephemeral CLI worker after each completed turn to keep sidebar titles current when topics shift, fill the pane header summary, and sharpen ChiefMem entries.</p>
-            <details className="setting-more">
-              <summary>How it works</summary>
-              <ul>
-                <li>Uses your existing CLI login — no separate API key required.</li>
-                <li>Runs in an isolated, read-only, tool-less background thread so it never steals focus or clutters session history.</li>
-                <li>Never overwrites panes you manually renamed or ChiefMem entries you edited.</li>
-                <li>Falls back cleanly to instant zero-LLM text extraction when offline or set to <b>Off</b>.</li>
-              </ul>
-            </details>
-          </div>
-          <div className="setting-actions">
-            <select aria-label="Summary provider" value={sum.provider} onChange={e=>post('summaryProvider',{text:e.target.value})}>
-              <option value="auto">Auto (fastest CLI)</option>
-              <option value="codex" disabled={!sum.available.includes('codex')}>Codex CLI</option>
-              <option value="agy" disabled={!sum.available.includes('agy')}>Antigravity (agy)</option>
-              <option value="off">Off (text-only)</option>
-            </select>
-          </div>
-        </div>
-        {sum.provider!=='off' && <div className="setting">
-          <div className="setting-copy">
-            <div className="setting-head">
-              <b>Summary model</b>
-              {!sum.model && <span className="setting-tag">Auto (fast)</span>}
-            </div>
-            <p>Leave blank to automatically pick the fastest lightweight model available (e.g. Luna / mini / Sol with minimal reasoning), or enter a model slug to pin one.</p>
-          </div>
-          <div className="setting-actions">
-            <input className="setting-input" aria-label="Summary model override" placeholder="Auto (fast)"
-              key={sum.model} defaultValue={sum.model} maxLength={80}
-              onBlur={e=>{ const v=e.currentTarget.value.trim(); if (v!==sum.model) post('summaryModel',{text:v}) }}
-              onKeyDown={e=>{ if (e.key==='Enter') e.currentTarget.blur() }}/>
-          </div>
-        </div>}
-      </>
-    })() :
-      <div className="setting"><div className="setting-copy"><div className="setting-head"><b>Background CLI summarizer</b></div><p>Rebuild and reopen Geju to enable background AI titles and memory summaries.</p></div></div>}
+function Choices<T extends string>({label, options, value, change, disabled}:{
+  label:string; options:Record<T,string>; value:T; change:(key:T)=>void; disabled?:boolean
+}) {
+  return <div className="m-segments" role="group" aria-label={label}>
+    {(Object.keys(options) as T[]).map(key=><button type="button" key={key} disabled={disabled}
+      aria-pressed={value===key} onClick={()=>{ if(key!==value) change(key) }}>{options[key]}</button>)}
+  </div>
+}
 
-    <h3>Workspace · {title(w)}</h3>
-    <p className="settings-scope-note">
-      Per-workspace policies for <b>{title(w)}</b>.
-      {s.workspaces.length > 1 ? ' Select another workspace in the sidebar to configure its settings.' : ' Policies reset cleanly when you quit Geju.'}
-    </p>
+function Switch({label, on, change, disabled}:{label:string;on:boolean;change:(value:boolean)=>void;disabled?:boolean}) {
+  return <button className="settings-switch" type="button" role="switch" aria-label={label} aria-checked={on}
+    disabled={disabled} onClick={()=>change(!on)}><span/></button>
+}
+
+function PhoneSettings({s,w}:Props) {
+  const relay=s.relay
+  const sharing=s.workspaces.find(workspace=>workspace.id===relay.workspace)
+  const current=relay.enabled ? relay.control?'control':'read' : 'off'
+  const [access,setAccess]=React.useState<'off'|'read'|'control'>(current)
+  const [push,setPush]=React.useState(relay.push)
+  const dirty=access!==current || push!==relay.push
+  const pairing=React.useRef<HTMLDivElement>(null)
+  React.useLayoutEffect(()=>{
+    if(dirty) pairing.current?.scrollIntoView({block:'nearest'})
+  },[access,dirty])
+  const scope={workspace:w.id,revision:relay.revision}
+  function apply(next:typeof access) {
+    post('configureRelay',{...scope,access:next,push:next!=='off' && push})
+  }
+  if(relay.enabled && relay.workspace!==w.id) return <Setting label="Phone relay" actions={sharing &&
+    <button className="plain" onClick={()=>post('settingsWorkspace',{text:sharing.id,phone:true})}>View sharing</button>}>
+    <p>Sharing {sharing?title(sharing):'another workspace'}. Only one workspace can be shared at a time.</p>
+  </Setting>
+  return <div className="phone-settings">
+    <Setting label="Phone relay" actions={
+      <Choices label="Phone access" options={{off:'Off',read:'Read only',control:'Limited controls'}}
+        value={access} change={next=>{
+          if(next==='off' && relay.enabled) apply(next)
+          else { setAccess(next); if(next==='off') setPush(false) }
+        }}/>}>
+      <p>{relay.enabled ? (relay.running?'Sharing ':'Connecting to ')+title(w)+' · '+(relay.control?'Limited controls':'Read only')+(relay.push?' · Alerts on':' · Alerts off') :
+        'Check on this workspace from your phone. Start with read-only access.'}</p>
+      {access==='control' && <p>Controls include interrupting work and staging replies. {s.toolReview?
+        'This phone can also approve supported tool requests.':'Enable tool approvals above to review requests on your phone.'}</p>}
+    </Setting>
+    {access!=='off' && <div ref={pairing} className="phone-pair">
+      <label><input type="checkbox" checked={push} onChange={e=>setPush(e.currentTarget.checked)}/> Phone alerts</label>
+      <p>{dirty ? relay.enabled?'Applying changes disconnects paired devices. Pair again with a new link.':
+        'Use a Tailscale Serve address for your phone or the loopback address for this Mac.' :
+        'Each pairing link works once and expires in two minutes.'}</p>
+      <div className="setting-actions">
+        {dirty ? <>
+          <button className="plain" onClick={()=>{setAccess(current);setPush(relay.push)}}>Cancel</button>
+          <button className="primary" onClick={()=>apply(access)}>{relay.enabled?'Apply and re-pair…':'Start sharing…'}</button>
+        </> : <button className="primary" disabled={!relay.running} onClick={()=>post('copyLink',scope)}>Copy pairing link</button>}
+      </div>
+    </div>}
+  </div>
+}
+
+function WorkspaceSettings({s,w}:Props) {
+  const unsupported=w.panes.filter(p=>p.agent!=='shell' && p.unsupportedCallbacks)
+  const status=s.summary && summaryStatus(s.summary)
+  return <>
+    <div className="settings-context">
+      <select aria-label="Workspace" value={w.id} onChange={e=>post('settingsWorkspace',{text:e.target.value})}>
+        {s.workspaces.map(space=><option key={space.id} value={space.id}>{title(space)}</option>)}
+      </select>
+      <span>Permissions reset when Geju quits.</span>
+    </div>
+    {unsupported.length>0 && <div className="settings-alert" role="status">
+      Check agent tracking in {unsupported.map(p=>p.alias||p.title||p.agent).join(', ')}. Some callbacks were unrecognized.
+    </div>}
+    <CoordinationSettings s={s} w={w}/>
+    <Setting label="Tool approvals" actions={<Switch label="Tool approvals" on={s.toolReview}
+      change={value=>post('toolReview',{workspace:w.id,value})}/>}>
+      <p>Review supported requests from new Claude and Codex sessions in Geju. A phone with controls can approve them too.</p>
+      <details className="setting-more">
+        <summary>How it works</summary>
+        <ul><li>After 45 seconds, unanswered requests return to the terminal. Other prompts stay there.</li></ul>
+      </details>
+    </Setting>
     <BriefSettings s={s}/>
+    <Setting label="Reviewed OpenAI requests" actions={
+      <Choices label="Reviewed OpenAI requests" options={{off:'Off',review:'Ask every time'}}
+        value={w.disclose?'review':'off'} change={choice=>post('disclose',{workspace:w.id,value:choice==='review'})}/>}>
+      <p>Preview and approve each API request, including selected memory blocks. Uses the API key in App settings.</p>
+      {status && <button className="settings-link" onClick={()=>post('openSettings',{text:'app'})}>
+        Background summaries · {status.label} <span aria-hidden="true">→</span>
+      </button>}
+    </Setting>
+    <section id="settings-phone" tabIndex={-1} aria-label="Phone relay">
+      <PhoneSettings key={w.id+'-'+s.relay.revision} s={s} w={w}/>
+    </section>
+  </>
+}
 
-    <div className="setting">
-      <div className="setting-copy">
-        <div className="setting-head">
-          <b>Approve tool prompts in UI &amp; phone</b>
-          <span className="setting-tag">Claude · Codex</span>
-          {toolReviewOn && <span className="setting-tag on">On</span>}
-        </div>
-        <p>Intercepts agent permission prompts (like shell commands or file edits) so you can approve or deny them in Geju or on a paired phone instead of hunting for the terminal.</p>
-        <details className="setting-more">
-          <summary>How it works</summary>
-          <ul>
-            <li>Holds supported prompts for up to <b>45 seconds</b> before falling back cleanly to the terminal.</li>
-            <li>Applies only to Claude and Codex sessions launched <i>after</i> enabling; unsupported prompts stay in the terminal.</li>
-          </ul>
-        </details>
-      </div>
-      <div className="setting-actions">
-        <button className="plain" onClick={()=>post('toolReview',ws)}>{toolReviewOn?'Disable':'Enable'}</button>
-      </div>
-    </div>
+function SummarySettings({sum}:{sum:NonNullable<DesktopSnapshot['summary']>}) {
+  const {target,label,tone}=summaryStatus(sum)
+  const name=providerNames[target]
+  return <Setting label="Background summaries" tag={<span role="status" className={'setting-tag '+tone}>{label}</span>}
+    actions={<select aria-label="Summary provider" value={sum.provider} onChange={e=>post('summaryProvider',{text:e.target.value})}>
+      <option value="off">Off</option>
+      <option value="auto">Auto</option>
+      <option value="codex" disabled={!sum.available.includes('codex')}>Codex</option>
+      <option value="agy" disabled={!sum.available.includes('agy')}>Antigravity</option>
+    </select>}>
+    <p>{sum.disabled ? 'GEJU_SUMMARY_DISABLE is set. Geju uses text extraction.' :
+      sum.provider==='off' ? 'Use text extraction for titles and local folding for memory.' :
+      'Across all workspaces, Geju may send prompt, reply and memory excerpts to the selected CLI automatically. This can use credits.'}</p>
+    {sum.provider==='auto' && !sum.disabled && <p>Auto prefers an installed Codex, then Antigravity.</p>}
+    {name && <details key={target} className="setting-more model-override">
+      <summary>{sum.model ? name+' model · '+sum.model : 'Customize '+name+' model'}</summary>
+      <input className="setting-input" aria-label="Summary model override" placeholder="Provider default"
+        key={sum.model} defaultValue={sum.model} maxLength={80}
+        onBlur={e=>{const v=e.currentTarget.value.trim(); if(v!==sum.model) post('summaryModel',{text:v,provider:target})}}
+        onKeyDown={e=>{
+          if(e.key==='Escape'){e.stopPropagation(); e.currentTarget.value=sum.model; e.currentTarget.blur()}
+          if(e.key==='Enter') e.currentTarget.blur()
+        }}/>
+      <p>Leave blank for automatic selection. Each provider remembers its own model.</p>
+    </details>}
+  </Setting>
+}
 
-    <div className="setting">
-      <div className="setting-copy">
-        <div className="setting-head">
-          <b>Shared agent inbox</b>
-          <span className="setting-tag">Claude · Codex MCP</span>
-          <span className="setting-tag">CLI</span>
-          {w.cooperate && <span className="setting-tag on">On</span>}
-        </div>
-        <p>Gives agents in this workspace a shared task queue so Chief or one agent can hand off work to another without typing into each other’s terminals.</p>
-        {w.cooperate && <p className="setting-status" role="status">{s.controller.status!=='ready' ? 'Controller offline' :
-          inbox ? inbox.pending+' waiting · '+inbox.claimed+' claimed' : 'Checking inbox…'}
-          {' · '}Agents check for work with <code>geju inbox</code>.</p>}
-        <details className="setting-more">
-          <summary>How it works</summary>
-          <ul>
-            <li>Scoped to <b>{title(w)}</b> for this session only (resets on quit).</li>
-            <li>Newly launched Claude and Codex sessions automatically receive MCP inbox tools; <code>agy</code> and shell sessions can use <code>geju inbox</code> directly.</li>
-            <li>Messages are queued and claimed cooperatively — never keystroke-injected into a live terminal.</li>
-          </ul>
-        </details>
-      </div>
-      <div className="setting-actions">
-        <button className="plain" onClick={()=>post('cooperate',ws)}>{w.cooperate?'Disable':'Enable'}</button>
-      </div>
-    </div>
+function AgentSettings({s,locked}:{s:DesktopSnapshot;locked:boolean}) {
+  const setup=s.setup, agy=s.agyIntegration, config=s.userConfig
+  const found=setup?.installed.map(id=>providerNames[id] || id)
+  return <>
+    <h3>Agents</h3>
+    {setup && <Setting label="Preferred Chief" actions={<>
+      <select aria-label="Preferred Chief" value={setup.preferred} onChange={e=>post('chiefCli',{text:e.target.value})}>
+        {['codex','claude','agy'].map(id=><option key={id} value={id} disabled={!setup.installed.includes(id)}>
+          {providerNames[id]}{setup.installed.includes(id)?'':' (missing)'}
+        </option>)}
+      </select>
+      <button className="plain setup-open" onClick={()=>post('agentSetupOpen')}>Agent setup…</button>
+    </>}>
+      <p>{found?.length ? 'Detected '+found.join(', ')+'.' : 'No supported CLI detected.'}
+        {setup.running && ' Restart Chief to change the running agent.'}</p>
+    </Setting>}
+    {agy && <Setting label="Antigravity plugin"
+      tag={<span className={'setting-tag'+(agy.health==='ready'?' on':'')}>{agy.summary}</span>}
+      actions={agy.health==='ready' ?
+        <button className="plain" onClick={()=>post('agySetup',{text:'uninstall'})}>Uninstall…</button> :
+        <button className="plain" disabled={agy.health==='invalid_config'} onClick={()=>post('agySetup',{text:'install'})}>
+          {agy.health==='conflict'?'Clean up & install…':agy.health==='disabled'?'Enable…':agy.health==='needs_update'?'Update…':'Install…'}
+        </button>}>
+      <p>{agy.detail}</p>
+    </Setting>}
+    {config && <Setting label="Claude Teams splits"
+      actions={<Switch label="Claude Teams splits" disabled={locked} on={config.claudeTeamsSplits}
+        change={value=>post('userConfigToggle',{field:'claudeTeamsSplits',value})}/>}>
+      <p>Open Claude Code teammates in native Geju panes for new sessions.</p>
+    </Setting>}
+  </>
+}
 
-    {unsupported.length>0 && <div className="setting">
-      <div className="setting-copy">
-        <div className="setting-head">
-          <b>Agent tracking</b>
-          <span className="setting-tag">Warning</span>
-        </div>
-        <p>Some callbacks had an unfamiliar format. Check these agents in their terminals before relying on status:</p>
-        {unsupported.map(p=><p key={p.id}>{p.alias||p.title||p.agent} · {p.unsupportedCallbacks} unrecognized</p>)}
-      </div>
-    </div>}
+function MacNotifications({n}:{n:NonNullable<DesktopSnapshot['desktopNotifications']>}) {
+  const denied=n.permission==='denied', unsupported=n.permission==='unsupported'
+  return <Setting label="Mac notifications" tag={(denied || unsupported) &&
+    <span className="setting-tag warn">{denied?'Blocked by macOS':'Unavailable'}</span>}
+    actions={<Choices label="Mac notifications" value={notificationMode(n)} options={{off:'Off',silent:'Silent',sound:'Sound'}}
+      change={text=>post('notificationMode',{text})}/>}>
+    <p>Show banners and a Dock badge when another pane finishes, fails or needs you. Silent skips the chime.</p>
+    {denied ? <button className="settings-link" onClick={()=>post('desktopNotificationSettings')}>Open System Settings…</button> :
+      unsupported ? <p>Available in the signed app.</p> :
+      n.enabled && <button className="settings-link" onClick={()=>post('desktopNotificationTest')}>
+        {n.permission==='notDetermined'?'Request permission and test…':'Send test notification'}
+      </button>}
+  </Setting>
+}
 
-    <div className="setting">
-      <div className="setting-copy">
-        <div className="setting-head">
-          <b>OptMem memory compression</b>
-          <span className={'setting-tag'+(w.disclose?' on':'')}>{w.disclose?'OpenAI · reviewed':'Local only'}</span>
-        </div>
-        <p>Compacts long memory trees in Chief and Manifold. Defaults to deterministic local folding so nothing leaves your Mac.</p>
-        <details className="setting-more">
-          <summary>How it works</summary>
-          <ul>
-            <li><b>Local only:</b> Compresses memory locally with zero external API calls.</li>
-            <li><b>Allow review:</b> Lets you send selected memory entries to OpenAI for semantic summarization — you inspect and approve every request first. Independent of Codex briefings.</li>
-          </ul>
-        </details>
-      </div>
-      <div className="setting-actions">
-        <button className="plain" onClick={()=>post('disclose',ws)}>{w.disclose?'Use local only':'Allow review'}</button>
-      </div>
-    </div>
+function RootDirectorySetting({value, disabled}:{value:string; disabled:boolean}) {
+  const display = value ? tilde(value) : ''
+  const [draft, setDraft] = React.useState(display)
+  React.useEffect(() => { setDraft(display) }, [display])
+  const commit = (raw:string) => {
+    const next = raw.trim()
+    // Use the saved path until the host accepts and publishes a change.
+    setDraft(display)
+    if (next === display || next === value) return
+    post('setRootDirectory', {text: next})
+  }
+  return <Setting label="Root directory" actions={<>
+    <input
+      className="setting-input root-dir-input"
+      aria-label="Root directory"
+      placeholder="~ (default)"
+      disabled={disabled}
+      value={draft}
+      maxLength={512}
+      onChange={e => setDraft(e.currentTarget.value)}
+      onBlur={e => commit(e.currentTarget.value)}
+      onKeyDown={e => {
+        if (e.key === 'Escape') { e.stopPropagation(); e.currentTarget.value=display; e.currentTarget.blur() }
+        else if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() }
+      }}
+    />
+    <button type="button" className="plain" disabled={disabled} onClick={() => post('chooseRootDirectory')}>Choose…</button>
+    {value && <button type="button" className="plain" disabled={disabled} onClick={() => post('setRootDirectory', {text: ''})}>Reset</button>}
+  </>}>
+    <p>Starting folder for new default workspaces and all new terminals. Leave blank to start in your home folder and inherit the active pane’s directory.</p>
+  </Setting>
+}
 
-    <div className="setting">
-      <div className="setting-copy">
-        <div className="setting-head">
-          <b>OpenAI API key</b>
-          <span className="setting-tag">macOS Keychain</span>
-        </div>
-        <p>Optional API key stored in your Keychain, used only when OpenAI memory compression is enabled above.</p>
-      </div>
-      <div className="setting-actions">
-        <button className="plain" onClick={()=>post('apiKey')}>Manage…</button>
-      </div>
-    </div>
+function AppSettings({s}:{s:DesktopSnapshot}) {
+  const cfg=s.userConfig, issue=configIssue(cfg), color=s.completionColor
+  const [editingKeys,setEditingKeys]=React.useState(false)
+  const [editingColor,setEditingColor]=React.useState(false)
+  const count=cfg?.shortcuts.filter(item=>item.custom).length ?? 0
+  return <>
+    <AgentSettings s={s} locked={!!issue}/>
+    <h3>Summaries and API access</h3>
+    {s.summary && <SummarySettings sum={s.summary}/>}
+    <Setting label="OpenAI API key" actions={<button className="plain" onClick={()=>post('apiKey')}>Manage…</button>}>
+      <p>Stored in Keychain for {s.profile}. Only reviewed API requests use this key.</p>
+    </Setting>
+    <h3>Appearance and alerts</h3>
+    <Setting label="App colors" actions={
+      <select aria-label="App colors" value={s.theme} onChange={e=>post('theme',{text:e.target.value})}>
+        <option value="luminance">Dark Trench</option><option value="stone">Stone</option><option value="sage">Sage</option>
+      </select>}/>
+    {cfg && <Setting label="Terminal colors" actions={
+      <Choices label="Terminal colors" options={{geju:'Geju',ghostty:'Ghostty'}} disabled={!!issue}
+        value={cfg.ghosttyTheme?'ghostty':'geju'} change={v=>post('userConfigToggle',{field:'ghosttyTheme',value:v==='ghostty'})}/>}>
+      <p>Use Dark Trench or your Ghostty palette. Applies on relaunch.</p>
+    </Setting>}
+    {color && s.completionPalette && <>
+      <Setting label="Completion color" actions={
+        <button className="plain settings-swatch" aria-expanded={editingColor} onClick={()=>setEditingColor(v=>!v)}>
+          <i style={{background:'linear-gradient(125deg,'+color.start+','+color.end+')'}}/>{color.name} · {editingColor?'Done':'Customize'}
+        </button>}/>
+      {editingColor && <CompletionSettings selected={color} palette={s.completionPalette}/>}
+    </>}
+    {s.petsEnabled!==undefined && <Setting label="Workspace pets" actions={
+      <Switch label="Workspace pets" on={s.petsEnabled} change={value=>post('petsEnabled',{value})}/>}>
+      <p>Hover in a background pane to play. Hold over another pet to switch toys. Shake side to side to drop kibble. The jar holds nine pieces and refills as pets eat. Click or enter the active pane to get back to work.</p>
+    </Setting>}
+    {s.desktopNotifications && <MacNotifications n={s.desktopNotifications}/>}
+    {cfg && <>
+      <h3>Terminal and keyboard</h3>
+      <RootDirectorySetting value={cfg.rootDirectory ?? ''} disabled={!!issue}/>
+      <Setting label="Restore scrollback and prompts" actions={<Switch label="Restore scrollback and prompts" disabled={!!issue}
+        on={cfg.scrollbackRestore} change={value=>post('userConfigToggle',{field:'scrollbackRestore',value})}/>}>
+        <p>Save recent terminal output and up to 48 prompts per resumable pane on this Mac. Turning this off clears saved copies.</p>
+      </Setting>
+      <Setting label="Keyboard shortcuts" tag={<span className="setting-tag">{cfg.shortcuts.length} bindings · {count} custom</span>}
+        actions={<button className="plain edit-keys" aria-expanded={editingKeys} onClick={()=>setEditingKeys(v=>!v)}>
+          {editingKeys?'Done':'Edit shortcuts'}</button>}/>
+      {editingKeys && <fieldset className="shortcut-editor" aria-label="Keyboard shortcuts" disabled={!!issue}>
+        <ShortcutSettings shortcuts={cfg.shortcuts}/>
+      </fieldset>}
+    </>}
+  </>
+}
 
-    <h3>Phone relay</h3>
-    <p className="settings-scope-note">
-      Monitor one workspace and optionally approve prompts or stage replies from your phone while away from your desk.
-    </p>
-    <div className="setting">
-      <div className="setting-copy">
-        <div className="setting-head">
-          <b>Mobile companion</b>
-          <span className={'setting-tag'+(s.relay.running?' on':'')}>
-            {s.relay.running?'Sharing '+(relayHere?'this workspace':'another workspace'):s.relay.enabled?'Connecting…':'Off'}
-          </span>
-        </div>
-        <p>Mirrors this workspace to a private mobile web app over Tailscale Serve or local port <code>{s.relay.port}</code>.</p>
-        <details className="setting-more">
-          <summary>How it works</summary>
-          <ul>
-            <li>Generates a one-time pairing link that expires after 2 minutes.</li>
-            <li>Starts <b>read-only</b>; once running you can turn on limited controls (draft replies &amp; tool approvals) and Web Push notifications.</li>
-          </ul>
-        </details>
-      </div>
-      <div className="setting-actions">
-        <button className="plain" onClick={()=>post('relay',ws)}>{s.relay.enabled?'Stop relay':'Start relay'}</button>
-      </div>
-    </div>
-    {s.relay.enabled && relayHere && <div className="setting">
-      <div className="setting-copy">
-        <div className="setting-head">
-          <b>Phone permissions</b>
-          <span className={'setting-tag'+(s.relay.control?' on':'')}>{s.relay.control?'Limited controls':'Read only'}</span>
-        </div>
-        <p>Allow your paired phone to stage replies and approve tool prompts. Changing permissions issues a fresh pairing link.</p>
-      </div>
-      <div className="setting-actions">
-        <button className="plain" onClick={()=>post('relayControl',ws)}>{s.relay.control?'Read only':'Controls…'}</button>
-        <button className="primary" disabled={!s.relay.running} onClick={()=>post('copyLink',ws)}>Copy link</button>
-      </div>
-    </div>}
-    {s.relay.enabled && relayHere && <div className="setting">
-      <div className="setting-copy">
-        <div className="setting-head">
-          <b>Web Push notifications</b>
-          <span className={'setting-tag'+(s.relay.push?' on':'')}>{s.relay.push?'Allowed':'Off'}</span>
-        </div>
-        <p>Send mobile push alerts when an agent finishes or needs input. Changing this resets pairing.</p>
-      </div>
-      <div className="setting-actions">
-        <button className="plain" onClick={()=>post('relayPush',ws)}>{s.relay.push?'Disable':'Allow…'}</button>
-      </div>
-    </div>}
-
+function AdvancedSettings({s}:{s:DesktopSnapshot}) {
+  const cfg=s.userConfig, issue=configIssue(cfg)
+  return <>
     <h3>System · {s.profile}</h3>
     {s.devStatus && <div className="setting">
       <div className="setting-copy">
@@ -330,7 +436,7 @@ export function Preferences({s,w}:Props) {
           <b>Background controller</b>
           <span className={'setting-tag'+(s.controller.status==='ready'?' on':'')}>{s.controller.status}</span>
         </div>
-        <p>Local sidecar process powering OptMem memory, the agent inbox, standup briefings, and Phone Relay. Restarting it or reloading the UI never closes your terminals.</p>
+        <p>Powers memory, task sharing, briefings and phone access. Restarting keeps terminals open.</p>
         <p className="setting-meta">{s.controller.hint||'Generation '+s.controller.gen+' · '+s.controller.startup+' ms to connect'}</p>
       </div>
       <div className="setting-actions">
@@ -338,5 +444,59 @@ export function Preferences({s,w}:Props) {
         {!s.devStatus && <button className="plain" onClick={()=>post('reload')}>Reload UI</button>}
       </div>
     </div>
+
+    {cfg && <Setting label="Configuration file"
+      tag={<span className={'setting-tag'+(issue?' warn':'')}>{cfg.state==='invalid'?'Unreadable':cfg.state==='changed'?'Changed':cfg.exists?'Loaded':'Defaults'}</span>}
+      actions={<>
+        {cfg.exists && <button className="plain" onClick={()=>post('reloadUserConfig')}>Reload file</button>}
+        {cfg.exists && <button className="plain" onClick={()=>post('openUserConfig',{text:'reveal'})}>Reveal</button>}
+        <button className="plain" onClick={()=>post('openUserConfig',{text:'edit'})}>{cfg.exists?'Open…':'Create and open…'}</button>
+      </>}>
+      <p className="setting-meta">{cfg.path}</p>
+      <p>{issue || 'Stores terminal colors, root directory, history, Claude Teams splits and keyboard shortcuts.'}</p>
+    </Setting>}
+  </>
+}
+
+const tabs={workspace:'This workspace',app:'App',advanced:'Advanced'}
+type Tab=keyof typeof tabs
+function SettingsPanel({s,w}:Props) {
+  const [tab,setTab]=React.useState<Tab>(s.settingsDestination==='advanced'?'advanced':s.settingsDestination==='app'?'app':'workspace')
+  const panel=React.useRef<HTMLDivElement>(null)
+  const focusPhone=React.useRef(s.settingsDestination==='phone')
+  const issue=configIssue(s.userConfig)
+  const trouble=s.controller.status==='failed' || s.controller.status==='retrying' ||
+    s.devStatus?.state==='error' || s.devStatus?.state==='paused'
+  React.useLayoutEffect(()=>{
+    const el=panel.current
+    if(!el) return
+    el.scrollTop=0
+    if(tab==='workspace' && focusPhone.current) {
+      focusPhone.current=false
+      const dest=el.querySelector<HTMLElement>('#settings-phone')
+      dest?.focus({preventScroll:true})
+      dest?.scrollIntoView({block:'nearest'})
+    }
+  },[tab,s.settingsVisit])
+  return <div ref={panel} className="panel settings">
+    <header className="settings-header">
+      <div className="settings-title"><h1>Settings</h1><div className="grow"/>
+        <Tool name="close" label="Back to terminal" hit={()=>post('terminal')}/>
+      </div>
+      <nav aria-label="Settings sections">
+        {(Object.keys(tabs) as Tab[]).map(key=><button type="button" key={key} data-section={key}
+          aria-pressed={tab===key} onClick={()=>setTab(key)}>{tabs[key]}</button>)}
+      </nav>
+    </header>
+    {tab!=='advanced' && (issue || trouble) && <button className="settings-alert" onClick={()=>setTab('advanced')}>
+      {issue || 'Check the background controller or developer build.'} <b>Advanced →</b>
+    </button>}
+    {tab==='workspace' ? <WorkspaceSettings s={s} w={w}/> :
+      tab==='app' ? <AppSettings s={s}/> : <AdvancedSettings s={s}/>}
   </div>
+}
+
+export function Preferences({s,w}:Props) {
+  if (s.setup?.open) return <AgentSetup setup={s.setup}/>
+  return <SettingsPanel key={s.settingsVisit} s={s} w={w}/>
 }

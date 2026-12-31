@@ -160,27 +160,31 @@ enum TerminalPathResolver {
 
         // Pass 2: Bounded suffix / partial-path / bare-filename inference against workspace/repo roots.
         guard !roots.isEmpty else { return nil }
-        let searcher = findSuffixMatches ?? { query, searchRoots, cwd in
-            defaultFindSuffixMatches(query: query, roots: searchRoots, primaryCwd: cwd)
-        }
-
+        var queries: [String] = []
         var seenQueries = Set<String>()
         for raw in ordered {
             for variant in pathVariants(raw) {
-                guard let suffix = normalizedSuffixQuery(variant),
-                      seenQueries.insert(suffix).inserted else { continue }
-                let rawHits = searcher(suffix, roots, primaryCwd)
-                let verified = dedupeAndVerify(rawHits, fileExists: fileExists)
-                if !verified.isEmpty {
-                    let ranked = rankMatches(verified, query: suffix, primaryCwd: primaryCwd, roots: roots)
-                    let matches = ranked.prefix(8).map {
-                        TerminalFileMatch(url: $0, displayPath: displayPath(for: $0, roots: roots, homeDirectory: homeDirectory))
-                    }
-                    return .files(Array(matches))
+                if let suffix = normalizedSuffixQuery(variant), seenQueries.insert(suffix).inserted {
+                    queries.append(suffix)
                 }
             }
         }
-
+        // A single click can yield multiple plausible filenames. Share only
+        // completed walks with identical rules for skipped directories.
+        let names = Set(queries.compactMap { $0.split(separator: "/").last?.lowercased() })
+        var walks: [Set<String>: [URL]] = [:]
+        for suffix in queries {
+            let rawHits = findSuffixMatches?(suffix, roots, primaryCwd)
+                ?? defaultFindSuffixMatches(query: suffix, roots: roots, names: names, walks: &walks)
+            let verified = dedupeAndVerify(rawHits, fileExists: fileExists)
+            if !verified.isEmpty {
+                let ranked = rankMatches(verified, query: suffix, primaryCwd: primaryCwd, roots: roots)
+                let matches = ranked.prefix(8).map {
+                    TerminalFileMatch(url: $0, displayPath: displayPath(for: $0, roots: roots, homeDirectory: homeDirectory))
+                }
+                return .files(Array(matches))
+            }
+        }
         return nil
     }
 
@@ -623,10 +627,11 @@ enum TerminalPathResolver {
         return parts.joined(separator: "/")
     }
 
-    static func defaultFindSuffixMatches(
+    private static func defaultFindSuffixMatches(
         query: String,
         roots: [String],
-        primaryCwd: String,
+        names: Set<String>,
+        walks: inout [Set<String>: [URL]],
         maxEntries: Int = 8_000,
         maxDepth: Int = 10,
         timeBudgetNs: UInt64 = 30_000_000
@@ -659,6 +664,23 @@ enum TerminalPathResolver {
             return (false, false)
         }
 
+        func consider(_ child: URL) {
+            let hit = matchesSuffix(child)
+            if hit.exact {
+                exactMatches.append(child.standardizedFileURL)
+            } else if hit.ci && ciMatches.count < maxMatches {
+                ciMatches.append(child.standardizedFileURL)
+            }
+        }
+        if let hits = walks[queryAllowsSkipped] {
+            for url in hits {
+                consider(url)
+                if exactMatches.count == maxMatches { break }
+            }
+            return exactMatches.isEmpty ? ciMatches : exactMatches
+        }
+        var candidates: [URL] = []
+
         // Breadth-first traversal per root so shallower matches are always discovered first within the time budget.
         for root in roots {
             let rootURL = URL(fileURLWithPath: root).standardizedFileURL
@@ -689,12 +711,10 @@ enum TerminalPathResolver {
                     let isSym = res?.isSymbolicLink == true
                     let isDir = res?.isDirectory == true
 
-                    let hit = matchesSuffix(child)
-                    if hit.exact {
-                        exactMatches.append(child.standardizedFileURL)
+                    if names.contains(name.lowercased()) {
+                        candidates.append(child)
+                        consider(child)
                         if exactMatches.count >= maxMatches { break }
-                    } else if hit.ci && ciMatches.count < maxMatches {
-                        ciMatches.append(child.standardizedFileURL)
                     }
 
                     if isDir && !isSym {
@@ -710,7 +730,10 @@ enum TerminalPathResolver {
             }
         }
 
-        return !exactMatches.isEmpty ? exactMatches : ciMatches
+        if mono() < deadline && exactMatches.count < maxMatches {
+            walks[queryAllowsSkipped] = candidates
+        }
+        return exactMatches.isEmpty ? ciMatches : exactMatches
     }
 
     private static func dedupeAndVerify(_ urls: [URL], fileExists: (String) -> Bool) -> [URL] {

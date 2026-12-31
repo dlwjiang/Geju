@@ -1,16 +1,32 @@
 import AppKit
 import GhosttyKit
 
+private extension ShortcutSpec {
+    var modifierFlags: NSEvent.ModifierFlags {
+        var flags: NSEvent.ModifierFlags = []
+        if command { flags.insert(.command) }
+        if shift { flags.insert(.shift) }
+        if option { flags.insert(.option) }
+        if control { flags.insert(.control) }
+        return flags
+    }
+}
+
 final class Application:NSObject,NSApplicationDelegate,NSMenuDelegate,NSMenuItemValidation {
     var desktop:Desktop?
     let picker = NSMenu(title:"Terminals")
+    private var shortcutItems:[String:NSMenuItem] = [:]
+    private var workspaceAlternateItem:NSMenuItem?
     func applicationDidFinishLaunching(_ notification:Notification) {
         do {
             let profile = try Profile()
-            let runtime = try GhosttyRuntime(resources:profile.resources)
-            let desktop = Desktop(profile:profile,runtime:runtime)
+            let configFile = UserConfigFile()
+            let runtime = try GhosttyRuntime(resources:profile.resources, preferUserTheme:configFile.value.ghosttyTheme)
+            let desktop = Desktop(profile:profile, runtime:runtime, configFile:configFile)
+            desktop.onShortcutsChanged = { [weak self] cfg in self?.applyShortcuts(cfg) }
             self.desktop = desktop
             menus(profile.name)
+            applyShortcuts(configFile.value)
             try desktop.start()
             NSApp.activate(ignoringOtherApps:true)
         } catch {
@@ -31,12 +47,17 @@ final class Application:NSObject,NSApplicationDelegate,NSMenuDelegate,NSMenuItem
         if let app = desktop?.runtime.app { ghostty_app_set_focus(app,false) }
     }
     func applicationShouldTerminate(_ sender:NSApplication) -> NSApplication.TerminateReply {
-        guard let d = desktop, !d.stopping else { return .terminateNow }
+        guard let d = desktop else { return .terminateNow }
+        if d.stopping { return d.runtime.app == nil ? .terminateNow : .terminateLater }
         if d.panes.values.contains(where:{ !$0.closed && ($0.state.adapter != .shell || $0.shell != $0.view.foreground || $0.shell == 0) }),
            !d.confirm("Quit \(d.profile.name)?","Your layout will be saved. Running shells, commands and agent sessions will end.","Quit") {
             return .terminateCancel
         }
-        return .terminateNow
+        // Keep AppKit processing events while the last native terminals exit.
+        d.shutdown()
+        guard d.runtime.app != nil else { return .terminateNow }
+        d.runtime.onStopped = { sender.reply(toApplicationShouldTerminate:true) }
+        return .terminateLater
     }
     func applicationWillTerminate(_ notification:Notification) { desktop?.shutdown() }
 
@@ -116,6 +137,14 @@ final class Application:NSObject,NSApplicationDelegate,NSMenuDelegate,NSMenuItem
             if (menuItem.representedObject as? String) == "resumeAll" {
                 return desktop?.hasResumablePanes == true
             }
+            if let act = menuItem.representedObject as? String,
+               act == "turnOutline" || act == "prevTurn" || act == "nextTurn" {
+                guard let d = desktop, !d.missionControl.isOpen,
+                      let pane = d.activeTerminalPane, !pane.session.turns.isEmpty else {
+                    return false
+                }
+                return true
+            }
         }
         return true
     }
@@ -134,7 +163,33 @@ final class Application:NSObject,NSApplicationDelegate,NSMenuDelegate,NSMenuItem
             desktop?.perform("restore")
         }
     }
+    func applyShortcuts(_ config: UserConfig) {
+        let resolved = config.resolvedShortcuts()
+        var claimed = Set<String>()
+        for (actionID, menuItem) in shortcutItems {
+            if let spec = resolved[actionID] ?? nil {
+                menuItem.keyEquivalent = spec.key
+                menuItem.keyEquivalentModifierMask = spec.modifierFlags
+                claimed.insert(spec.canonical)
+            } else {
+                menuItem.keyEquivalent = ""
+                menuItem.keyEquivalentModifierMask = []
+            }
+        }
+        if let alt = workspaceAlternateItem {
+            if claimed.contains("cmd+t") || (resolved["workspace"] ?? nil) == nil {
+                alt.keyEquivalent = ""
+                alt.keyEquivalentModifierMask = []
+            } else {
+                alt.keyEquivalent = "t"
+                alt.keyEquivalentModifierMask = [.command]
+            }
+        }
+    }
+
     func menus(_ name:String) {
+        shortcutItems.removeAll()
+        workspaceAlternateItem = nil
         let bar = NSMenu()
         func addMenu(_ title:String,_ menu:NSMenu? = nil) -> NSMenu {
             let item = NSMenuItem()
@@ -146,11 +201,14 @@ final class Application:NSObject,NSApplicationDelegate,NSMenuDelegate,NSMenuItem
             let item = menu.addItem(withTitle:title,action:sel,keyEquivalent:key)
             item.keyEquivalentModifierMask = flags
         }
-        @discardableResult func item(_ menu:NSMenu,_ title:String,_ key:String,_ action:String,_ flags:NSEvent.ModifierFlags = [.command]) -> NSMenuItem {
+        @discardableResult func item(_ menu:NSMenu,_ title:String,_ key:String,_ action:String,_ flags:NSEvent.ModifierFlags = [.command], registerShortcut:Bool = true) -> NSMenuItem {
             let i = menu.addItem(withTitle:title,action:#selector(invoke(_:)),keyEquivalent:key)
             i.keyEquivalentModifierMask = flags
             i.target = self
             i.representedObject = action
+            if registerShortcut && ShortcutAction.byID[action] != nil {
+                shortcutItems[action] = i
+            }
             return i
         }
         let app = addMenu(name)
@@ -162,12 +220,13 @@ final class Application:NSObject,NSApplicationDelegate,NSMenuDelegate,NSMenuItem
         native(app,"Hide Others","h",#selector(NSApplication.hideOtherApplications(_:)),[.command,.option])
         native(app,"Show All","",#selector(NSApplication.unhideAllApplications(_:)))
         app.addItem(.separator())
-        native(app,"Quit "+name,"q",#selector(NSApplication.terminate(_:)))
+        app.addItem(withTitle:"Quit "+name,action:#selector(Desktop.requestQuit(_:)),keyEquivalent:"q").target = desktop
         let file = addMenu("File")
         item(file,"New Workspace","n","workspace")
-        let alternate = item(file,"New Workspace","t","workspace")
+        let alternate = item(file,"New Workspace","t","workspace", registerShortcut:false)
         alternate.isHidden = true
         alternate.allowsKeyEquivalentWhenHidden = true
+        workspaceAlternateItem = alternate
         item(file,"Open Folder…","o","open")
         item(file,"New Tab in Pane","t","tab",[.command,.option])
         item(file,"Reopen Closed Terminal","t","restore",[.command,.shift])
@@ -208,6 +267,10 @@ final class Application:NSObject,NSApplicationDelegate,NSMenuDelegate,NSMenuItem
         item(window,"Next Terminal","]","next",[.command,.shift])
         item(window,"Next Split","]","nextSplit")
         item(window,"Next Unread","u","nextAttention",[.command,.shift])
+        window.addItem(.separator())
+        item(window,"Turn Outline…","j","turnOutline",[.command,.shift])
+        item(window,"Previous Turn","\u{F700}","prevTurn")
+        item(window,"Next Turn","\u{F701}","nextTurn")
         window.addItem(.separator())
         for n in 1...9 { item(window,"Workspace \(n)",String(n),"space-\(n-1)") }
         window.addItem(.separator())

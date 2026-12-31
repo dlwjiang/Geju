@@ -3,7 +3,116 @@ import AppKit
 import WebKit
 
 extension Desktop {
+    func selectSettingsWorkspace(_ key:String, phone:Bool = false) {
+        guard let index = layout.spaces.firstIndex(where:{ $0.key == key }) else { return }
+        layout.current = index
+        settingsDestination = phone ? "phone" : "workspace"
+        settingsVisit &+= 1
+        markLayout(focus:false)
+    }
+
+    func configureUserPreferences(_ action:String, _ data:JSON) {
+        let previous = userConfig
+        var next = previous
+        defer { schedule() }
+        do {
+            switch action {
+            case "openUserConfig":
+                let url = configFile.url
+                if data["text"] as? String == "edit", !FileManager.default.fileExists(atPath:url.path) {
+                    try configFile.save(next)
+                }
+                if data["text"] as? String == "edit" { NSWorkspace.shared.open(url) }
+                else { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                return
+            case "reloadUserConfig":
+                let disk = UserConfigFile(url:configFile.url)
+                guard disk.editable else {
+                    configFile.checkForChanges()
+                    inform("Check config.json and try again. Your current settings are unchanged.")
+                    return
+                }
+                if disk.state == .missing {
+                    guard confirm("Use default settings?", "The configuration file was removed. Reloading restores the default shortcuts, enables terminal history and turns on Claude Teams splits.", "Use Defaults") else { return }
+                } else if !disk.value.scrollbackRestore && (previous.scrollbackRestore || !configFile.editable) {
+                    guard confirm("Clear saved terminal history?", "This file turns off history and removes saved scrollback and prompts.", "Reload and Clear") else { return }
+                }
+                configFile = disk
+            case "userConfigToggle":
+                guard let value = data["value"] as? Bool else { return }
+                switch data["field"] as? String {
+                case "ghosttyTheme": next.ghosttyTheme = value
+                case "scrollbackRestore": next.scrollbackRestore = value
+                case "claudeTeamsSplits": next.claudeTeamsSplits = value
+                default: return
+                }
+            case "setRootDirectory":
+                let raw = data["text"] as? String ?? ""
+                guard let normalized = UserConfig.normalizeRootDirectory(raw) else {
+                    inform("Enter an absolute folder path or a path starting with ~.")
+                    return
+                }
+                if !normalized.isEmpty {
+                    var isDir: ObjCBool = false
+                    guard FileManager.default.fileExists(atPath: normalized, isDirectory: &isDir), isDir.boolValue else {
+                        inform("That folder doesn’t exist. Choose an existing directory.")
+                        return
+                    }
+                }
+                if next.rootDirectory == normalized { return }
+                next.rootDirectory = normalized
+            case "chooseRootDirectory":
+                guard configFile.editable else {
+                    inform("Check config.json under Advanced. Your settings are unchanged.")
+                    return
+                }
+                let panel = NSOpenPanel()
+                panel.canChooseDirectories = true
+                panel.canChooseFiles = false
+                panel.canCreateDirectories = true
+                panel.allowsMultipleSelection = false
+                panel.prompt = "Choose Root Directory"
+                if let existing = configuredRootDirectory {
+                    panel.directoryURL = URL(fileURLWithPath: existing, isDirectory: true)
+                }
+                panel.beginSheetModal(for: window) { [weak self] response in
+                    if response == .OK, let path = panel.url?.path {
+                        self?.configureUserPreferences("setRootDirectory", ["text": path])
+                    }
+                }
+                return
+            case "setShortcut":
+                guard let id = data["shortcutAction"] as? String, let binding = data["binding"] as? String else { return }
+                if case let .failure(error) = next.setShortcut(id, to:binding) { inform(error.message); return }
+            case "resetShortcuts":
+                next.resetShortcuts()
+            default: return
+            }
+            if action != "reloadUserConfig" { try configFile.save(next) }
+        } catch {
+            inform(configFile.editable ? "Couldn’t save config.json. Your settings are unchanged." :
+                   "Check config.json under Advanced. Your settings are unchanged.")
+            return
+        }
+        // Only apply side effects once the new values are safely on disk.
+        if !userConfig.scrollbackRestore && (previous.scrollbackRestore || action == "reloadUserConfig") {
+            turnHistories.removeAll()
+            scrollbackStore.clearAll()
+        }
+        if userConfig.shortcuts != previous.shortcuts {
+            shortcutLabels = userConfig.shortcutLabels
+            onShortcutsChanged?(userConfig)
+        }
+        if userConfig.ghosttyTheme != previous.ghosttyTheme { inform("Relaunch Geju to apply the terminal colors.") }
+        else if userConfig.rootDirectory != previous.rootDirectory {
+            inform(userConfig.rootDirectory.isEmpty ? "Terminal root directory reset to default." : "Terminal root directory saved.")
+        }
+        else if action == "reloadUserConfig" { inform("Reloaded config.json.") }
+        else if action == "resetShortcuts" { inform("Keyboard shortcuts reset to defaults.") }
+    }
+
     func stopRelay() {
+        relayRevision &+= 1
         relayScreens.reset()
         relayWorkspace = ""
         relayToken = ""
@@ -16,13 +125,31 @@ extension Desktop {
         supervisor.restart()
         changed("policy")
     }
-    private func startRelay(_ control:Bool, push:Bool = false) {
-        let space = current.key
-        let title = control ? "Enable limited phone controls?" : "Share this workspace with Relay?"
-        let detail = control
-            ? "Paired devices can acknowledge alerts, interrupt work, navigate idle agents and stage unsubmitted text in a verified empty prompt. If tool review is enabled, the phone can also approve supported actions. This resets pairing."
-            : "The local gateway can show terminal contents, paths, task titles and any secrets printed in this workspace. Only pair trusted devices. Sharing stops when you turn it off or quit."
-        guard confirm(title,detail,control ? "Enable Controls" : "Start Read Only"), space == current.key else { return }
+    // One edit rotates one secret and restarts the gateway once.
+    private func configureRelay(_ data:JSON) {
+        let space = current.key, generation = relayRevision
+        guard mode == "settings", data["revision"] as? String == String(generation),
+              relayWorkspace.isEmpty || relayWorkspace == space,
+              let access = data["access"] as? String, let push = data["push"] as? Bool else { return }
+        if access == "off" {
+            if !relayWorkspace.isEmpty { stopRelay() }
+            return
+        }
+        guard access == "read" || access == "control" else { return }
+        let control = access == "control", updating = !relayWorkspace.isEmpty
+        if updating && control == relayControl && push == (supervisor.relay["push"] as? Bool == true) { return }
+        let name = clean(current.name.isEmpty ? current.home : current.name,limit:90)
+        var detail = "Paired devices can see terminal output, paths, task titles and any secrets printed in this workspace."
+        detail += control
+            ? "\n\nLimited controls allow acknowledging alerts, interrupting work, navigating idle agents and staging replies. If tool review is enabled, the phone can also approve supported actions."
+            : "\n\nDevices have read-only access."
+        detail += push
+            ? "\n\nWeb Push is allowed. Registered devices receive alerts through their push service."
+            : "\n\nPhone alerts are off."
+        detail += updating ? "\n\nExisting devices must pair again." : "\n\nOnly pair trusted devices. Sharing stops when you quit."
+        guard confirm(updating ? "Update phone access for “\(name)”?" : "Share “\(name)” with your phone?",
+                      detail, updating ? "Reset Pairing" : "Start Sharing"),
+              mode == "settings", current.key == space, relayRevision == generation else { return }
         let local = "http://127.0.0.1:\(profile.port)"
         let base:String
         if !relayWorkspace.isEmpty && relayWorkspace == current.key { base = relayBase }
@@ -36,7 +163,8 @@ extension Desktop {
             else { inform("Use this Mac’s loopback URL or an HTTPS .ts.net origin."); return }
             base = (url.scheme ?? "https")+"://"+host+(url.port.map { ":\($0)" } ?? "")
         }
-        guard space == current.key else { return }
+        guard mode == "settings", space == current.key, relayRevision == generation else { return }
+        relayRevision &+= 1
         relayScreens.reset()
         relayWorkspace = space
         relayToken = id()+id()
@@ -55,27 +183,10 @@ extension Desktop {
             guard data["workspace"] as? String == space else { return }
         }
         switch action {
-        case "relay":
-            if !relayWorkspace.isEmpty { stopRelay() }
-            else { startRelay(false) }
-        case "relayControl":
-            guard relayWorkspace == space else { return }
-            startRelay(!relayControl,push:supervisor.relay["push"] as? Bool == true)
-        case "relayPush":
-            guard relayWorkspace == space else {return}
-            let on = supervisor.relay["push"] as? Bool == true
-            if !on && !confirm("Enable Web Push for this workspace?",
-                "A paired device can register for notifications. When registered, the gateway sends notification data through the device’s push service. Pairing will reset.","Allow Web Push") {return}
-            guard current.key == space, relayWorkspace == space else { return }
-            supervisor.relay["push"]=(!on)
-            relayToken = id()+id()
-            supervisor.relay["secret"]=relayToken
-            supervisor.relay["sessions"]=nil
-            relayRunning=false
-            supervisor.restart()
-            changed("policy")
+        case "configureRelay": configureRelay(data)
         case "copyLink":
-            guard relayRunning, relayWorkspace == space else { inform("Start Relay and wait for it to connect."); return }
+            guard mode == "settings", data["revision"] as? String == String(relayRevision) else { return }
+            guard relayRunning, relayWorkspace == space else { inform("Start sharing and wait for the relay to connect."); return }
             let base = relayBase, token = relayToken
             supervisor.call(["type":"pair"]) { [weak self] response in
                 guard let self, self.relayToken == token, let code = response["code"] as? String, code.utf8.count == 32,
@@ -92,10 +203,12 @@ extension Desktop {
                 self.inform("One-use link copied. Pair within two minutes.")
             }
         case "disclose":
+            guard mode == "settings", let enabled = data["value"] as? Bool,
+                  enabled != disclosures.contains(space) else { return }
             provider.revoke()
-            if disclosures.contains(space) { disclosures.remove(space) }
-            else if confirm("Allow reviewed requests in this workspace?","Chief can send a question and selected ticket titles to OpenAI only after you review them. The workspace returns to Local Only on quit.","Allow Reviews"),
-                    current.key == space {
+            if !enabled { disclosures.remove(space) }
+            else if confirm("Allow reviewed OpenAI requests?","Geju will show you the exact text before sending a request, including any selected memory, questions or ticket titles. Each request uses this profile’s API key and may incur charges. This permission resets on quit. Background CLI summaries are separate.","Ask Every Time"),
+                    mode == "settings", current.key == space {
                 disclosures.insert(space)
             }
             changed("policy")
@@ -116,7 +229,7 @@ extension Desktop {
             let ok = result["ok"] as? Bool == true && result["error"] == nil
             if let self, !self.stopping, ok,
                let action = fields["action"] as? String,
-               ["memoryNote", "memoryEdit", "memoryRedact", "memoryAblate"].contains(action),
+               ["memoryNote", "memoryEdit", "memoryRedact", "memoryForget", "memoryAblate", "memoryClean", "askChief", "createTicket", "moveTicket"].contains(action),
                let workspace = fields["workspace"] as? String {
                 self.drainMemoryRollups(workspaceKey: workspace)
             }

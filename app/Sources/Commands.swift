@@ -47,7 +47,7 @@ extension Desktop {
             ? panes[parentKey]?.view.frame
             : nil
         let isBlankWorkspace = effectiveType == "workspace" && path == nil
-        let directory = path ?? (isBlankWorkspace ? NSHomeDirectory() : (focused?.directory ?? NSHomeDirectory()))
+        let directory = path ?? (isBlankWorkspace ? defaultTerminalDirectory : (configuredRootDirectory ?? focused?.directory ?? NSHomeDirectory()))
         let workspaceName = isBlankWorkspace ? "General" : ""
         guard let key = layout.add(effectiveType,directory:directory,name:workspaceName) else { inform("This layout has reached its pane limit."); return nil }
         if let launch { pendingStart[key] = (launch,resume) }
@@ -59,6 +59,82 @@ extension Desktop {
         markLayout()
         if webReady { recordPendingSplit(type:effectiveType,parentKey:parentKey,parentRect:parentRect,childKey:key) }
         return key
+    }
+
+    @discardableResult
+    func createProgrammaticSplit(
+        workspaceKey: String,
+        relativeTo anchorKey: String,
+        axis: String,
+        directory: String,
+        title: String = "",
+        launch: Agent? = nil,
+        command: String? = nil,
+        focus: Bool = false,
+        creator: SpawnCreator? = nil,
+        agentSpawned: Bool = false,
+        allowBootstrap: Bool = false
+    ) -> Pane? {
+        guard let wsIdx = layout.spaces.firstIndex(where: { $0.key == workspaceKey }) else { return nil }
+        guard layout.spaces[wsIdx].tree.all.count < 12, layout.all.count < Layout.limit else { return nil }
+        let modeAxis = ["x", "y", "tab"].contains(axis) ? axis : "x"
+        let effectiveFocus = focus && (wsIdx == layout.current) && mode == "terminal"
+        let parentRect: NSRect? = (mode == "terminal" && !zoomed && wsIdx == layout.current && (modeAxis == "x" || modeAxis == "y") && panes[anchorKey]?.view.isHidden == false)
+            ? panes[anchorKey]?.view.frame
+            : nil
+        guard let newKey = layout.addSplit(modeAxis, in: workspaceKey, relativeTo: anchorKey, directory: directory, focus: effectiveFocus) else {
+            return nil
+        }
+        let cleanedTitle = clean(title, limit: 72)
+        if !cleanedTitle.isEmpty { layout.names[newKey] = cleanedTitle }
+        if let launch, launch != .shell {
+            pendingStart[newKey] = (launch, "")
+        } else if let command, !command.isEmpty {
+            pendingStartCommand[newKey] = command
+        }
+        let willBootstrap = allowBootstrap && creator != nil && launch == nil && command == nil
+        if willBootstrap {
+            pendingBootstrap.insert(newKey)
+        }
+        if effectiveFocus {
+            mode = "terminal"
+            zoomed = false
+            searchVisible = false
+        }
+        mount()
+        guard let pane = panes[newKey] else {
+            pendingBootstrap.remove(newKey)
+            return nil
+        }
+        pane.spawnedBy = creator
+        pane.agentSpawned = agentSpawned
+        if willBootstrap, let creator {
+            pane.spawnBootstrap = SpawnBootstrap(
+                creator: creator,
+                initialInputRev: pane.state.inputRev,
+                expiresAt: mono() + 10_000_000_000,
+                used: false
+            )
+            // Give the creator a brief window to deliver the startup command via
+            // tmuxBootstrap before spawning an interactive shell (avoids pasting
+            // into a .zshrc-launched foreground program like ssh or a REPL).
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self, weak pane] in
+                guard let self else { return }
+                self.pendingBootstrap.remove(newKey)
+                guard !self.stopping, let pane, !pane.closed,
+                      self.panes[newKey] === pane, pane.view.terminal == nil else { return }
+                self.attach(pane)
+            }
+        } else if pane.view.terminal == nil && (pendingStart[newKey] != nil || pendingStartCommand[newKey] != nil) {
+            // Attach immediately when a command or agent is queued so teammates start even in background workspaces.
+            attach(pane)
+        }
+        probe()
+        markLayout(focus: effectiveFocus, structural: true)
+        if webReady && wsIdx == layout.current && mode == "terminal" {
+            recordPendingSplit(type: modeAxis, parentKey: anchorKey, parentRect: parentRect, childKey: newKey)
+        }
+        return pane
     }
 
     func chooseDirectory() {
@@ -111,9 +187,12 @@ extension Desktop {
     private func removePanes(_ keys:[String]) {
         let filtered = keys.filter { $0 != chiefKey }
         guard filtered.contains(where:{panes[$0] != nil}) else { return }
+        let removedSet = Set(filtered)
+        let survivingSpaces = Set(layout.spaces.filter { !$0.tree.all.allSatisfy { removedSet.contains($0) } }.map(\.key))
         finishSplitAnimation()
         for key in filtered {
             guard let p = panes.removeValue(forKey:key) else { continue }
+            let workspaceSurvives = layout.workspace(containing:key).map { survivingSpaces.contains($0.key) } ?? false
             if let placement = layout.capturePlacement(for:key) {
                 let alias = layout.names[key] ?? ""
                 let rawLabel = !alias.isEmpty ? alias : p.name
@@ -138,29 +217,32 @@ extension Desktop {
                 if closedTerminals.count > 20 { closedTerminals.removeFirst() }
             }
             pendingStart[key] = nil
+            pendingStartCommand[key] = nil
+            turnHistories[key] = nil
+            scrollbackStore.remove(paneID:key)
             briefCapture.closed(key)
-            summarizer.cancel(paneKey:key)
+            summarizer.cancel(paneKey:key, profile:profile, revision:supervisor.revision, includeMemory: !workspaceSurvives)
             p.session.end(at:nowMs())
-            layout.close(key,fallback:NSHomeDirectory())
+            layout.close(key,fallback:defaultTerminalDirectory)
             p.shutdown()
             changed("close",key)
         }
         history.prune(Set(filtered),active:(mode == "chief" && !chiefKey.isEmpty) ? chiefKey : layout.active)
         let remaining = Set(layout.spaces.map(\.key))
-        let removedSet = Set(filtered)
         if !chiefScope.isEmpty && !remaining.contains(chiefScope) { chiefScope = "" }
         if let pk = chiefPeek, removedSet.contains(pk.surface) || !remaining.contains(pk.workspace) { chiefPeek = nil }
         chiefStaged.removeAll { removedSet.contains($0.target) || !remaining.contains($0.workspace) }
         if !relayWorkspace.isEmpty && !remaining.contains(relayWorkspace) { stopRelay() }
-        cooperate.formIntersection(remaining)
-        cooperationIDs = cooperationIDs.filter { remaining.contains($0.key) }
+        inboxGrants = inboxGrants.filter { remaining.contains($0.key) }
         disclosures.formIntersection(remaining)
         compositions = compositions.filter {remaining.contains($0.key)}
         memoryDrafts.retain(remaining)
         briefCapture.retain(remaining)
-        summarizer.retainRollups(remaining)
+        summarizer.retainRollups(remaining, profile:profile, revision:supervisor.revision)
         briefings.retain(remaining)
+        petOverlay.retainWorkspaces(remaining)
         toolGrants = toolGrants.filter { remaining.contains($0.key) }
+        workspaceSpawnTimestamps = workspaceSpawnTimestamps.filter { remaining.contains($0.key) }
         zoomed = false
         mount()
         probe()
@@ -176,7 +258,7 @@ extension Desktop {
         var isDir:ObjCBool = false
         let resolvedDir = (Self.acceptable(closed.directory) &&
             FileManager.default.fileExists(atPath:closed.directory,isDirectory:&isDir) &&
-            isDir.boolValue) ? closed.directory : NSHomeDirectory()
+            isDir.boolValue) ? closed.directory : defaultTerminalDirectory
 
         var launchAgent:Agent? = nil
         var resumeConv = ""
@@ -275,7 +357,7 @@ extension Desktop {
 
         pendingStart[key] = nil
         briefCapture.closed(key)
-        summarizer.cancel(paneKey:key)
+        summarizer.cancel(paneKey:key, profile:profile, revision:supervisor.revision)
         if chiefPeek?.surface == key { chiefPeek = nil }
         chiefStaged.removeAll { $0.target == key }
 
@@ -289,7 +371,7 @@ extension Desktop {
         let replacement = makePane(key:key,directory:point.directory,restoring:nil,incarnation:nextIncarnation)
         if oldFrame.width >= 1 && oldFrame.height >= 1 {
             replacement.view.frame = oldFrame
-        } else if let ws = layout.spaces.first(where: { $0.tree.all.contains(key) }) {
+        } else if let ws = layout.workspace(containing:key) {
             let b = stage.bounds
             let area = NSRect(x:4,y:36,width:max(320,b.width-8),height:max(200,b.height-40))
             if let fallback = PaneFrame.fallback(ws.tree,area).first(where: { $0.key == key }) {
@@ -360,6 +442,9 @@ extension Desktop {
         if action != "missionControl" && missionControl.isOpen {
             missionControl.dismiss(restoreFocus:false)
         }
+        if action != "turnOutline" && action != "expandPrompt" && turnPopover.isOpen {
+            turnPopover.dismiss()
+        }
         let key = data["target"] as? String ?? layout.active
         let text = data["text"] as? String ?? ""
         let target = panes[key]
@@ -374,6 +459,12 @@ extension Desktop {
             if action == "tab" && target != nil { layout.select(key) }
             create(action)
         case "open": chooseDirectory()
+        case "openServer":
+            guard let pane = target, mode == "terminal", visible.contains(key),
+                  pane.state.adapter == .shell, pane.state.strip == .serving,
+                  let ports = data["ports"] as? [Int], !ports.isEmpty,
+                  ports == pane.state.ports.filter({ (1..<49152).contains($0) }) else { return }
+            openServer(for:pane, ports:ports, anchor:data)
         case "revealInFinder":
             guard let p = target else { return }
             var isDir:ObjCBool = false
@@ -444,6 +535,11 @@ extension Desktop {
             guard let p = target, !p.state.unread else { return }
             p.session.note(.manual)
             changed("attention",p.key)
+        case "paneMenu":
+            let rawX = (data["x"] as? Double) ?? 0
+            let rawY = (data["y"] as? Double) ?? 0
+            guard rawX.isFinite, rawY.isFinite else { return }
+            showPaneMenu(for: key, at: NSPoint(x: rawX, y: rawY))
         case "restore","undoClose":
             undoCloseTerminal()
         case "previous","next": cycle(current.tree.all,action == "next" ? 1 : -1)
@@ -456,6 +552,11 @@ extension Desktop {
                 ordered.first(where:{panes[$0]?.state.strip == .approve}) { reveal(next, acknowledge:false) }
             else { inform("You’re all caught up.") }
         case "select":
+            if mode == "settings", !agentSetup.open, data["workspaceHeading"] as? Bool == true,
+               let space = layout.workspace(containing:key) {
+                selectSettingsWorkspace(space.key)
+                return
+            }
             let preserveUnread = data["preserveUnread"] as? Bool == true
             reveal(key,UInt64(data["attention"] as? String ?? ""),activity:UInt64(data["activity"] as? String ?? ""),acknowledge:!preserveUnread)
         case "ack":
@@ -505,25 +606,27 @@ extension Desktop {
             layout.completionColor = color
             persistence.write(layout)
             schedule()
-        case "desktopNotifications":
+        case "petsEnabled":
             guard mode == "settings" else { return }
-            let enabled = (data["value"] as? Bool) ?? (text == "on" || !layout.resolvedDesktopNotifications)
-            layout.desktopNotifications = enabled
+            let enabled = (data["value"] as? Bool) ?? (text == "on" || !layout.resolvedPetsEnabled)
+            layout.petsEnabled = enabled
             persistence.write(layout)
-            if enabled {
+            syncPets()
+            schedule()
+        case "notificationMode":
+            guard mode == "settings", let next = Layout.NotificationMode(rawValue:text),
+                  next != layout.notificationMode else { return }
+            let wasOn = layout.resolvedDesktopNotifications
+            layout.notificationMode = next
+            notifications.setSound(layout.resolvedDesktopNotificationSound)
+            persistence.write(layout)
+            if !wasOn && layout.resolvedDesktopNotifications {
                 for p in panes.values { notifications.recordSeen(pane:p.key, attention:p.state.attention) }
                 if notifications.permission == "notDetermined" {
                     notifications.requestPermission { [weak self] in self?.schedule() }
                 }
             }
             updateNotificationBadge()
-            schedule()
-        case "desktopNotificationSound":
-            guard mode == "settings" else { return }
-            let sound = (data["value"] as? Bool) ?? (text == "on" || !layout.resolvedDesktopNotificationSound)
-            layout.desktopNotificationSound = sound
-            notifications.setSound(sound)
-            persistence.write(layout)
             schedule()
         case "desktopNotificationTest":
             guard mode == "settings" else { return }
@@ -553,14 +656,15 @@ extension Desktop {
                 }
                 schedule()
             } else {
-                var detail = "Installs the self-gating Geju plugin at ~/.gemini/config/plugins/geju and configures statusLine in ~/.gemini/antigravity-cli/settings.json (with .geju.bak backups). Antigravity CLI keeps working normally outside Geju."
+                var detail = "Installs Geju hooks, the workspace skill and a local MCP server in ~/.gemini/config/plugins/geju. Updates statusLine with a .geju.bak backup. Only integrated Geju launches expose tools. Sandbox permissions stay unchanged."
                 if !status.cmuxHooks.isEmpty || status.statusLine == .cmux {
                     detail += "\n\nLegacy cmux hooks/statusLine will be backed up and cleaned up automatically."
                 }
                 let button = status.health == .conflict ? "Clean Up & Install" : (status.health == .ready ? "Reinstall" : "Install")
                 guard confirm("Set up Antigravity CLI (agy)?", detail, button) else { return }
                 do {
-                    let result = try AgySetup.install(cleanCmux:true, fallbackBin:profile.cli.path)
+                    let result = try AgySetup.install(cleanCmux:true, fallbackBin:profile.cli.path,
+                                                      skillFile:profile.resources.appendingPathComponent("skills/geju/SKILL.md"))
                     inform("Antigravity CLI integration ready (\(result.actions.count) updated). Restart running agy sessions to apply.")
                 } catch {
                     inform(error.localizedDescription)
@@ -585,6 +689,18 @@ extension Desktop {
                 searchVisible = false
                 markLayout(focus:false)
             }
+        case "settingsWorkspace":
+            if mode == "settings" && !agentSetup.open {
+                selectSettingsWorkspace(text, phone:data["phone"] as? Bool == true)
+            }
+        case "openSettings":
+            guard ["workspace","phone","app","advanced"].contains(text) else { return }
+            agentSetup.dismiss()
+            settingsDestination = text
+            settingsVisit &+= 1
+            mode = "settings"
+            searchVisible = false
+            markLayout(focus:false)
         case "terminal","settings":
             mode = mode == action ? "terminal" : action
             searchVisible = false
@@ -612,17 +728,26 @@ extension Desktop {
             layout.chiefGuardrail = text
             persistence.write(layout)
             schedule()
-        case "summaryProvider":
-            guard Layout.summaryProviders.contains(text) else { return }
-            layout.summaryProvider = text
-            if text == "off" { summarizer.cancelAll() }
+        case "summaryProvider","summaryModel":
+            guard mode == "settings" else { return }
+            let available = summarizer.availableProviders(profile:profile)
+            if action == "summaryProvider" {
+                guard Layout.summaryProviders.contains(text), layout.resolvedSummaryProvider != text else { return }
+                layout.summaryProvider = text
+                layout.migrateSummaryModel(available:available)
+            } else {
+                guard let provider = layout.summaryTarget(available:available),
+                      provider == data["provider"] as? String else { schedule(); return }
+                layout.setModel(text, for:provider)
+            }
+            summarizer.cancelAll()
             persistence.write(layout)
+            if layout.resolvedSummaryProvider != "off" {
+                for space in layout.spaces { drainMemoryRollups(workspaceKey:space.key) }
+            }
             schedule()
-        case "summaryModel":
-            let cleaned = clean(text, limit: 80)
-            layout.summaryModel = cleaned.isEmpty ? nil : cleaned
-            persistence.write(layout)
-            schedule()
+        case "userConfigToggle","setRootDirectory","chooseRootDirectory","setShortcut","resetShortcuts","openUserConfig","reloadUserConfig":
+            if mode == "settings" { configureUserPreferences(action, data) }
         case "chiefSplit":
             guard let n = data["value"] as? Double, n.isFinite else { return }
             layout.chiefSplit = min(0.72,max(0.25,n))
@@ -654,7 +779,7 @@ extension Desktop {
                 return
             }
             guard requested != chiefKey, let targetPane = panes[requested], !targetPane.closed,
-                  let workspace = layout.spaces.first(where:{ $0.tree.all.contains(requested) }) else {
+                  let workspace = layout.workspace(containing:requested) else {
                 chiefPeek = nil
                 inform("Pane is no longer available to peek.")
                 return
@@ -748,6 +873,82 @@ extension Desktop {
             if searchVisible, let pane = activeTerminalPane {
                 pane.view.binding(text == "next" ? "navigate_search:next" : "navigate_search:previous")
             }
+        case "scrollBottom":
+            guard let pane = (data["target"] as? String).flatMap({ panes[$0] }) ?? activeTerminalPane,
+                  !pane.closed else { return }
+            scrollToBottomOfPane(pane)
+        case "prevTurn":
+            guard let pane = (data["target"] as? String).flatMap({ panes[$0] }) ?? activeTerminalPane,
+                  !pane.closed else { return }
+            stepTurn(pane, delta: -1)
+        case "nextTurn":
+            guard let pane = (data["target"] as? String).flatMap({ panes[$0] }) ?? activeTerminalPane,
+                  !pane.closed else { return }
+            stepTurn(pane, delta: 1)
+        case "turnOutline":
+            guard let pane = (data["target"] as? String).flatMap({ panes[$0] }) ?? activeTerminalPane,
+                  !pane.closed, !pane.session.turns.isEmpty else { return }
+            refreshTurnViewport(pane)
+            statusTooltip.dismiss()
+            let rect = turnAnchorRect(data: data, pane: pane)
+            let label: String = {
+                switch pane.state.adapter {
+                case .agy: return "Antigravity"
+                case .claude: return "Claude"
+                case .codex: return "Codex"
+                case .gemini: return "Gemini"
+                case .shell: return "Session"
+                }
+            }()
+            let epoch = pane.session.conversationEpoch
+            turnPopover.showOutline(
+                turns: pane.session.turns,
+                focusedIndex: pane.focusedTurn,
+                viewport: pane.turnMap.viewport,
+                locatedRows: pane.turnMap.rows,
+                agentLabel: label,
+                shortcuts: shortcutLabels,
+                anchorRect: rect,
+                in: stage,
+                onJump: { [weak self, weak pane] idx in
+                    guard let self, let pane, !pane.closed, pane.session.conversationEpoch == epoch else { return }
+                    self.jumpToTurn(pane, index: idx)
+                },
+                onDismiss: { [weak self] in
+                    self?.focusNative()
+                }
+            )
+        case "expandPrompt":
+            guard let pane = (data["target"] as? String).flatMap({ panes[$0] }) ?? activeTerminalPane,
+                  !pane.closed, !pane.session.turns.isEmpty else { return }
+            let requested = (data["turn"] as? Int) ?? (data["turn"] as? NSNumber)?.intValue
+            let targetTurn = requested.flatMap({ i in pane.session.turns.first(where: { $0.index == i }) })
+                ?? pane.focusedTurn.flatMap({ i in pane.session.turns.first(where: { $0.index == i }) })
+                ?? pane.session.turns.last
+            guard let turn = targetTurn else { return }
+            statusTooltip.dismiss()
+            let rect = turnAnchorRect(data: data, pane: pane)
+            let epoch = pane.session.conversationEpoch
+            turnPopover.showPrompt(
+                paneKey: pane.key,
+                turn: turn,
+                totalCount: pane.session.turns.last?.index ?? turn.index,
+                canJump: !turn.restored || pane.turnMap.rows[turn.index] != nil,
+                anchorRect: rect,
+                in: stage,
+                onJump: { [weak self, weak pane] in
+                    guard let self, let pane, !pane.closed, pane.session.conversationEpoch == epoch else { return }
+                    self.jumpToTurn(pane, index: turn.index)
+                },
+                onCopy: { [weak self] in
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(turn.displayPrompt, forType: .string)
+                    self?.inform("Copied prompt to clipboard.")
+                },
+                onDismiss: { [weak self] in
+                    self?.focusNative()
+                }
+            )
         case "fullscreen": window.toggleFullScreen(nil)
         case "bigger","smaller","resetFont","clear":
             if let pane = activeTerminalPane {
@@ -771,27 +972,27 @@ extension Desktop {
         case "restart": supervisor.restart(profile.versions().core)
         case "toolReview":
             let space=current.key
-            guard data["workspace"] as? String == space else { return }
-            if toolGrants[space] != nil {
+            guard mode == "settings", data["workspace"] as? String == space,
+                  let enabled = data["value"] as? Bool, enabled != (toolGrants[space] != nil) else { return }
+            if !enabled {
                 toolGrants[space]=nil
                 for p in panes.values where p.review?.workspace==space {p.review=nil}
             } else if confirm("Review supported CLI tool requests?",
                     "New Claude and Codex launches can wait up to 45 seconds for you to review an action. A paired device with controls can also decide. Requests with sensitive or unsupported arguments stay in the CLI.","Enable for This Session"),
-                    current.key == space {
+                    mode == "settings", current.key == space, toolGrants[space] == nil {
                 toolGrants[space]=id()
             }
             changed("policy")
         case "reviewTool":
             if let p=target { showReview(p,data) }
-        case "cooperate":
-            let workspace = current.key
-            guard data["workspace"] as? String == workspace else { return }
-            if cooperate.contains(workspace) { cooperate.remove(workspace) }
-            else if confirm("Allow agents to exchange tasks?","Only agents in this workspace can participate. Agents launched with geju can read and claim messages. Other workspaces stay isolated.","Allow for This Session"),
-                    current.key == workspace { cooperate.insert(workspace) }
-            cooperationIDs[workspace] = cooperate.contains(workspace) ? id() : nil
-            changed("policy")
-        case "relay","copyLink","relayControl","relayPush","disclose","apiKey","askProvider","enrich","compressMemory":
+        case "runInbox":
+            guard let p = target, mode == "terminal", visible.contains(key),
+                  let task = data["latest"] as? String, p.inboxWake.notice?.tasks.last == task,
+                  data["revision"] as? String == String(p.state.revision) else { return }
+            wakeIdlePane(p, manual:true)
+        case "setCoordination":
+            setCoordination(data)
+        case "configureRelay","copyLink","disclose","apiKey","askProvider","enrich","compressMemory":
             preference(action,data)
         case "moveTicket","resetTicket","ticketName","askChief","delegate","resolve","cancelTask","createTicket","clearChat",
              "memoryNote","memoryEdit","memoryRedact","memoryForget","memoryAblate","memoryClean","memoryInspect":
@@ -804,8 +1005,240 @@ extension Desktop {
             inform("Copied to clipboard.")
         default:
             if action.hasPrefix("space-"), let n = Int(action.dropFirst(6)), layout.spaces.indices.contains(n) {
-                reveal(layout.spaces[n].active, acknowledge:false)
+                if mode == "settings" && !agentSetup.open { selectSettingsWorkspace(layout.spaces[n].key) }
+                else { reveal(layout.spaces[n].active, acknowledge:false) }
             }
         }
+    }
+
+    private func turnAnchorRect(data: JSON, pane: Pane) -> NSRect {
+        if let x = (data["x"] as? Double) ?? (data["x"] as? NSNumber)?.doubleValue,
+           let y = (data["y"] as? Double) ?? (data["y"] as? NSNumber)?.doubleValue,
+           let w = (data["w"] as? Double) ?? (data["w"] as? NSNumber)?.doubleValue,
+           let h = (data["h"] as? Double) ?? (data["h"] as? NSNumber)?.doubleValue,
+           x.isFinite, y.isFinite, w.isFinite, h.isFinite, w > 0, h > 0 {
+            return NSRect(x: x, y: y, width: w, height: h)
+        }
+        let f = pane.view.frame
+        if f.width > 10 && f.height > 10 {
+            return NSRect(x: f.minX + 12, y: max(36, f.minY - 2), width: 64, height: 4)
+        }
+        return NSRect(x: 24, y: 40, width: 64, height: 4)
+    }
+
+    private func stepTurn(_ pane: Pane, delta: Int) {
+        let turns = pane.session.turns
+        guard !turns.isEmpty else { return }
+        if let ft = pane.focusedTurn, let idx = turns.firstIndex(where: { $0.index == ft }) {
+            let nextIdx = idx + delta
+            if nextIdx >= turns.count {
+                scrollToBottomOfPane(pane)
+                return
+            }
+            let clamped = max(0, nextIdx)
+            jumpToTurn(pane, index: turns[clamped].index)
+        } else {
+            if delta < 0 {
+                let targetIdx = turns.count >= 2 ? turns.count - 2 : 0
+                jumpToTurn(pane, index: turns[targetIdx].index)
+            } else {
+                scrollToBottomOfPane(pane)
+            }
+        }
+    }
+
+    private func openServer(for pane: Pane, ports: [Int], anchor: JSON) {
+        // The pane or its listeners can change while the native menu is tracking.
+        func open(_ port: Int) {
+            guard !stopping, !pane.closed, panes[pane.key] === pane,
+                  pane.state.adapter == .shell, pane.state.ports.contains(port),
+                  let url = URL(string: "http://localhost:\(port)/") else { return }
+            NSWorkspace.shared.open(url)
+        }
+        if ports.count == 1 { open(ports[0]); return }
+        guard let x = anchor["x"] as? Double, let y = anchor["y"] as? Double,
+              x.isFinite, y.isFinite else { return }
+        let handler = PaneMenuActionHandler()
+        let menu = NSMenu(title: "Open Local Server")
+        for port in ports {
+            let item = menu.addItem(withTitle: "Open localhost:\(port)", action: #selector(PaneMenuActionHandler.invoke(_:)), keyEquivalent: "")
+            item.target = handler
+            item.representedObject = handler.register { open(port) }
+        }
+        let point = NSPoint(x: max(0, min(x, stage.bounds.width) - menu.size.width),
+                            y: max(0, min(y, stage.bounds.height)))
+        withExtendedLifetime(handler) {
+            _ = menu.popUp(positioning: nil, at: point, in: stage)
+        }
+    }
+
+    private func showPaneMenu(for key: String, at point: NSPoint) {
+        guard let pane = panes[key], !pane.closed else { return }
+        let wsKey = layout.workspace(containing: key)?.key ?? current.key
+        let groupHasAnyAgent: Bool = {
+            if pane.state.adapter != .shell { return true }
+            guard let ws = layout.workspace(containing: key),
+                  let group = ws.tree.group(containing: key) else { return false }
+            return group.tabs.contains { panes[$0]?.state.adapter != .shell }
+        }()
+        let isActionablyUnread = pane.state.unread && pane.state.attentionReason != .activity
+
+        let handler = PaneMenuActionHandler()
+        let menu = NSMenu(title: "Pane")
+        menu.autoenablesItems = false
+
+        func addAction(_ title: String, to targetMenu: NSMenu, image: NSImage? = nil, state: NSControl.StateValue = .off, enabled: Bool = true, _ block: @escaping () -> Void) {
+            let item = NSMenuItem(title: title, action: #selector(PaneMenuActionHandler.invoke(_:)), keyEquivalent: "")
+            item.target = handler
+            item.representedObject = handler.register(block)
+            item.image = image
+            item.state = state
+            item.isEnabled = enabled
+            targetMenu.addItem(item)
+        }
+
+        if isActionablyUnread {
+            addAction("Mark as Read", to: menu) { [weak self] in
+                guard let self, let p = self.panes[key] else { return }
+                self.acknowledge(p, p.state.attention, activity: p.state.activity)
+            }
+        } else {
+            addAction("Mark as Unread", to: menu) { [weak self] in
+                guard let self, let p = self.panes[key] else { return }
+                p.session.note(.manual)
+                self.changed("attention", p.key)
+            }
+        }
+
+        if groupHasAnyAgent {
+            menu.addItem(.separator())
+            let currentBeacon = layout.beacon(for: key)
+            let currentHue = currentBeacon?.hue ?? ""
+            let currentLabel = currentBeacon?.label ?? ""
+
+            let colorParent = NSMenuItem(title: "Pane Color", action: nil, keyEquivalent: "")
+            if !currentHue.isEmpty, let swatch = Self.beaconSwatchImage(for: currentHue) {
+                colorParent.image = swatch
+            }
+            let colorMenu = NSMenu(title: "Pane Color")
+            colorMenu.autoenablesItems = false
+
+            let hues: [(id: String, name: String)] = [
+                ("gold", "Gold"),
+                ("cyan", "Cyan"),
+                ("violet", "Violet"),
+                ("emerald", "Emerald"),
+                ("coral", "Coral"),
+                ("sapphire", "Sapphire"),
+                ("tangerine", "Tangerine"),
+                ("teal", "Teal"),
+            ]
+            for h in hues {
+                addAction(h.name, to: colorMenu, image: Self.beaconSwatchImage(for: h.id), state: currentHue == h.id ? .on : .off) { [weak self] in
+                    guard let self else { return }
+                    let label = self.layout.beacon(for: key)?.label ?? ""
+                    self.layout.setBeacon(key, label: label, hue: h.id)
+                    self.markLayout(focus: false, structural: false)
+                }
+            }
+            colorMenu.addItem(.separator())
+            addAction("Set Beacon Label…", to: colorMenu) { [weak self] in
+                guard let self else { return }
+                let existing = self.layout.beacon(for: key)
+                guard let nextLabel = self.ask("Beacon label", existing?.label ?? "", message: "Short label shown next to this pane’s title. Leave empty to clear.") else { return }
+                let trimmed = clean(nextLabel, limit: 24)
+                let nextHue = existing?.hue.isEmpty == false ? existing!.hue : (trimmed.isEmpty ? "" : "gold")
+                self.layout.setBeacon(key, label: trimmed, hue: nextHue)
+                self.markLayout(focus: false, structural: false)
+            }
+            addAction("Clear Color & Label", to: colorMenu, enabled: !currentHue.isEmpty || !currentLabel.isEmpty) { [weak self] in
+                guard let self else { return }
+                self.layout.setBeacon(key, label: "", hue: "")
+                self.markLayout(focus: false, structural: false)
+            }
+            colorMenu.addItem(.separator())
+            addAction("Auto-color Workspace Panes", to: colorMenu) { [weak self] in
+                guard let self else { return }
+                self.layout.autoBeacons(for: wsKey, overwrite: false)
+                self.markLayout(focus: false, structural: false)
+            }
+            colorParent.submenu = colorMenu
+            menu.addItem(colorParent)
+        }
+
+        menu.addItem(.separator())
+        addAction("Rename Terminal…", to: menu) { [weak self] in
+            self?.perform("rename", ["target": key])
+        }
+        if pane.state.adapter == .shell, let bookmark = pane.session.bookmark, bookmark.valid {
+            let agentName: String = {
+                switch bookmark.agent {
+                case .agy: return "Antigravity"
+                case .claude: return "Claude Code"
+                case .codex: return "Codex"
+                case .gemini: return "Gemini CLI"
+                case .shell: return "Shell"
+                }
+            }()
+            addAction("Resume \(agentName) in Place", to: menu) { [weak self] in
+                self?.perform("resume", ["target": key])
+            }
+        }
+
+        let clampedX = min(max(8, point.x), max(8, stage.bounds.width - 16))
+        let clampedY = min(max(8, point.y), max(8, stage.bounds.height - 16))
+        withExtendedLifetime(handler) {
+            _ = menu.popUp(positioning: nil, at: NSPoint(x: clampedX, y: clampedY), in: stage)
+        }
+    }
+
+    private static func beaconSwatchImage(for hue: String) -> NSImage? {
+        let hex: UInt32
+        switch hue {
+        case "gold": hex = 0xe8b85a
+        case "cyan": hex = 0x38bdf8
+        case "violet": hex = 0xb18cff
+        case "emerald": hex = 0x34d399
+        case "coral": hex = 0xfb7185
+        case "sapphire": hex = 0x60a5fa
+        case "tangerine": hex = 0xfb923c
+        case "teal": hex = 0x2dd4bf
+        default: return nil
+        }
+        let color = NSColor(
+            srgbRed: CGFloat((hex >> 16) & 0xff) / 255.0,
+            green: CGFloat((hex >> 8) & 0xff) / 255.0,
+            blue: CGFloat(hex & 0xff) / 255.0,
+            alpha: 1.0
+        )
+        let size = NSSize(width: 10, height: 10)
+        return NSImage(size: size, flipped: false) { rect in
+            let inset = rect.insetBy(dx: 0.75, dy: 0.75)
+            let path = NSBezierPath(ovalIn: inset)
+            color.setFill()
+            path.fill()
+            NSColor.white.withAlphaComponent(0.22).setStroke()
+            path.lineWidth = 0.75
+            path.stroke()
+            return true
+        }
+    }
+}
+
+private final class PaneMenuActionHandler: NSObject {
+    private var callbacks: [Int: () -> Void] = [:]
+    private var nextTag = 1
+
+    func register(_ block: @escaping () -> Void) -> NSNumber {
+        let id = nextTag
+        nextTag += 1
+        callbacks[id] = block
+        return NSNumber(value: id)
+    }
+
+    @objc func invoke(_ sender: NSMenuItem) {
+        guard let num = sender.representedObject as? NSNumber,
+              let block = callbacks[num.intValue] else { return }
+        block()
     }
 }

@@ -1,0 +1,2 @@
+#!/bin/sh
+exec "${GEJU_BIN:-geju}" tmux-shim "$@"

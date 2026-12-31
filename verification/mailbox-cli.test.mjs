@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {spawnSync} from 'node:child_process'
-import {mkdirSync,mkdtempSync,readdirSync,rmSync} from 'node:fs'
+import {mkdirSync,mkdtempSync,readdirSync,rmSync,writeFileSync} from 'node:fs'
 import {join,resolve} from 'node:path'
 import test from 'node:test'
 import {Store} from '../core/src/store.ts'
@@ -21,8 +21,8 @@ test('Swift CLI and MCP produce the same scoped mailbox calls and support recove
   const state=sample(), store=new Store(':memory:',state.epoch,'1')
   t.after(()=>store.close())
   store.fold(state)
-  const exec=(surface,args,input='',status=0)=>{
-    const env={GEJU_SOCK:'offline-fixture',GEJU_SURFACE:surface,GEJU_LAUNCH:'example',GEJU_CHIEF:surface==='chief'?'1':'0'}
+  const exec=(surface,args,input='',status=0,extraEnv={})=>{
+    const env={GEJU_SOCK:'offline-fixture',GEJU_SURFACE:surface,GEJU_LAUNCH:'example',GEJU_CHIEF:surface==='chief'?'1':'0',...extraEnv}
     const result=spawnSync(cli,args,{env,encoding:'utf8',input,timeout:5000})
     assert.equal(result.status,status,result.stderr)
     return result.stdout
@@ -36,15 +36,37 @@ test('Swift CLI and MCP produce the same scoped mailbox calls and support recove
   assert.equal(hook('brief-on',stop),'available\nsample reply\n')
   assert.equal(hook('brief-on',{...stop,interrupted:true}),'metadata\n')
   assert.equal(hook('brief-on',{...stop,parent_turn_id:'parent'}),'metadata\n')
+  for(const agent of ['codex','claude','agy']){
+    const agy=agent==='agy'
+    const invoke=(mode,fields)=>exec('wake',['hook',...agy?['--agy']:[],mode],JSON.stringify(fields),0,
+      {HOME:dir,CFFIXED_USER_HOME:dir,GEJU_AGENT:agent,GEJU_MEMORY_AUTO:'0'})
+    const start=JSON.parse(invoke('SessionStart',{}))
+    const intro=agy?start.injectSteps[0].systemMessage.systemMessage:start.hookSpecificOutput.additionalContext
+    for(const word of ['peers','send','inbox','claim','reply','untrusted'])assert.match(intro,new RegExp(word))
+    const field=agy?'continuationActive':'stop_hook_active'
+    const first=agy?{hookEventName:'Stop',terminationReason:'NO_TOOL_CALL',[field]:false}:{...stop,[field]:false}
+    const out=JSON.parse(invoke('Stop',first))
+    assert.equal(out.decision,agy?'continue':'block')
+    assert.match(out.reason,/^Check your Geju inbox/)
+    assert.doesNotMatch(out.reason,/sample reply/)
+    for(const change of [{[field]:true},{[field]:undefined},{error:'failed'},{interrupted:true},{agent_id:'child'},
+      {parent_turn_id:'ancestor'},{terminationReason:'USER_CANCELED'}])
+      assert.equal(invoke('Stop',{...first,...change}),agy?'{}\n':'')
+  }
   const apply=body=>{
     assert.equal(body.op,'bus')
     assert.equal(body.launch,'example')
     return store.handle({workspace:'project',type:'agent',actor:body.surface,incarnation:'2',method:body.method,args:body.args})
   }
   const run=(actor,...args)=>apply(JSON.parse(exec(actor,args)))
-  const mcp=(actor,frames)=>exec(actor,['mcp'],frames.map((frame,i)=>JSON.stringify({jsonrpc:'2.0',id:i+1,...frame})+'\n')
-    .join('')).trim().split('\n').map(line=>JSON.parse(line).result)
+  const mcp=(actor,frames,args=['mcp'],env={})=>exec(actor,args,frames.map((frame,i)=>JSON.stringify({jsonrpc:'2.0',id:i+1,...frame})+'\n')
+    .join(''),0,env).trim().split('\n').map(line=>JSON.parse(line).result)
   const call=(name,args)=>({method:'tools/call',params:{name,arguments:args}})
+  for(const read of [['memory','wake'],['memory','wake','800'],['memory','zoom','1','2'],['memory','recall','a query'],['peers'],['inbox']]){
+    assert.deepEqual(JSON.parse(exec('a',[...read,'--json'])),JSON.parse(exec('a',read)))
+  }
+  assert.deepEqual(JSON.parse(exec('a',['memory','wake','--json'])).args,{})
+  assert.equal(JSON.parse(exec('a',['memory','note','literal','--json'])).args.text,'literal --json')
   const args=['send','--nonce','once','b','review','the parser']
   const {task}=run('a',...args)
   assert.equal(run('a',...args).task,task)
@@ -75,4 +97,38 @@ test('Swift CLI and MCP produce the same scoped mailbox calls and support recove
   const [chief]=mcp('chief',[{method:'tools/list'}])
   assert.ok(chief.tools.some(tool=>tool.name==='fleet_status'))
   assert.ok(!chief.tools.some(tool=>tool.name==='claim'))
+
+  // Simulate an AgY child invoking the registered MCP command. No provider,
+  // user profile, actual socket, or live workspace is involved.
+  const home={HOME:dir,CFFIXED_USER_HOME:dir,PATH:dir,GEJU_BIN:cli,GEJU_SKILLS_DIR:resolve('app/Resources/skills'),
+    GEJU_LAUNCH:'',GEJU_CAP:'fixture',GEJU_AGY_MCP:'inbox'}
+  writeFileSync(join(dir,'agy'),`#!/bin/sh
+test -z "$GEJU_CAP" || exit 90
+test "$1" = "$EXPECT_FIRST" || exit 91
+exec "$GEJU_BIN" mcp --agy-plugin
+`,{mode:0o700})
+  const frames=[{method:'tools/list'},call('peers',{}),call('memory_wake',{})]
+  const agy=(surface,first='--no-server',flags=[],env={})=>
+    mcp(surface,frames,['run','agy',...flags],{...home,EXPECT_FIRST:first,...env})
+  assert.deepEqual(agy('agy-inbox','--settings')[0].tools,[])
+  exec('agy-inbox',['setup'],'',0,home)
+  const [integrated,peers,wake]=agy('agy-inbox')
+  assert.deepEqual(integrated.tools,catalog.tools)
+  for(const [result,method] of [[peers,'peers'],[wake,'memory_wake']]){
+    const body=JSON.parse(result.content[0].text)
+    assert.equal(body.method,method)
+    assert.equal(body.surface,'agy-inbox')
+    assert.ok(body.launch)
+    assert.equal(body.cap,'')
+  }
+  const [memory,denied]=agy('agy-memory')
+  assert.deepEqual(memory.tools,catalog.tools.filter(tool=>tool.name.startsWith('memory_')))
+  assert.equal(denied.content[0].text,'unknown_tool')
+  assert.deepEqual(agy('agy-inbox','--settings',['--server'])[0].tools,[])
+  assert.deepEqual(agy('agy-inbox','',[],{GEJU_HOOKS_DISABLED:'1'})[0].tools,[])
+  const [outside,blocked]=mcp('a',frames,['mcp','--agy-plugin'],{GEJU_AGENT:'agy',GEJU_AGY_MCP:'inbox',GEJU_LAUNCH:''})
+  assert.deepEqual(outside.tools,[])
+  assert.equal(blocked.content[0].text,'unknown_tool')
+  writeFileSync(join(dir,'.gemini/config/config.json'),JSON.stringify({plugins:{geju:{enabled:false}}}))
+  assert.deepEqual(agy('agy-inbox','--settings')[0].tools,[])
 })

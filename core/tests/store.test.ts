@@ -19,6 +19,129 @@ function fixture(){
   const task=(actor:string,surface:string,nonce:string,parent?:unknown,text='inspect tests')=>bus(actor,'send',{surface,text,parent,nonce})
   return {s,w,state,fold,call,bus,task,tick:(ms:number)=>{now+=ms;return s.expire()}}
 }
+test('an unavailable writer never starts a second transaction, admitted denials are audited once',t=>{
+  const {s,w}=fixture()
+  t.after(()=>s.close())
+  const begin=s.db.transaction
+  let attempts=0
+  const locked=new Error('locked')
+  const requests=[{type:'desktop',action:'unknown'},{type:'chief',method:'unknown',args:{}}]
+  s.db.transaction=()=>{ attempts++; throw locked }
+  for(const request of requests) assert.throws(()=>s.handle({workspace:w.id,...request}),err=>err===locked)
+  assert.equal(attempts,2)
+  s.db.transaction=begin
+  for(const request of requests) assert.throws(()=>s.handle({workspace:w.id,...request}),/unsupported/)
+  const rows=s.db.all("SELECT event FROM audit WHERE workspace=? AND event LIKE '%.denied' ORDER BY rowid",w.id)
+  assert.deepEqual(rows.map(row=>row.event),['request.denied','chief.denied'])
+})
+
+test('request time is sampled after the writer lock and expired calls cannot commit',t=>{
+  const state=sample()
+  let clock=100
+  const s=new Store(':memory:',state.epoch,'1',()=>clock)
+  t.after(()=>s.close())
+  s.fold(state)
+  const begin=s.db.transaction.bind(s.db)
+  s.db.transaction=task=>begin(()=>{ clock+=500; return task() })
+  const note={type:'desktop',workspace:state.current,action:'memoryNote',text:'saved',nonce:'fixture'}
+  s.handle(note)
+  assert.equal(s.db.one('SELECT created_at FROM memory_leaves')?.created_at,600)
+  assert.throws(()=>s.handle({...note,nonce:'late',text:'late'},0),/expired/)
+  assert.equal(s.mem.recall(state.current,'late').total,0)
+})
+
+test('request timeouts and positional reads leave shared SQLite settings intact',t=>{
+  const {s}=fixture()
+  t.after(()=>s.close())
+  const timeout=()=>s.db.one('PRAGMA busy_timeout')?.timeout
+  assert.equal(s.db.transaction(timeout,{deadline:Date.now()+250}),1500)
+  assert.equal(timeout(),1500)
+  const sql='SELECT ? AS title, ? AS seq'
+  assert.deepEqual(s.db.tuples(sql,'one',1),[['one',1]])
+  assert.equal(s.db.one(sql,'two',2)?.title,'two')
+  assert.throws(()=>s.db.tuples(sql,'extra',3,4))
+  assert.equal(s.db.all(sql,'three',3)[0].seq,3)
+})
+
+test('one-page and long ticket histories match the original ordering, including ties and overrides',t=>{
+  const {s,w,state,fold}=fixture()
+  t.after(()=>s.close())
+  const other=state.workspaces[1].id
+  state.chiefScope=''
+  fold()
+  const reference=()=>s.db.all<{id:string;status:string}>(
+    'SELECT id,coalesce(status_override,fact) AS status FROM tickets WHERE workspace=? '+
+    "ORDER BY live DESC,(coalesce(status_override,fact) IN ('Done','Interrupted')),updated DESC LIMIT 128",w.id)
+  const check=()=>{
+    const expected=reference()
+    for(const audience of ['desktop','relay'] as const) {
+      const {tickets,fleet}=s.project(w.id,false,audience)
+      assert.ok(tickets.every(x=>x.workspace===w.id))
+      assert.deepEqual(tickets.map(x=>[x.id,x.status]),expected.map(x=>[x.id,x.status]))
+      if(audience==='relay') assert.equal(fleet,undefined)
+      else {
+        const counts=state.workspaces.map(space=>s.db.one(
+          "SELECT count(*) n FROM tickets WHERE workspace=? AND coalesce(status_override,fact) NOT IN ('Done','Interrupted')",space.id)?.n)
+        assert.deepEqual(fleet?.map(x=>x.openTickets),counts)
+      }
+    }
+  }
+  for(let i=0;i<512;i++) {
+    s.db.run("INSERT INTO tickets(id,workspace,surface,incarnation,agent,title,note,fact,status_override,updated,live) "+
+      "VALUES(?,?,'','0','shell',?,'',?,?,?,0)",'row'+i,w.id,'Title '+i,
+      i===0?'Todo':'Interrupted',i===1?'Review':null,100_000+Math.floor(i/7))
+    if([122,123,124,125,511].includes(i))check()
+  }
+  // The oldest live ticket still ranks above recent history, even if marked done.
+  s.db.run("UPDATE tickets SET status_override='Done' WHERE surface='a'")
+  s.db.run("UPDATE tickets SET status_override='Live' WHERE workspace=?",other)
+  check()
+  assert.ok(s.project(w.id).tickets.some(x=>x.id==='row1' && x.pinned))
+  s.db.run("UPDATE tickets SET status_override='Review' WHERE workspace=? AND live=0",w.id)
+  check()
+})
+
+test('Chief scopes tasks, approvals and activity together without widening board or Relay access',t=>{
+  const {s,w,state,fold}=fixture()
+  t.after(()=>s.close())
+  const other=state.workspaces[1]
+  other.panes.push(pane('peer'))
+  fold()
+  for(const space of state.workspaces) {
+    const [from,to]=space.panes
+    const workspace=space.id
+    s.handle({workspace,type:'agent',actor:from.id,incarnation:from.incarnation,method:'send',
+      args:{surface:to.id,text:'Check',nonce:'send'}})
+    s.handle({workspace,type:'desktop',action:'delegate',target:to.id,incarnation:to.incarnation,text:'Review',nonce:'stage'})
+    s.handle({workspace,type:'desktop',action:'askChief',text:'Status',nonce:'ask'})
+  }
+  const spaces=(rows:{workspace:string}[])=>new Set(rows.map(row=>row.workspace))
+  for(const chief of [other.id,'',undefined]) {
+    state.chiefScope=chief
+    fold()
+    for(const audience of ['desktop','relay'] as const) {
+      const board=s.project(w.id,false,audience)
+      const details=new Set(audience==='relay' || chief===undefined?[w.id]:chief?[other.id]:[w.id,other.id])
+      assert.deepEqual(spaces(board.approvals),details)
+      assert.deepEqual(spaces(board.tasks),details)
+      if(audience==='relay') assert.equal(board.activity,undefined)
+      else assert.deepEqual(spaces(board.activity!),details)
+      assert.deepEqual(spaces(board.tickets),new Set([w.id]))
+      assert.deepEqual(spaces(board.chat),new Set([w.id]))
+    }
+  }
+})
+
+test('legacy session retirements preserve their original insertion order across workspaces',t=>{
+  const {s,state,fold}=fixture()
+  t.after(()=>s.close())
+  const expected=state.workspaces.flatMap(w=>w.panes.map(p=>p.id))
+  for(const w of state.workspaces) w.panes=[]
+  fold()
+  const retired=s.db.all("SELECT surface FROM pane_activity WHERE status='Interrupted' ORDER BY id")
+  assert.deepEqual(retired.map(row=>row.surface),expected)
+})
+
 test('deterministic facts respect explicit overrides and do not infer Done from an idle turn',()=>{
   const {s,w,fold,call}=fixture()
   const get=()=>s.project().tickets.find(t=>t.surface==='a')!
@@ -41,6 +164,34 @@ test('deterministic facts respect explicit overrides and do not infer Done from 
   assert.equal(get().status,'Review')
   assert.equal(get().pinned,false)
   s.close()
+})
+
+test('one cut preserves manual decisions while retiring and rebinding a different ticket',t=>{
+  const {s,w,fold,call}=fixture()
+  t.after(()=>s.close())
+  const find=(surface:string)=>s.project(w.id).tickets.find(ticket=>ticket.surface===surface)!
+  const a=find('a'), b=find('b')
+  call('ticketName',{ticket:a.id,revision:a.revision,text:'Pinned by me'})
+  const pinned=find('a')
+  w.panes[0].contextPct=61
+  w.panes[1].execution='running'
+  // The outgoing surface and its replacement appear in the same snapshot.
+  const old=w.panes.pop()!
+  const previous=find(old.id)
+  w.panes.unshift({...old,id:'replacement',incarnation:'3'})
+  fold()
+  assert.deepEqual(find('a'),pinned)
+  assert.equal(find('b').id,b.id)
+  assert.equal(find('b').status,'Live')
+  assert.equal(find('replacement').id,previous.id)
+  // A known but inactive binding still needs its individual lookup.
+  const saved=w.panes.shift()!
+  fold()
+  assert.equal(find('replacement').status,'Interrupted')
+  w.panes.push(saved)
+  fold()
+  assert.equal(find('replacement').id,previous.id)
+  assert.equal(find('replacement').status,'Review')
 })
 
 test('same conversation can resume after shell reclaim without binding to another active pane',()=>{

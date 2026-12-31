@@ -79,30 +79,34 @@ struct CodexTelemetry {
         return cleaned.isEmpty ? nil : cleaned
     }
 
-    static func isCodexTranscriptPath(_ rawPath: String, codexHome: URL) -> Bool {
+    static func validatedCodexTranscriptURL(_ rawPath: String, codexHome: URL) -> URL? {
         let trimmed = rawPath.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, trimmed.hasPrefix("/") else { return false }
+        guard !trimmed.isEmpty, trimmed.hasPrefix("/") else { return nil }
         let fileURL = URL(fileURLWithPath: trimmed).standardizedFileURL.resolvingSymlinksInPath()
-        guard fileURL.pathExtension.lowercased() == "jsonl" else { return false }
+        guard fileURL.pathExtension.lowercased() == "jsonl" else { return nil }
         let sessionsRoot = codexHome.appendingPathComponent("sessions", isDirectory: true)
             .standardizedFileURL.resolvingSymlinksInPath()
         let rootPrefix = sessionsRoot.path.hasSuffix("/") ? sessionsRoot.path : sessionsRoot.path + "/"
-        guard fileURL.path.hasPrefix(rootPrefix) else { return false }
+        guard fileURL.path.hasPrefix(rootPrefix) else { return nil }
         var isDir: ObjCBool = false
-        return FileManager.default.fileExists(atPath: fileURL.path, isDirectory: &isDir) && !isDir.boolValue
+        guard FileManager.default.fileExists(atPath: fileURL.path, isDirectory: &isDir), !isDir.boolValue else { return nil }
+        return fileURL
+    }
+
+    static func isCodexTranscriptPath(_ rawPath: String, codexHome: URL) -> Bool {
+        validatedCodexTranscriptURL(rawPath, codexHome: codexHome) != nil
     }
 
     static func enrich(_ payload: inout JSON, env: [String: String], home: URL? = nil,
                        nowSec: Double = Date().timeIntervalSince1970) {
         let root = codexHome(env: env, home: home)
         let rawTranscript = (payload["transcript_path"] as? String) ?? ""
-        let validTranscript = isCodexTranscriptPath(rawTranscript, codexHome: root)
-        let isCodex = env["GEJU_AGENT"] == "codex" || validTranscript
+        let validatedTranscript = validatedCodexTranscriptURL(rawTranscript, codexHome: root)
+        let isCodex = env["GEJU_AGENT"] == "codex" || validatedTranscript != nil
         guard isCodex else { return }
 
         var snap = Snapshot()
-        if validTranscript {
-            let fileURL = URL(fileURLWithPath: rawTranscript).standardizedFileURL.resolvingSymlinksInPath()
+        if let fileURL = validatedTranscript {
             snap = parseRolloutTail(url: fileURL, nowSec: nowSec)
         } else if let sid = (payload["session_id"] as? String) ?? (payload["thread_id"] as? String),
                   Launch.validConversation(sid),
@@ -182,22 +186,31 @@ struct CodexTelemetry {
     // so interactive `/model` switches update the cockpit bar immediately even before
     // the next turn fires a hook.
     static func parseFooter(_ screenText: String) -> JSON? {
-        let lines = screenText.split(whereSeparator: \.isNewline)
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-        guard !lines.isEmpty else { return nil }
-
-        for line in lines.suffix(8).reversed() {
+        // Runs on the UI thread. Walk only as far back as the eighth nonblank
+        // line, preserving the same newline and whitespace rules as split().
+        var remaining = screenText[...]
+        var budget = 8
+        while budget > 0 && !remaining.isEmpty {
+            let raw: Substring
+            if let end = remaining.lastIndex(where: \.isNewline) {
+                raw = remaining[remaining.index(after: end)...]
+                remaining = remaining[..<end]
+            } else {
+                raw = remaining
+                remaining = ""
+            }
+            let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !line.isEmpty else { continue }
+            budget -= 1
             guard line.contains(" · ") else { continue }
             let parts = line.components(separatedBy: " · ")
                 .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
                 .filter { !$0.isEmpty }
             guard parts.count >= 2 else { continue }
 
-            let tail = Array(parts.dropFirst())
             var hasFooterAnchor = false
             var contextPct: Int?
-            for seg in tail {
+            for seg in parts.dropFirst() {
                 if seg.hasPrefix("~/") || seg == "~" || seg.hasPrefix("/") || seg.hasPrefix("./") || seg.hasPrefix("…/") {
                     hasFooterAnchor = true
                 }
@@ -265,6 +278,26 @@ struct CodexTelemetry {
         return nil
     }
 
+    // Seek the newest matching records in each complete chunk. A marker is
+    // only a prefilter. The caller still checks the decoded event and payload.
+    private static let turnTag = Data(#""turn_context""#.utf8)
+    private static let usageTag = Data(#""token_count""#.utf8)
+    private static let newline = Data([0x0A])
+
+    private static func scanRecords(in data: Data, from start: Int, matching marker: Data,
+                                    consume: (JSON) -> Bool) {
+        var end = data.endIndex
+        while end > start, let match = data.range(of: marker, options: .backwards, in: start..<end) {
+            let lo = data.range(of: newline, options: .backwards, in: start..<match.lowerBound)?.upperBound ?? start
+            let hi = data.range(of: newline, in: match.upperBound..<end)?.lowerBound ?? end
+            end = lo
+            let line = data[lo..<hi]
+            guard String(data: line, encoding: .utf8) != nil,
+                  let record = try? JSONSerialization.jsonObject(with: line) as? JSON else { continue }
+            if consume(record) { break }
+        }
+    }
+
     static func parseRolloutTail(url: URL, nowSec: Double = Date().timeIntervalSince1970) -> Snapshot {
         guard let fh = try? FileHandle(forReadingFrom: url) else { return Snapshot() }
         defer { try? fh.close() }
@@ -298,7 +331,7 @@ struct CodexTelemetry {
             // boundaries are still parsed completely.
             let firstNewline: Int?
             if start > 0 {
-                firstNewline = combined.firstIndex(of: 0x0A)
+                firstNewline = chunk.range(of: newline)?.lowerBound
                 if let nl = firstNewline {
                     trailingCarry = combined.subdata(in: 0..<nl)
                 } else {
@@ -310,37 +343,22 @@ struct CodexTelemetry {
             }
             let minIndex = (firstNewline ?? -1) + 1
 
-            var pos = combined.count
-            while pos > minIndex && !(foundTurn && foundContext && foundQuota) {
-                var lineStart = pos - 1
-                while lineStart >= minIndex && combined[lineStart] != 0x0A {
-                    lineStart -= 1
-                }
-                let rangeStart = lineStart + 1
-                let rangeEnd = pos
-                pos = lineStart
-                guard rangeEnd > rangeStart else { continue }
-                let lineData = combined.subdata(in: rangeStart..<rangeEnd)
-                guard let line = String(data: lineData, encoding: .utf8) else { continue }
-
-                // Fast pre-filter: skip prompts, assistant messages, and tool outputs
-                // without ever deserializing them.
-                let isTurn = !foundTurn && line.contains("\"turn_context\"")
-                let isToken = (!foundContext || !foundQuota) && line.contains("\"token_count\"")
-                guard isTurn || isToken else { continue }
-
-                guard let obj = try? JSONSerialization.jsonObject(with: lineData) as? JSON,
-                      let type = obj["type"] as? String else { continue }
-
-                if isTurn && type == "turn_context", let p = obj["payload"] as? JSON {
+            // Turn configuration and usage update disjoint fields. Each walk
+            // stops independently as soon as its newest valid values are known.
+            if !foundTurn {
+                scanRecords(in: combined, from: minIndex, matching: turnTag) { obj in
+                    guard obj["type"] as? String == "turn_context", let p = obj["payload"] as? JSON else { return false }
                     applyTurnContext(p, into: &snap)
-                    if !snap.effort.isEmpty || !snap.model.isEmpty || snap.sandbox != nil || !snap.mode.isEmpty {
-                        foundTurn = true
-                    }
-                } else if isToken && type == "event_msg", let p = obj["payload"] as? JSON,
-                          (p["type"] as? String) == "token_count" {
-                    applyTokenCount(p, nowSec: nowSec, into: &snap,
-                                    foundContext: &foundContext, foundQuota: &foundQuota)
+                    foundTurn = !snap.effort.isEmpty || !snap.model.isEmpty || snap.sandbox != nil || !snap.mode.isEmpty
+                    return foundTurn
+                }
+            }
+            if !foundContext || !foundQuota {
+                scanRecords(in: combined, from: minIndex, matching: usageTag) { obj in
+                    guard obj["type"] as? String == "event_msg", let p = obj["payload"] as? JSON,
+                          p["type"] as? String == "token_count" else { return false }
+                    applyTokenCount(p, nowSec: nowSec, into: &snap, foundContext: &foundContext, foundQuota: &foundQuota)
+                    return foundContext && foundQuota
                 }
             }
         }

@@ -86,6 +86,7 @@ test('codexSummary runs ephemeral thread/turn with auto-picked fast model and st
           title: 'Audit Yubai recurring tasks',
           topicShifted: true,
           summary: 'Auditing spawn-on-check vs lazy-projection with Astra',
+          brief: 'Auditing recurring task scheduling across @yubai/core, Web, and CloudKit with Astra. Comparing spawn-on-check against lazy projection to finalize the migration design.',
           memory: 'Auditing recurring task architecture across @yubai/core, Web, and CloudKit with Astra.'
         })
       }
@@ -100,6 +101,7 @@ test('codexSummary runs ephemeral thread/turn with auto-picked fast model and st
     title: 'Audit Yubai recurring tasks',
     topicShifted: true,
     summary: 'Auditing spawn-on-check vs lazy-projection with Astra',
+    brief: 'Auditing recurring task scheduling across @yubai/core, Web, and CloudKit with Astra. Comparing spawn-on-check against lazy projection to finalize the migration design.',
     memory: 'Auditing recurring task architecture across @yubai/core, Web, and CloudKit with Astra.',
     model: 'gpt-5.4-mini'
   })
@@ -108,18 +110,59 @@ test('codexSummary runs ephemeral thread/turn with auto-picked fast model and st
 test('parseAgyOutput handles envelope JSON, fenced JSON strings, and rejects invalid shapes', () => {
   const envelope = JSON.stringify({
     model: 'gemini-flash-lite',
-    result: '```json\n{"title":"Fix PathResolver arrows","topicShifted":true,"summary":"Parsed a->b arrows before > token split","memory":"Fixed PathResolver arrow extraction before delimiter scan."}\n```'
+    result: '```json\n{"title":"Fix PathResolver arrows","topicShifted":true,"summary":"Parsed a->b arrows before > token split","brief":"Fixed PathResolver so arrow notation like a->b is parsed before delimiter splitting. Finder reveal now handles arrow-formatted CLI paths cleanly.","memory":"Fixed PathResolver arrow extraction before delimiter scan."}\n```'
   })
   assert.deepEqual(parseAgyOutput(envelope), {
     title: 'Fix PathResolver arrows',
     topicShifted: true,
     summary: 'Parsed a->b arrows before > token split',
+    brief: 'Fixed PathResolver so arrow notation like a->b is parsed before delimiter splitting. Finder reveal now handles arrow-formatted CLI paths cleanly.',
     memory: 'Fixed PathResolver arrow extraction before delimiter scan.',
     model: 'gemini-flash-lite'
   })
 
   assert.equal(parseAgyOutput('not json at all'), null)
   assert.equal(normalizePayload({ title: 'Only title', topicShifted: true }), null)
+
+  // Trivial turns return empty string (or null normalized to "") for memory so core can drop/pop the provisional leaf.
+  // Missing brief falls back cleanly to summary; non-string brief is rejected.
+  assert.deepEqual(normalizePayload({
+    title: 'Check git status',
+    topicShifted: false,
+    summary: 'Confirmed clean working tree',
+    memory: ''
+  }), {
+    title: 'Check git status',
+    topicShifted: false,
+    summary: 'Confirmed clean working tree',
+    brief: 'Confirmed clean working tree',
+    memory: ''
+  })
+  assert.deepEqual(normalizePayload({
+    title: 'Check git status',
+    topicShifted: false,
+    summary: 'Confirmed clean working tree',
+    memory: null
+  }), {
+    title: 'Check git status',
+    topicShifted: false,
+    summary: 'Confirmed clean working tree',
+    brief: 'Confirmed clean working tree',
+    memory: ''
+  })
+  assert.equal(normalizePayload({
+    title: 'Bad memory type',
+    topicShifted: false,
+    summary: 'Summary',
+    memory: 42
+  }), null)
+  assert.equal(normalizePayload({
+    title: 'Bad brief type',
+    topicShifted: false,
+    summary: 'Summary',
+    brief: 99,
+    memory: ''
+  }), null)
 })
 
 test('rollup mode validates requests, runs codexSummary with ROLLUP_SCHEMA, and parses AgY output', () => {
@@ -211,9 +254,11 @@ test('buildUserMessage preserves head and tail of long replies instead of clippi
   const msg = buildUserMessage({
     provider: 'codex',
     currentTitle: 'Memory audit',
+    previousBrief: 'Reviewed SQLite schema and identified dyadic rollup race.',
     prompt: 'check migration',
     reply: longReply
   })
+  assert.ok(msg.includes('previous_brief: Reviewed SQLite schema and identified dyadic rollup race.'))
   assert.ok(msg.includes('HEAD_CONTEXT: audited database migration plan.'))
   assert.ok(msg.includes(' […] '))
   assert.ok(msg.includes('TAIL_OUTCOME: updated core/src/memory.ts and verified all checks pass.'))

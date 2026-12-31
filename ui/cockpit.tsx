@@ -1,7 +1,7 @@
 import * as React from 'react'
 import type { Pane, Vendor } from '../protocol/types.ts'
 import { AgentSprite } from './agent-sprite'
-import { effectiveStatus, needsInput, paneLabel } from './strips'
+import { effectiveStatus, needsInput, paneHeaderTitle, paneLabel, paneSummary } from './strips'
 import { WorkerTick } from './attention'
 import { act, agents, leaf, post, tilde } from './bridge'
 import { Icon } from './icons'
@@ -138,6 +138,16 @@ function shortSessionId(id: string): string {
   return id.length <= 10 ? id : id.slice(0, 8)
 }
 
+function tailPath(path: string): string {
+  const t = tilde(path).replace(/\/+$/, '') || '/'
+  if (t === '/' || t === '~') return t
+  const parts = t.split('/').filter(Boolean)
+  if (parts.length <= 2) {
+    return parts[0] === '~' ? parts.join('/') : '/' + parts.join('/')
+  }
+  return '/' + parts.slice(-2).join('/')
+}
+
 type TooltipRow = { label: string; value: string; color?: string }
 interface TooltipPayload {
   glyph?: string
@@ -145,6 +155,8 @@ interface TooltipPayload {
   badge?: string
   accent?: string
   prism?: boolean
+  body?: string
+  bodyMono?: boolean
   barPct?: number
   barColor?: string
   rows: TooltipRow[]
@@ -159,6 +171,75 @@ export function hideCockpitTooltip(owner?: string) {
   if (owner && activeTooltipOwner !== owner) return
   activeTooltipOwner = null
   post('tooltip', { hide: true })
+}
+
+function buildPaneHeaderTooltip(pane: Pane): TooltipPayload {
+  const title = paneHeaderTitle(pane, agents[pane.agent])
+  const badge = paneLabel(pane)
+  if (pane.agent === 'shell') {
+    const rows: TooltipRow[] = [{ label: 'Folder', value: tilde(pane.cwd), color: '#f3f1eb' }]
+    if (pane.branch) rows.push({ label: 'Branch', value: pane.branch, color: '#d3d1cc' })
+    if (pane.ports.length > 0) {
+      rows.push({ label: 'Listening', value: pane.ports.map(p => `:${p}`).join(' '), color: '#d074ff' })
+    }
+    return {
+      title,
+      badge,
+      accent: '#9c9790',
+      rows,
+      foot: pane.resumable ? `Resumable ${pane.resumable} session saved for this pane.` : undefined,
+    }
+  }
+
+  const id = resolveIdentity(pane.model, pane.agent)
+  const lastTurn = pane.turns && pane.turns.length > 0 ? pane.turns[pane.turns.length - 1] : undefined
+  const activeQuestion = (pane.questions[0] || '').replace(/\s+/g, ' ').trim()
+  const brief = (pane.latestBrief || '').replace(/\s+/g, ' ').trim()
+  const fallbackSummary = paneSummary(pane, '')
+  const candidate = brief || fallbackSummary || (lastTurn?.p || '').replace(/\s+/g, ' ').trim()
+  const body = candidate && (brief || candidate.toLowerCase() !== title.toLowerCase() || candidate.length > 24)
+    ? candidate
+    : undefined
+
+  const rows: TooltipRow[] = []
+  if (activeQuestion && activeQuestion !== body) {
+    rows.push({ label: 'Asking', value: activeQuestion, color: '#ff6b68' })
+  }
+  if (effectiveStatus(pane) === 'running' && lastTurn?.run) {
+    const currentPrompt = lastTurn.p.replace(/\s+/g, ' ').trim()
+    if (currentPrompt && currentPrompt !== body) {
+      rows.push({ label: 'Current', value: currentPrompt, color: '#f3f1eb' })
+    }
+  }
+  if (!body && rows.length === 0) {
+    rows.push({ label: 'Model', value: pane.model || agents[pane.agent], color: id.color })
+  }
+
+  const location = [tilde(pane.cwd), pane.branch].filter(Boolean).join(' · ')
+  return {
+    glyph: id.glyph,
+    title,
+    badge,
+    accent: needsInput(pane) ? '#ff6b68' : id.color,
+    body,
+    rows,
+    foot: location || undefined,
+  }
+}
+
+export function showPaneHeaderTooltip(pane: Pane, el: HTMLElement, ownerId: string, onlyIfActive = false) {
+  if (onlyIfActive && activeTooltipOwner !== ownerId) return
+  const r = el.getBoundingClientRect()
+  if (r.width <= 0 || r.height <= 0) return
+  activeTooltipOwner = ownerId
+  post('tooltip', {
+    x: r.left,
+    y: r.top,
+    w: r.width,
+    h: r.height,
+    side: 'below',
+    ...buildPaneHeaderTooltip(pane),
+  })
 }
 
 function buildTooltip(section: SectionKey, pane: Pane, id: ProviderIdentity, now: number, copied = false): TooltipPayload {
@@ -187,11 +268,18 @@ function buildTooltip(section: SectionKey, pane: Pane, id: ProviderIdentity, now
         ? `${eff.label.toLowerCase()} (${eff.level}/${eff.total})`
         : eff.label.toLowerCase()
       : 'default'
+    const modeLabel = formatMode(pane.mode) || 'default'
     const rows: TooltipRow[] = [
       { label: 'Provider', value: id.provider, color: id.color },
       { label: 'CLI', value: agents[pane.agent] },
       { label: 'Reasoning', value: reasoningText, color: eff.level > 0 ? eff.color : id.color },
       { label: 'State', value: paneLabel(pane) },
+      { label: 'Approval', value: modeLabel, color: needsInput(pane) ? '#ff6b68' : undefined },
+      {
+        label: 'Sandbox',
+        value: pane.sandbox === true ? 'Enabled' : pane.sandbox === false ? 'Disabled (host)' : 'Not reported',
+        color: pane.sandbox === false ? '#f5a524' : pane.sandbox === true ? '#6dc99a' : undefined,
+      },
     ]
     if (pane.conversation) {
       rows.push({ label: 'Session', value: shortSessionId(pane.conversation) })
@@ -209,7 +297,9 @@ function buildTooltip(section: SectionKey, pane: Pane, id: ProviderIdentity, now
       rows,
       foot: eff.overdrive
         ? 'Chromatic top hairline stays lit while rare overdrive effort is armed. Drop back to high after deep passes.'
-        : 'Direct CLI telemetry. High stays calm in provider hue; overdrive animates the top hairline.',
+        : pane.sandbox === false
+          ? 'Commands run directly on the host without sandbox isolation.'
+          : 'Direct CLI telemetry. High stays calm in provider hue; overdrive animates the top hairline.',
     }
   }
 
@@ -316,7 +406,7 @@ function buildTooltip(section: SectionKey, pane: Pane, id: ProviderIdentity, now
     }
   }
 
-  const rows: TooltipRow[] = [{ label: 'Directory', value: tilde(pane.cwd) }]
+  const rows: TooltipRow[] = []
   if (pane.branch) rows.push({ label: 'Git branch', value: pane.branch, color: '#d3d1cc' })
   if (pane.ports.length > 0) rows.push({ label: 'Listening', value: pane.ports.map(p => `:${p}`).join(' '), color: 'var(--port, #d074ff)' })
   return {
@@ -324,6 +414,8 @@ function buildTooltip(section: SectionKey, pane: Pane, id: ProviderIdentity, now
     title: pane.branch ? 'Workspace & Git' : 'Working Directory',
     badge: pane.branch || leaf(pane.cwd),
     accent: '#a39f98',
+    body: pane.cwd || undefined,
+    bodyMono: !!pane.cwd,
     rows,
     foot: pane.resumable
       ? `Click to open in Finder. Resumable ${pane.resumable} bookmark saved for this pane.`
@@ -331,12 +423,12 @@ function buildTooltip(section: SectionKey, pane: Pane, id: ProviderIdentity, now
   }
 }
 
-export function PaneCockpit({ pane, active }: { pane: Pane; active: boolean }) {
+export const PaneCockpit = React.memo(function PaneCockpit({ pane, active }: { pane: Pane; active: boolean }) {
   const id = resolveIdentity(pane.model, pane.agent)
   const eff = normalizeEffort(pane.effort, pane.model)
-  const modeLabel = formatMode(pane.mode)
-  const showPosture = needsInput(pane) || !!modeLabel || pane.sandbox !== undefined || pane.workers > 0 || (pane.tasks ?? 0) > 0
+  const showPosture = needsInput(pane) || pane.workers > 0 || (pane.tasks ?? 0) > 0
   const showCost = pane.costUsd !== undefined && pane.costUsd > 0
+  const pathLabel = pane.cwd ? tailPath(pane.cwd) : pane.branch
   const ownerId = `cockpit:${pane.id}`
 
   const hoverRef = React.useRef<{ section: SectionKey; el: HTMLElement } | null>(null)
@@ -482,18 +574,11 @@ export function PaneCockpit({ pane, active }: { pane: Pane; active: boolean }) {
         )}
       </div>
 
-      {/* Zone 2: Autonomy, Sandbox & Workers */}
+      {/* Zone 2: Live Activity & Input Alerts */}
       <div className="cockpit-mid">
         {showPosture && (
           <div className="cockpit-hit cockpit-posture" onMouseEnter={enter('posture')} onMouseLeave={leave}>
             {needsInput(pane) && <span className="cockpit-flag is-input">input</span>}
-            {modeLabel && (
-              <span className={'cockpit-flag' + (modeLabel === 'auto' ? ' is-auto' : '')}>
-                {modeLabel}
-              </span>
-            )}
-            {pane.sandbox === false && <span className="cockpit-flag is-amber">no-sbx</span>}
-            {pane.sandbox === true && <span className="cockpit-flag is-sbx">sbx</span>}
             {pane.workers > 0 && <span className="cockpit-flag is-gold"><WorkerTick count={pane.workers}>{pane.workers}w</WorkerTick></span>}
             {(pane.tasks ?? 0) > 0 && <span className="cockpit-flag is-teal">{pane.tasks}bg</span>}
           </div>
@@ -525,7 +610,7 @@ export function PaneCockpit({ pane, active }: { pane: Pane; active: boolean }) {
             {formatCost(pane.costUsd!, pane.costEstimated)}
           </div>
         )}
-        {(pane.branch || pane.cwd) && (
+        {pathLabel && (
           <button
             type="button"
             className="cockpit-hit cockpit-branch"
@@ -537,10 +622,10 @@ export function PaneCockpit({ pane, active }: { pane: Pane; active: boolean }) {
               act('revealInFinder', pane)
             }}
           >
-            <span className="truncate">{pane.branch || leaf(pane.cwd)}</span>
+            <span className="truncate">{pathLabel}</span>
           </button>
         )}
       </div>
     </div>
   )
-}
+})

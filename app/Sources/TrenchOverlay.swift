@@ -44,7 +44,7 @@ final class TrenchOverlay: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     override func resetCursorRects() {
-        guard !isSuppressed() else { return }
+        guard !isSuppressed(), (window as? WorkspaceWindow)?.petCursor == nil else { return }
         for h in handles {
             addCursorRect(h.hit, cursor: h.axis == "y" ? .resizeUpDown : .resizeLeftRight)
         }

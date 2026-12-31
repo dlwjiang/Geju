@@ -12,6 +12,7 @@
     "build": "bash scripts/build.sh dev",
     "build:stable": "bash scripts/build.sh stable",
     "ui": "node scripts/ui.mjs",
+    "build:website": "node scripts/build-website.mjs",
     "watch": "node scripts/watch.mjs",
     "typecheck": "tsc --noEmit",
     "test": "bash scripts/test.sh",

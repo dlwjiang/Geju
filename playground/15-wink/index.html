@@ -1,0 +1,1275 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#fffcf5">
+<title>Wink · Geju’s terminal cat</title>
+<link rel="icon" id="favicon" type="image/svg+xml">
+<style>
+:root {
+  --ink:#191b1a;
+  --cream:#fffaf0;
+  --page:#fffcf5;
+  --pale:#f4f2e9;
+  --sun:#ffbf45;
+  --accent:#df4328;
+  --mint:#b5d8c9;
+  --dim:#645f56;
+  --line:rgba(25,27,26,.16);
+  --hair:1px solid var(--line);
+  --gutter:clamp(20px,5.6vw,100px);
+  --nav:76px;
+  --round:23px;
+  --smooth:cubic-bezier(.18,.83,.29,1);
+  color-scheme:light;
+  font:16px/1.36 "Helvetica Neue",Arial,Helvetica,sans-serif;
+  color:var(--ink);
+  background:var(--page);
+  -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+  scroll-padding-top:var(--nav);
+}
+* {box-sizing:border-box}
+body,h1,h2,h3,p{margin:0}
+a,button{color:inherit;text-decoration:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+button{border:0;cursor:pointer;font:inherit;appearance:none;padding:0;background:transparent}
+button:disabled{cursor:progress;opacity:.7}
+button,a{outline-offset:5px}
+button:focus-visible,a:focus-visible{outline:3px solid #176ada}
+a,button,body{font-synthesis:none}
+i,svg,img{display:block}
+svg,img{width:100%;height:auto}
+img{pointer-events:none;user-select:none}
+i{width:18px;flex-shrink:0}
+button svg{pointer-events:none}
+::selection{color:var(--cream);background:var(--ink)}
+.wrap{margin-inline:auto;width:min(calc(100% - 2*var(--gutter)),1270px)}
+header{position:sticky;top:0;background:var(--page);z-index:10;border-bottom:var(--hair)}
+.mast{height:calc(var(--nav) - 1px);display:grid;grid-template-columns:1fr auto 1fr;align-items:center}
+.brand{width:101px;display:block;flex-shrink:0}
+nav,.actions,.tools,.control,#format,#format button,.back,.palette,#inks{display:flex;align-items:center}
+nav{gap:clamp(20px,3.05vw,46px)}
+nav a{display:block;font-size:15px;font-weight:500;letter-spacing:-.02em;color:var(--dim);padding:8px 0;position:relative}
+nav a[aria-current],nav a:hover{color:var(--ink)}
+nav a[aria-current]::after{content:"";height:3px;position:absolute;background:var(--accent);left:0;right:0;bottom:0;border-radius:2px}
+.tools{justify-self:end;gap:12px}
+.control,#format button{border-radius:50px;padding:0 19px;height:43px;gap:8px;font-size:15px;letter-spacing:-.02em;white-space:nowrap;line-height:1.1;font-weight:600;justify-content:center;transition:background .16s,color .16s,transform .18s var(--smooth)}
+.control:active,#format button:active{transform:scale(.965)}
+.dark{background:var(--ink);color:var(--page)}
+.dark:hover{background:#39413c}
+.motion,.prev,.next,.dismiss{width:43px;padding:0;flex-shrink:0;border:var(--hair)}
+.motion:hover,.prev:hover,.next:hover,.dismiss:hover{background:#191b1a0d}
+.outline{border:1.5px solid var(--ink)}
+.outline:hover{color:var(--page);background:var(--ink)}
+.kit{padding:0 21px 0 18px}
+.kit i{width:17px}
+.motion i{width:19px}
+.poster{background:var(--sun)}
+.stage{display:grid;grid-template-columns:46% 54%;align-items:center;isolation:isolate;padding-block:clamp(24px,2.7vw,42px)}
+.identity{padding-left:clamp(0px,3vw,44px);z-index:1}
+h1{width:min(96%,450px);margin:0 0 clamp(19px,1.9vw,32px) -4px}
+.identity h2{font-size:clamp(25px,2.55vw,39px);line-height:1.04;letter-spacing:-.037em;font-weight:700}
+#introduction{font-size:clamp(17px,1.44vw,21px);line-height:1.4;letter-spacing:-.02em;margin:12px 0 0;min-height:2.8em;white-space:pre-line;text-wrap:balance;max-width:21em}
+.actions{gap:10px}
+#actor .spark path[fill="#f5b33d"]{fill:#fff4db}
+#poseFiles .control{padding-inline:17px}
+#poseFiles .animated{padding-inline:20px}
+#poseFiles .animated i{width:17px}
+.identity .actions{margin-top:clamp(20px,2.4vw,37px)}
+#actor{display:block;position:relative;isolation:isolate;cursor:grab;justify-self:center;width:clamp(356px,37vw,557px);max-width:100%;border-radius:24px;user-select:none}
+#actor:active{cursor:grabbing}
+#drawing{display:block}
+.love{width:19%;position:absolute;top:2%;left:5%;opacity:0}
+.film{display:flex;align-items:center;gap:clamp(22px,3.2vw,55px);padding-block:clamp(19px,1.75vw,31px)}
+#poses{display:grid;flex:1;grid-template-columns:repeat(6,1fr);gap:clamp(5px,1.35vw,23px)}
+.pose,.option{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;font-size:15px;line-height:1.2;letter-spacing:-.028em;font-weight:500;padding:12px 6px 14px;border-radius:var(--round);transition:background .2s}
+.pose svg{width:clamp(78px,7.45vw,113px);max-width:100%}
+.pose svg,.option img,.preview img,.sticker img,.enlargeIcon img{transition:transform .42s var(--smooth)}
+.pose[aria-pressed="true"]{background:#ffedc3;font-weight:700}
+.pose:not([aria-pressed="true"]):hover{background:var(--pale)}
+.pose:hover svg,.option:hover img,.enlargeIcon:hover img{transform:translateY(-3px) rotate(-3deg)}
+.prev i,.next i{width:21px}
+.spread{border-top:var(--hair);padding-block:clamp(56px,5.55vw,92px) clamp(65px,6.4vw,103px)}
+.section-title{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-bottom:clamp(32px,3.6vw,52px)}
+.section-title h2{font-size:clamp(44px,5.15vw,78px);line-height:1;letter-spacing:-.04em}
+#icons{background:#f4f2e9}
+.palette{gap:21px}
+#inkName{font-size:16px;font-weight:500;letter-spacing:-.02em}
+#inks{gap:13px}
+#inks button{height:31px;width:31px;background-color:var(--chip);box-shadow:inset 0 0 0 1px #191b1a24;border-radius:50%;transition:transform .16s}
+#inks button[aria-pressed="true"]{outline:2px solid var(--ink);outline-offset:3px}
+#inks button:focus-visible{outline:3px solid #176ada}
+#inks button:hover{transform:translateY(-2px)}
+.worktable{display:grid;grid-template-columns:1.42fr 1fr;gap:5%;align-items:center}
+#tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:clamp(8px,.9vw,17px) clamp(6px,.9vw,14px)}
+.option{gap:13px;padding:clamp(10px,.9vw,14px) 4px 12px;min-width:0}
+.option img{width:77%;max-width:112px}
+.option[aria-pressed="true"]{background:var(--page);box-shadow:inset 0 0 0 2px var(--ink);font-weight:700}
+.option:not([aria-pressed="true"]):hover{background:var(--page)}
+.inspect{padding:10px 0 10px clamp(35px,4vw,72px);border-left:var(--hair)}
+.icon-lab{display:flex;align-items:center;gap:clamp(15px,2vw,34px)}
+.enlargeIcon{width:min(45%,200px);border-radius:23%;cursor:zoom-in}
+h3{font-size:clamp(22px,2.2vw,34px);letter-spacing:-.032em;line-height:1.1}
+#sizes{--band:82px;position:relative;isolation:isolate;width:max-content;display:flex;align-items:flex-end;margin-top:13px}
+#sizes::before{content:"";position:absolute;z-index:-1;top:var(--band);left:0;width:100%;height:var(--band);border-radius:15px;background:#232525}
+#sizes button{display:grid;text-align:center;white-space:nowrap;font:12px/1.2 Menlo,monospace;color:var(--dim)}
+#sizes button:hover{color:var(--ink);text-decoration:underline}
+#sizes button span{display:grid;place-items:center;height:var(--band);padding-inline:11px}
+#sizes button span+span{margin-bottom:10px}
+#sizes button:first-child span{padding-left:15px}
+#sizes button:last-child span{padding-right:14px}
+#sizes button:hover img{transform:translateY(-2px)}
+#iconNote{font-size:clamp(16px,1.35vw,20px);letter-spacing:-.025em;line-height:1.38;margin:25px 0 22px;min-height:4.14em;max-width:23em;text-wrap:pretty}
+#format{border:var(--hair);border-radius:35px;padding:4px;gap:2px}
+#format button{height:37px;font-size:14px;font-weight:500;padding:0 15px}
+#format button[aria-pressed="true"]{background:var(--ink);color:var(--page)}
+#format button:not([aria-pressed="true"]):hover{background:var(--pale)}
+#prints{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(14px,1.7vw,26px)}
+.preview{display:block;position:relative;overflow:hidden;border-radius:15px;cursor:zoom-in}
+.zoom{position:absolute;right:14px;bottom:14px;color:var(--ink);background:var(--page);border-radius:50%;padding:11px;opacity:0;transform:scale(.8);transition:opacity .18s,transform .18s}
+.preview:hover .zoom,.preview:focus-visible .zoom{opacity:1;transform:none}
+#stickers{background:var(--mint)}
+#cuts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(28px,4vw,64px) 4%;padding:5px 0 10px}
+.sticker{width:92%;margin:auto;cursor:zoom-in;transform:rotate(var(--tilt))}
+.sticker:hover img,.sticker:focus-visible img{transform:rotate(calc(-1 * var(--tilt))) translateY(-6px) scale(1.055)}
+footer{background:var(--ink);color:var(--page)}
+footer .wrap{display:flex;justify-content:space-between;align-items:center;padding-block:35px}
+.back{font-size:15px;letter-spacing:-.02em;font-weight:500;gap:10px}
+body:has(dialog[open]){overflow:hidden}
+dialog{background:var(--page);border:0;color:inherit;padding:0;border-radius:28px;width:min(calc(100% - 40px),1040px);max-height:94svh;max-width:none;overscroll-behavior:contain}
+dialog::backdrop{background:rgba(13,17,14,.73)}
+.dialogTop,.dialogBottom,.viewerInner{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:18px 25px}
+.dialogTop{padding-bottom:4px}
+#assetNo,#dimensions{font:13px/1.3 Menlo,monospace;color:var(--dim)}
+#dimensions{display:block;margin-top:6px}
+.dialogBottom{padding:22px 30px 27px;border-top:var(--hair)}
+.dialogBottom h3{font-size:25px}
+.viewerInner{padding-block:8px 24px}
+#artwork{display:grid;place-items:center;flex:1;min-height:min(400px,50svh)}
+#artwork img{max-width:100%;max-height:56svh;object-fit:contain}
+#viewer[data-kind="sticker"] #artwork{background:var(--mint);border-radius:13px;padding:20px}
+#viewer[data-kind="sticker"] img{max-height:48svh}
+#viewer[data-kind="icon"] img{width:min(72%,395px)}
+#toast{position:fixed;bottom:24px;left:50%;padding:14px 24px;font-size:15px;color:var(--cream);background:var(--ink);border-radius:60px;pointer-events:none;opacity:0;transform:translate(-50%,16px);transition:opacity .18s,transform .18s;white-space:nowrap;max-width:95%;z-index:20}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+@media(min-width:1000px) and (max-height:805px){
+  :root{--nav:66px}
+  .stage{padding-block:24px}
+  #actor{width:clamp(395px,34vw,462px)}
+  .film{padding-block:17px}
+  .pose svg{width:89px}
+  h1{width:min(90%,391px)}
+  .identity .actions{margin-top:23px}
+}
+@media(max-width:1110px){
+  :root{--gutter:4vw;--nav:69px;--round:18px}
+  .worktable{grid-template-columns:1.34fr 1fr;gap:3%}
+  .inspect{padding-left:24px}
+  .icon-lab{gap:18px}
+  #sizes{--band:78px;margin-top:9px}
+  #sizes button span{padding-inline:7px}
+  .identity{padding-left:2vw}
+  .control{height:40px}
+  .motion,.next,.prev,.dismiss{width:40px}
+  #actor{width:min(100%,410px)}
+  #introduction{max-width:20em}
+  .option{font-size:14px}
+}
+@media(max-width:940px) {
+  .mast{display:flex;justify-content:space-between}
+  .tools{gap:8px}
+  .brand{width:90px}
+  .film{gap:12px}
+  .pose,.option{font-size:14px;border-radius:16px}
+  .worktable{grid-template-columns:1fr 1fr;gap:2%}
+  .inspect{padding-left:22px}
+  #inkName{font-size:14px}
+  .option{padding-inline:2px}
+  .option img{width:86%}
+  .section-title h2{font-size:47px}
+  #tiles{gap:14px 4px}
+  .identity{padding-left:0}
+  #introduction{min-height:4.2em}
+  .stage{grid-template-columns:46% 50%;gap:4%}
+}
+@media(max-width:820px) {
+  :root{--nav:105px;--gutter:4.5vw}
+  .mast{display:grid;grid-template-columns:1fr auto;grid-template-rows:62px 42px}
+  nav{justify-content:space-between;grid-column:1/-1;grid-row:2;align-self:start;gap:12px}
+  nav a{font-size:14px;letter-spacing:-.03em;padding:6px 0}
+  .film{padding:15px 0}
+  .film .control{display:none}
+  #poses{gap:4px}
+  .actions{gap:7px}
+  .actions .control{font-size:14px;padding-inline:14px}
+  .pose{padding:10px 4px}
+  #introduction{font-size:16px}
+  .worktable{display:flex;flex-direction:column;align-items:stretch;gap:30px}
+  .inspect{display:grid;grid-template-columns:1fr 1fr;gap:0 30px;padding:26px 0 0;border-top:var(--hair);border-left:none;align-items:center}
+  .icon-lab{grid-row:span 2}
+  #iconNote{min-height:0;margin:0 0 16px;align-self:end}
+  .inspect .actions{align-self:start;flex-wrap:wrap}
+  #tiles{gap:12px}
+  .option{padding:10px 3px 11px}
+  .option img{width:70%;max-width:100px}
+  #prints{gap:12px}
+  .preview{border-radius:11px}
+  .viewerInner{gap:8px;padding-inline:12px}
+  .dialogBottom h3{font-size:21px}
+  #sizes button{font-size:10px}
+  .inspect .actions{gap:6px}
+  .section-title{margin-bottom:28px}
+  #format button{font-size:13px;padding-inline:11px}
+}
+@media(max-width:680px) {
+  :root{--gutter:5.2vw}
+  .poster{position:relative}
+  .stage{display:flex;flex-direction:column;gap:0;padding:24px 0 21px;text-align:center}
+  .identity{display:contents}
+  h1{width:min(60%,255px);margin:0 auto 0;order:0}
+  .identity h2{font-size:22px;order:1;margin-top:11px}
+  #actor{width:min(77vw,340px);order:2;margin-top:12px}
+  #introduction{order:3;line-height:1.34;font-size:16px;min-height:2.68em;max-width:22em;margin-top:9px}
+  .identity .actions{order:4;margin:16px auto 0}
+  .control{height:36px;font-size:14px}
+  .motion,.next,.prev,.dismiss{width:36px}
+  .kit{padding:0 14px}
+  .brand{width:85px}
+  .film{width:100%;padding:12px var(--gutter)}
+  #poses{grid-template-columns:repeat(3,1fr);gap:5px}
+  .pose svg{width:min(22vw,84px)}
+  .pose{gap:5px;font-size:13px}
+  .spread{padding-block:43px 52px}
+  .section-title{margin-bottom:23px;gap:14px}
+  .section-title h2{font-size:clamp(34px,8.6vw,46px)}
+  .palette{gap:8px}
+  #inks{gap:10px}
+  #inks button{width:23px;height:23px}
+  #inkName{display:none}
+  #tiles{gap:9px 3px}
+  .option{font-size:13px;gap:9px;border-radius:13px}
+  .option img{width:83%}
+  .inspect{display:block;padding-top:24px}
+  .icon-lab{gap:min(6%,30px);justify-content:center}
+  .enlargeIcon{width:min(42%,160px)}
+  #sizes button{font-size:11px}
+  #iconNote{min-height:4.14em;margin:18px 0 10px}
+  .inspect .actions{justify-content:center}
+  #prints{grid-template-columns:1fr;gap:16px}
+  #campaigns .section-title{align-items:flex-start;flex-direction:column}
+  #format{padding:3px}
+  #format button{height:32px;font-size:14px;padding:0 16px}
+  .section-title>.control{padding-inline:13px;font-size:13px}
+  #cuts{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 5px}
+  .sticker{width:100%}
+  footer .wrap{padding-block:25px}
+  dialog{border-radius:21px;width:calc(100% - 24px)}
+  .dialogTop{padding:13px 15px 10px}
+  .dialogBottom{padding:16px 18px 23px;flex-direction:column;text-align:center;gap:16px}
+  .viewerInner{position:relative;display:grid;grid-template-columns:1fr 1fr;row-gap:16px;padding:2px 12px 14px}
+  .viewerInner .prev{justify-self:end}
+  .viewerInner .next{justify-self:start}
+  #artwork{grid-row:1;grid-column:1/-1;min-height:0}
+  #artwork img{max-height:46svh}
+  #viewer[data-kind="sticker"] img{max-height:38svh}
+  #toast{white-space:normal;text-align:center;width:max-content}
+}
+@media(max-width:385px) {
+  :root{--gutter:4vw}
+  nav{gap:7px}
+  nav a{font-size:13px}
+  #introduction{font-size:14px;max-width:21em}
+  .option{font-size:12px}
+  .section-title h2{font-size:31px}
+  #sizes{--band:74px}
+  #sizes button span{padding-inline:4px}
+  #sizes button:first-child span{padding-left:9px}
+  #sizes button:last-child span{padding-right:9px}
+  .enlargeIcon{width:37%}
+  #sizes button{font-size:10px}
+  #inks{gap:8px}
+  #inks button{width:21px;height:21px}
+  .control{gap:5px}
+}
+@media(prefers-reduced-motion:reduce){
+  * {transition-duration:0s!important}
+}
+@media(max-width:1040px){
+  #poseFiles .control{padding-inline:13px;font-size:14px;gap:6px}
+}
+@media(max-width:900px) and (min-width:681px),(max-width:405px){
+  #poseFiles .control{padding-inline:12px}
+  #poseFiles .control:not(.animated) i{display:none}
+  #poseFiles .animated{gap:5px}
+}
+@media(max-width:345px){
+  #poseFiles .control{padding-inline:10px;font-size:13px}
+  #poseFiles .animated i{display:none}
+  .tools{gap:6px}
+}
+@media(min-width:681px) and (max-width:735px){
+  #introduction{white-space:normal}
+}
+@media(max-width:345px){
+  #introduction{max-width:100%}
+}
+@media(min-width:941px) and (max-height:815px) {
+  #icons{padding-block:clamp(32px,5vh,42px)}
+  #icons .section-title{margin-bottom:clamp(20px,3vh,28px)}
+  #icons h2{font-size:clamp(45px,7.5vh,63px)}
+  #tiles{row-gap:10px}
+  .option{gap:10px;padding:10px 4px 11px}
+  .option img{max-width:clamp(74px,13.5vh,110px)}
+}
+@media(max-width:345px){
+  #icons .section-title{gap:7px}
+  #icons h2{font-size:27px}
+  #inks{gap:8px}
+  #inks button{width:19px;height:19px}
+}
+</style>
+<style id="poseMotion">
+/* Only the large character moves. Thumbnails are reference drawings. */
+[data-playing="yes"] #drawing .blink{animation:blink 5.3s ease-in-out -1.4s infinite}
+[data-playing="yes"] #drawing .cursor{animation:cursor 4.7s steps(1) infinite}
+[data-playing="yes"] #drawing .wave{animation:wave 4.4s ease-in-out -.11s infinite}
+[data-playing="yes"] #drawing .tag{animation:pendant 4.4s ease-in-out -.11s infinite}
+[data-playing="yes"] #drawing .tail{animation:tail 3s ease-in-out infinite alternate}
+[data-playing="yes"] #drawing .curl{animation:curl 2.6s ease-in-out infinite alternate}
+[data-playing="yes"] #drawing .dashTail{animation:chase 1.5s ease-in-out infinite alternate}
+[data-playing="yes"] #drawing .gleam{animation:twinkle 3.4s ease-in-out infinite}
+[data-playing="yes"] #drawing .hello{animation:ping 4.4s ease-in-out -.11s infinite}
+[data-playing="yes"] #drawing .type{animation:tap 1.73s ease-in-out infinite}
+[data-playing="yes"] #drawing .tap{animation:ping 1.73s ease-in-out -.2s infinite}
+[data-playing="yes"] #drawing .speed{animation:run 1.2s ease-in-out infinite}
+[data-playing="yes"] #drawing .mail{animation:mail 1.2s ease-in-out infinite}
+[data-playing="yes"] #drawing .breathe{animation:breathe 2.3s ease-in-out infinite alternate}
+[data-playing="yes"] #drawing .drift{animation:drift 3.6s ease-in-out infinite}
+[data-playing="yes"] #drawing .target{animation:target 3.8s ease-in-out infinite}
+[data-playing="yes"] #drawing{animation:land .34s var(--smooth)}
+[data-playing="yes"] #actor.liked #drawing svg{animation:boop .48s ease-out}
+.liked .love{animation:hearts .96s var(--smooth) forwards}
+[data-playing="no"] .liked .love{animation:none;opacity:1}
+@keyframes blink {0%,58%,62%,100%{transform:scaleY(1)}60%{transform:scaleY(.08)}}
+@keyframes cursor {0%,91%{opacity:1}85%{opacity:.26}}
+@keyframes wave {0%,34%,100%{transform:rotate(0)}8%,22%{transform:rotate(9deg)}15%,29%{transform:rotate(-2.6deg)}}
+@keyframes pendant {0%,42%,100%{transform:rotate(0)}10%,25%{transform:rotate(13deg)}17%,33%{transform:rotate(-10deg)}}
+@keyframes tail {0%{transform:rotate(-1deg)}100%{transform:rotate(4deg)}}
+@keyframes curl {0%{transform:rotate(-2deg)}100%{transform:rotate(3deg)}}
+@keyframes chase {0%{transform:rotate(-3deg)}100%{transform:rotate(6deg)}}
+@keyframes twinkle {0%,60%,100%{transform:none}73%{transform:scale(.57) rotate(-8deg)}83%{transform:scale(1.12) rotate(4deg)}}
+@keyframes ping {0%,10%,23%,100%{opacity:1;transform:none}15%,31%,89%{opacity:.23;transform:scale(.83)}}
+@keyframes tap {0%,9%,23%,37%,51%,100%{transform:none}16%,30%,44%{transform:rotate(-10deg)}}
+@keyframes run {0%,100%{transform:none;opacity:1}50%{transform:translateX(-9px);opacity:.26}}
+@keyframes mail {0%,100%{transform:rotate(-2deg)}50%{transform:rotate(3deg)}}
+@keyframes breathe {from{transform:scaleY(.99)}to{transform:scaleY(1.055)}}
+@keyframes drift {0%,100%{transform:none}50%{transform:translate(6px,-15px)}}
+@keyframes target {0%,10%,55%,100%{transform:none}19%,31%{transform:translate(-10px,-17px)}25%{transform:translate(-7px,-11px)}}
+@keyframes land {0%{transform:translateY(7px) scale(.97)}100%{transform:none}}
+@keyframes boop {0%,100%{transform:none}26%{transform:translateY(-2%) rotate(-3deg)}58%{transform:translateY(0) rotate(1deg)}}
+@keyframes hearts {0%{opacity:0;transform:translateY(30%) scale(.3)}24%,62%{opacity:1}100%{opacity:0;transform:translateY(-44%) scale(1.15) rotate(-7deg)}}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap mast">
+    <a class="brand" href="#character" aria-label="Geju, back to Wink"></a>
+    <nav aria-label="Artwork">
+      <a href="#character" aria-current="location">Character</a>
+      <a href="#icons">App icons</a>
+      <a href="#campaigns">Campaigns</a>
+      <a href="#stickers">Stickers</a>
+    </nav>
+    <div class="tools">
+      <button class="control motion" id="motion" aria-label="Pause motion"></button>
+      <button class="control dark kit" title="Download the full set of SVGs and PNGs in one ZIP file"><i data-icon="download"></i><span>Download kit</span></button>
+    </div>
+  </div>
+</header>
+<main>
+  <section id="character" aria-labelledby="title">
+    <div class="poster">
+      <div class="wrap stage">
+        <div class="identity">
+          <h1 id="title" aria-label="Wink"></h1>
+          <h2>Geju’s terminal cat.</h2>
+          <p id="introduction" aria-live="polite"></p>
+          <div class="actions" id="poseFiles" role="group" aria-label="Download this character"></div>
+        </div>
+        <button id="actor" aria-label="Pet Wink" title="Pet Wink">
+          <span id="drawing"></span>
+          <span class="love" aria-hidden="true"></span>
+        </button>
+      </div>
+    </div>
+    <div class="wrap film">
+      <button class="control prev" aria-label="Previous pose" title="Previous pose (←)" data-pose="-1"><i data-icon="left"></i></button>
+      <div id="poses" role="group" aria-label="Character poses"></div>
+      <button class="control next" aria-label="Next pose" title="Next pose (→)" data-pose="1"><i data-icon="right"></i></button>
+    </div>
+  </section>
+  <section id="icons" class="spread" aria-labelledby="iconsTitle">
+    <div class="wrap">
+      <div class="section-title">
+        <h2 id="iconsTitle">App icons</h2>
+        <div class="palette">
+          <span id="inkName"></span>
+          <div id="inks" role="group" aria-label="Icon colors"></div>
+        </div>
+      </div>
+      <div class="worktable">
+        <div id="tiles" role="group" aria-label="Icon designs"></div>
+        <article class="inspect" aria-label="App icon preview">
+          <div class="icon-lab">
+            <button class="enlargeIcon" aria-label="Enlarge icon" title="Enlarge icon"></button>
+            <div class="calibration">
+              <h3 id="iconName"></h3>
+              <div id="sizes" aria-label="Download a small PNG"></div>
+            </div>
+          </div>
+          <p id="iconNote" aria-live="polite"></p>
+          <div class="actions" id="iconFiles" role="group" aria-label="Download this icon"></div>
+        </article>
+      </div>
+    </div>
+  </section>
+  <section id="campaigns" class="spread" aria-labelledby="campaignTitle">
+    <div class="wrap">
+      <div class="section-title">
+        <h2 id="campaignTitle">Campaigns</h2>
+        <div id="format" role="group" aria-label="Choose poster shape">
+          <button aria-pressed="true" data-square="false"><i data-icon="wide"></i>Link card</button>
+          <button aria-pressed="false" data-square="true"><i data-icon="square"></i>Square</button>
+        </div>
+      </div>
+      <div id="prints"></div>
+    </div>
+  </section>
+  <section id="stickers" class="spread" aria-labelledby="stickerTitle">
+    <div class="wrap">
+      <div class="section-title">
+        <h2 id="stickerTitle">Stickers</h2>
+        <button class="control outline" id="sheet"><i data-icon="download"></i>Print sheet</button>
+      </div>
+      <div id="cuts"></div>
+    </div>
+  </section>
+</main>
+<footer>
+  <div class="wrap">
+    <a href="#character" class="brand" aria-label="Geju, back to Wink"></a>
+    <a href="#character" class="back">Back to top<i data-icon="up"></i></a>
+  </div>
+</footer>
+<dialog id="viewer" aria-labelledby="assetName">
+  <div class="dialogTop">
+    <span id="assetNo"></span>
+    <button class="control dismiss" aria-label="Close" autofocus><i data-icon="close"></i></button>
+  </div>
+  <div class="viewerInner">
+    <button class="control prev" data-step="-1" aria-label="Previous artwork"><i data-icon="left"></i></button>
+    <div id="artwork"></div>
+    <button class="control next" data-step="1" aria-label="Next artwork"><i data-icon="right"></i></button>
+  </div>
+  <div class="dialogBottom">
+    <div><h3 id="assetName"></h3><span id="dimensions"></span></div>
+    <div class="actions" id="assetFiles"></div>
+  </div>
+</dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script>
+'use strict'
+// Wink is drawn in flat, closed shapes. Preview, small assets and print files
+// all use these primitives. The character's head is centered on a 208 × 166 grid.
+const K = '#191b1a', Y = '#f5b33d', R = '#fa7050', P = '#fff4db',
+      B = '#fffaf0', T = '#155a50', M = '#a9d5c4', V = '#df4328'
+const group = (body, transform = '', attrs = '') =>
+  '<g' + (transform ? ' transform="' + transform + '"' : '') + (attrs ? ' ' + attrs : '') + '>' + body + '</g>'
+const at = (x,y,s,body,a=0) => group(body, `translate(${x} ${y}) rotate(${a}) scale(${s})`)
+const mov = (key,body,x=0,y=0) => group(body, '', `class="${key}" style="transform-origin:${x}px ${y}px"`)
+const path = (color,d,extra='') => `<path fill="${color}" d="${d}"${extra}/>`
+const line = (color,w,d,end='round') =>
+  path('none',d,` stroke="${color}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="${end}"`)
+const rect = (color,x,y,w,h,r=0) =>
+  `<rect fill="${color}" x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}"/>`
+const oval = (color,x,y,rx,ry=rx) => `<ellipse fill="${color}" cx="${x}" cy="${y}" rx="${rx}" ry="${ry}"/>`
+const star = (x,y,s,color) => at(x,y,s,group(path(color,'M0 -25Q3 -3 21 0Q3 3 0 25Q-3 3 -21 0Q-3 -3 0 -25Z'),'','class="spark"'))
+const chevron = (color,x,y,s=1) => at(x,y,s,line(color,12,'M-9 -15L9 0 -9 15'))
+const tag = `<path fill="#cf3827" d="M29 11L96 13 98 115 31 117Z"/><g transform="translate(35 12) scale(.45 .393)"><path fill="#fff0d2" d="M27 14L38 13 39 111 28 114Z M12 35L48 34 48 45 12 46Z M27 43L35 45Q31 75 11 93L11 76Q22 62 27 43Z M36 50Q46 57 50 65L46 75Q43 69 33 62Z M74 13L86 14Q76 39 58 49L54 40Q65 29 72 13Z M72 22L111 21L110 31Q96 57 57 72L52 62Q84 50 97 32H69Z M68 33Q83 51 117 60L114 71Q78 60 61 41Z"/><path fill="#fff0d2" d="M62 74L108 73 109 111 62 112Z M73 84V101L98 100 97 84Z" fill-rule="evenodd"/></g><g transform="translate(36 62) scale(.448 .394)"><path fill="#fff0d2" d="M23 16H108V50H34Q34 94 17 111L9 102Q23 82 23 49Z M35 27V39H96V27Z" fill-rule="evenodd"/><path fill="#fff0d2" d="M31 57H112V99Q112 113 100 113H87V102H96Q100 102 100 97V68H31Z"/><path fill="#fff0d2" d="M42 75H91V105H42Z M53 85V95H80V85Z" fill-rule="evenodd"/></g>`
+function seal(x,y,s,a=-4) {
+  return at(x,y,s,group(tag,'translate(-29 -11)'),a)
+}
+function svg(w,h,art,title,view=`0 0 ${w} ${h}`) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${view}" role="img" aria-label="${title}"><title>${title}</title>${art}</svg>`
+}
+
+// The chevron stays on the viewer's left, even when the body turns.
+function expression(mood='wink',eye=Y,mouth=R) {
+  const quiet=mood==='sleep', awake=mood==='watch'
+  const lid='M-53 12Q-38 28 -23 12M23 12Q38 28 53 12'
+  const pupil=x=>mov('blink',rect(eye,x-8.5,-8,17,40,8.5),x,12)
+  let gaze=quiet?line(eye,9,lid):(awake?pupil(-38):chevron(eye,-38,12))+pupil(38)
+  return gaze + mov('cursor',rect(mouth,-14,35,28,9.5,4.75),0,40)
+}
+const headD='M-81 -13L-77 -70Q-76 -83 -66 -76L-28 -44Q0 -51 28 -45L67 -77Q77 -83 77 -70L81 -13Q103 10 103 33C103 74 55 84 0 84S-103 73 -103 33Q-103 9 -81 -13Z'
+function head(x,y,s,a=0,mood='wink',eye=Y,mouth=R,fur=K) {
+  return at(x,y,s,path(fur,headD)+expression(mood,eye,mouth),a)
+}
+function collar(x,y,s=1,a=0) {
+  return at(x,y,s,
+    path(R,'M-72 -21 Q-10 -3 73 -20L70 0Q-3 18 -70 0Z') +
+    mov('tag',oval(Y,0,13,18) + path(K,'M-9 4H-3V22H-9ZM1 4H9V11H1ZM1 15H9V22H1Z'),0,-5),a)
+}
+function paw(x,y,scale,a=0) {
+  return at(x,y,scale,
+    path(R,'M-16 7Q-9 -6 0 -6T16 7Q24 26 6 21Q0 19 -6 21Q-25 26 -16 7Z')+
+    oval(R,0,-21,6.2,8.5)+at(-17,-14,1,oval(R,0,0,5.4,7.5),-26)+at(17,-14,1,oval(R,0,0,5.4,7.5),26),a)
+}
+function rays(x,y,a=0,c=K) {
+  return at(x,y,1,line(c,6,'M0 -10L9 -34M15 1L37 -14M19 16L36 18'),a)
+}
+function envelope(x,y,s=1,a=0) {
+  return at(x,y,s,rect(V,-61,-39,122,78,6)
+    +path(R,'M-60 36L0 -12 60 36Q59 39 54 39H-55Q-59 39 -60 36Z')
+    +path(P,'M-60 -36Q-59 -39 -54 -39H54Q59 -39 60 -36L5 6Q0 10 -5 6Z')
+    +oval(Y,0,3,11)+rect(K,-5,1,10,4,1),a)
+}
+
+// Each pose is an independent transparent 480 × 420 illustration.
+function beckon() {
+  const tail=line(K,32,'M209 364C154 387 55 383 58 300C59 259 96 263 91 288')
+  const body=path(K,'M177 167C156 211 160 247 139 273C111 308 114 352 140 381H294C368 381 318 292 307 249L286 179Z')
+  const leg=path(K,'M221 264H273L284 350C310 351 315 391 294 391H237Q222 391 222 370Z')+
+    path(K,'M181 319L169 355C197 350 206 391 185 391H140Q117 391 119 364Q129 323 181 319Z')+
+    line(P,4.5,'M219 302L223 369Q223 381 232 385M175 352Q197 351 197 379M151 388Q150 382 154 377M172 388Q171 382 175 377M263 389Q261 381 265 376M284 389Q282 381 286 376')
+  const arm=path(K,'M276 200Q328 248 348 220Q361 204 362 176C356 149 375 126 398 127C425 128 440 154 431 193C417 299 349 336 277 287Z')+
+    paw(397,169,1.21,12)
+  return mov('tail',tail,163,370)+body+mov('wave',arm,310,265)+leg+
+    head(218,124,1.24,-6)+collar(234,231,1,-4)+
+    mov('gleam',star(66,166,.84,V)+star(87,134,.42,K),66,166)+
+    mov('hello',rays(405,99,-19),405,99)
+}
+
+function lookout() {
+  // The left window is one tall pane. A paw hangs over its divider.
+  const pane=rect(K,65,184,350,207,17)+rect(P,75,194,330,187,10)+
+    rect(T,87,205,173,165,6)+rect(M,271,205,122,76,6)+rect(R,271,293,122,77,6)+
+    chevron(P,127,321,.97)+rect(Y,151,332,28,8,2)+
+    line(T,7,'M291 254H340M291 234H368')+rect(P,290,332,30,8,1)
+  const tail=line(K,30,'M328 146C444 119 479 227 438 289')
+  const feet=path(K,'M146 183L144 226C143 267 203 269 203 227L204 175ZM307 168L308 195C308 230 365 231 365 195Q366 156 352 145L329 135Z')+
+    line(P,4,'M161 248L162 239M180 251L181 241M325 215L325 207M343 216L342 207')
+  return mov('curl',tail,354,145)+path(K,'M105 190Q116 123 239 123Q340 103 346 190Z')+pane+
+    head(221,114,1.06,5,'watch')+feet+mov('hello',rays(327,64,6),327,64)+
+    mov('gleam',star(57,142,.8,V),57,142)
+}
+function courier(speedColor=V) {
+  const tail=line(K,32,'M181 235C122 238 49 188 83 119C105 77 157 90 144 128')
+  const body=path(K,'M106 226C155 198 190 203 269 134Q304 132 338 220C283 273 212 265 158 302Q136 315 119 294Q86 266 106 226Z')
+  const hind=path(K,'M208 244Q200 275 168 307L115 368C92 392 51 365 79 332L103 302Q113 290 101 281Q95 275 67 274L53 273Q19 270 22 242Q26 217 61 222L104 225Q138 221 174 210Z')
+  const fore=path(K,'M243 175L351 214L434 185C469 173 482 220 445 232L343 271L276 257ZM272 209L313 266L290 314C276 349 229 336 240 302L253 272L210 247Z')
+  const toes=line(P,4,'M81 369L91 360M96 373L103 366M28 231L39 232M24 246L37 247M458 201L446 205M457 216L449 219M248 317L252 308M260 322L264 313')
+  return mov('dashTail',tail,163,227)+body+hind+fore+toes+
+    at(258,175,.91,rect(R,-57,-10,114,17,8),56)+
+    head(333,116,1.03,11)+mov('mail',envelope(303,228,1.4,11),310,169)+
+    mov('speed',line(speedColor,7,'M16 176H52M135 165H170M28 196H50')+star(215,104,.74,Y),119,187)
+}
+function build() {
+  const tail=line(K,35,'M164 352C70 382 22 288 42 242C53 218 94 219 85 252')
+  const body=path(K,'M101 359C86 306 130 213 173 163L311 189Q270 261 278 349Z')
+  const keys=rect(K,108,344,297,29,10)+rect(M,118,349,278,14,6)+rect(K,132,336,142,8,3)
+  const cover=path(K,'M250 354L292 192Q295 182 307 182H447Q463 182 457 201L416 357Q413 373 397 373H234Q228 373 230 365Z')+
+    path(M,'M242 363L302 194H447L405 358Q404 363 397 363Z')+
+    path(T,'M241 363H253L310 194H301Z')+
+    at(357,272,1,group(chevron(T,-9,-2,.88)+rect(T,9,8,24,7,2),'skewX(-14)'))
+  const arm=path(K,'M129 261Q154 284 190 296Q221 289 232 306C251 335 225 354 198 345Q146 334 133 312Z')+
+    line(P,4,'M136 314Q156 334 197 345Q229 356 237 331M225 325L227 336M212 328L214 341')
+  return mov('tail',tail,150,345)+body+head(209,131,1.17,8)+collar(195,234,.88,9)+
+    keys+mov('type',arm,145,293)+cover+
+    mov('tap',line(V,6,'M250 290L267 278M235 282L238 267'),249,290)+
+    mov('gleam',star(377,119,.84,Y)+star(400,86,.5,K),385,106)
+}
+function nap(dreamColor=K, cursor=rect(R,391,357,51,14,5)) {
+  const curl=path(K,'M68 299C-6 166 153 64 262 136Q354 141 370 224Q406 319 289 335L160 355Q97 354 68 299Z')
+  const tail=path(K,'M68 299Q112 351 186 351C241 370 374 352 421 320C450 295 423 261 396 281Q325 331 177 291Z')+
+    line(P,5,'M127 211C88 328 289 358 397 284')+
+    cursor
+  const chin=head(292,234,1.14,4,'sleep')
+  const foot=path(K,'M143 292C134 253 194 240 212 287L227 321Q174 323 143 292Z')+
+    line(P,4,'M160 288L165 278M176 297L181 287')
+  const dream=at(79,63,.68,line(dreamColor,9,'M0 0H37L0 40H39'),-10)+
+     at(136,42,1,line(dreamColor,9,'M0 0H37L0 40H39'),8)
+  return mov('breathe',curl,179,312)+chin+foot+tail+mov('drift',dream,145,80)+
+    star(395,116,.78,Y)+star(418,91,.35,V)
+}
+function pounce() {
+  const tail=line(K,32,'M346 192C356 83 475 153 441 64C430 37 391 33 391 65')
+  const body=path(K,'M143 209C228 208 237 110 319 117C387 122 386 196 390 261L401 312C412 356 355 363 338 320L317 268Q306 245 280 270Q246 320 210 326H143Z')
+  const legs=path(K,'M347 214L326 308C313 342 266 337 266 316Q266 294 282 290L301 230ZM235 225Q242 299 180 321L89 329C52 333 49 283 87 279L178 246ZM267 266Q257 355 185 357H120C76 357 84 308 121 307L184 302Z')
+  const toes=line(P,4.4,'M66 297L78 299M67 313L78 314M102 325L114 326M100 340L114 342M279 313L286 305M291 321L298 313M352 339L359 331M366 344L372 337M90 328Q98 305 126 306L158 303')
+  const light=path(V,'M25 394L39 329L80 379L53 372Z')+star(42,306,.5,K)
+  return mov('curl',tail,346,162)+body+legs+toes+
+    head(160,202,1.08,-13)+mov('target',light,53,369)+
+    mov('speed',line(V,6,'M252 120L238 91M269 106L267 72'),252,104)
+}
+const poses = [
+  {id:'hello',name:'Hello',draw:beckon,alt:'Wink raises one paw in greeting',caption:'A chevron for a wink, a cursor for a mouth.\nOne eye on every pane.'},
+  {id:'lookout',name:'Lookout',draw:lookout,alt:'Wink looks over three terminal panes',caption:'Both eyes open. One of your agents is waiting for an answer.'},
+  {id:'handoff',name:'Handoff',draw:courier,alt:'Wink runs with a sealed envelope',caption:'Two agents, one envelope. Wink carries a message between panes.'},
+  {id:'typing',name:'Typing',draw:build,alt:'Wink types at a jade laptop',caption:'The build is running. Wink is helping by stepping on the keys.'},
+  {id:'pounce',name:'Pounce',draw:pounce,alt:'Wink pounces at a moving pointer',caption:'You moved the pointer. This is now Wink’s highest priority.'},
+  {id:'catnap',name:'Catnap',draw:nap,alt:'Wink curls up with a cursor at the end of the tail',caption:'The agents are idle. Even the tail has settled into a command line.'}
+]
+
+// Both wordmarks use outlines so they keep their shape on another machine.
+function winkType(c=K,dot=V) {
+  const w=path(c,'M3 37Q0 26 12 25L49 21Q58 20 60 30L78 111L96 43Q98 35 107 35H128Q136 35 139 43L158 111L171 23Q173 14 183 15L217 19Q228 20 225 31L189 162Q186 174 174 174H144Q133 174 130 164L114 115L99 165Q96 175 85 175H55Q44 175 41 165Z')
+  const i=at(247,111,1,rect(c,-23,-59,47,122,9),3)+at(255,24,1,oval(dot,0,0,23,22),-14)
+  const n=path(c,'M285 62Q285 54 293 54L321 53Q329 52 330 60L331 68Q345 49 371 49Q418 49 418 102V165Q418 174 409 174H378Q369 174 369 165V111Q369 91 353 91Q334 91 334 115V165Q334 174 325 174H294Q285 174 285 165Z')
+  const k=path(c,'M430 22Q430 13 439 13L470 11Q479 10 479 19V94L511 56Q515 51 523 51H560Q573 51 566 61L526 106L566 163Q573 174 560 174L522 175Q514 176 510 169L484 130L479 136V166Q479 175 470 175H439Q430 175 430 167Z')
+  return w+i+n+k
+}
+function geju(c=K,dot=c,chop=true) {
+  const g=path(c,'M57 31V23H81V83C81 110 62 122 36 122Q17 122 5 114L12 96Q26 103 37 103Q56 103 56 86V83C37 102 1 90 1 56C1 19 39 11 57 31ZM26 56C26 78 57 78 57 56C57 34 26 34 26 56Z',' fill-rule="evenodd"')
+  const e=path(c,'M163 66H114C116 81 135 84 146 73L160 85Q150 97 128 97C104 97 89 82 89 59S105 20 127 20Q167 20 163 66ZM114 52H140C139 36 116 34 114 52Z',' fill-rule="evenodd"')
+  const j=rect(dot,173,-5,25,21,7)+path(c,'M173 23H198V91Q198 127 157 121V101Q173 104 173 89Z')
+  const u=path(c,'M209 23H234V63Q234 76 245 76Q258 76 258 59V23H283V95H259V87Q251 97 235 97Q209 97 209 66Z')
+  return g+e+j+u+(chop?seal(302,8,.77,0):'')
+}
+
+// The original crop is the one from the Ink studies gallery.
+const original = '<path fill="#191b1a" d="M-5 135V94 Q-4 78 10 62L13 24 Q13 16 20 21L45 43Q63 38 81 42L109 20Q115 16 115 24 L118 62Q133 76 133 98V135Z"/><path fill="none" stroke="#f5b33d" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" d="M32 69L44 79 32 89"/><rect fill="#f5b33d" x="83" y="66" width="11" height="26" rx="5.5"/><rect fill="#f87554" x="54" y="94" width="18" height="6" rx="3"/>'
+const smallOriginal = '<path fill="#191b1a" d="M-5 135V94 Q-4 78 10 62L13 24 Q13 16 20 21L45 43Q63 38 81 42L109 20Q115 16 115 24 L118 62Q133 76 133 98V135Z"/><path fill="none" stroke="#f5b33d" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" d="M31 67L44 78 31 89"/><rect fill="#f5b33d" x="82" y="64" width="13" height="28" rx="6.5"/><rect fill="#ff8c65" x="52" y="96" width="24" height="8" rx="2"/>'
+const inks=[
+  {id:'gold',name:'Marigold',bg:Y,fur:K,eye:Y,mouth:'#f87554',paper:P,trim:V},
+  {id:'seal',name:'Cinnabar',bg:V,fur:K,eye:P,mouth:'#ff8767',paper:P,trim:'#ffc484'},
+  {id:'rice',name:'Rice paper',bg:P,fur:K,eye:P,mouth:'#f86a47',paper:'#91bfa9',trim:V},
+  {id:'mint',name:'Jade',bg:M,fur:'#103934',eye:'#fff3d2',mouth:'#ff8662',paper:P,trim:'#e94b30'},
+  {id:'night',name:'Midnight',bg:'#1b2633',fur:'#fff1cf',eye:'#19212c',mouth:V,paper:Y,trim:'#f36f47'}
+]
+const icons=[
+  {id:'classic',name:'Classic',note:'The original crop. At 16 px the eye gets wider and the cursor snaps to a full pixel.'},
+  {id:'split',name:'Split',note:'The campaign in miniature. Each eye has a pane, and the cursor gets its own place below.'},
+  {id:'wave',name:'High five',note:'The raised paw echoes the greeting. At 16 px the toe pads merge into a single spot.'},
+  {id:'turn',name:'Head tilt',note:'One ear slips out of the frame, as if Wink just spotted the pointer.'},
+  {id:'tag',name:'Lucky',note:'The split view lives on a brass tag. A plain dot takes its place at small sizes.'},
+  {id:'byte',name:'Byte',note:'A cat built on a 16 × 16 grid. Each step in the outline lands on a whole pixel.'},
+  {id:'pane',name:'On call',note:'Two paws hang over the front of a terminal window. The blank corner holds a cursor.'},
+  {id:'moon',name:'Moonrise',note:'A round moon behind the ears brings a little of the landscape sketches into the portrait.'},
+  {id:'mail',name:'Inbox',note:'A little courier peeks out of the agent inbox. The V of the flap points to the seal.'},
+  {id:'key',name:'Keycap',note:'A single key for a whole workspace. The strip underneath gives the key just enough depth.'},
+  {id:'charm',name:'Charm',note:'A nod to paper decorations on a door. A star and cursor frame the portrait.'},
+  {id:'stamp',name:'Chop',note:'The ears and cheeks form the border of a carved seal. The open corners make room for the eyes.'}
+]
+function tileArt(id,ink,tiny) {
+  const {bg,fur:f,eye:e,mouth:m,paper,trim}=ink
+  const smile=(x,y,size,a=0) => at(x,y,size,
+    (tiny ? line(e,15,'M-48 -4L-29 12 -48 28')+rect(e,27,-10,21,44,9.5)+rect(m,-17,38,34,12,5)
+          : expression('wink',e,m)),a)
+  const mug=(x,y,s,a=0) => at(x,y,s,path(f,headD)+smile(0,0,1),a)
+  let art=''
+  switch(id) {
+    case 'classic':
+      art=(tiny?smallOriginal:original).replace(/#[a-f0-9]{6}/gi,c=>
+        c===Y?e:c===K?f:tiny&&bg===Y?'#ff8c65':m)
+      break
+    case 'wave':
+      art=path(f,'M-6 141V93L57 60L91 116V140Z')+mug(41,71,.537,-9)+
+        at(110,89,1,rect(f,-16,-21,34,72,17)+(tiny?
+          oval(m,0,1,7):paw(1,-2,.51)),10)
+      break
+    case 'split': {
+      const splitX=tiny?56:60
+      const splitY=tiny?88:87
+      const gap=tiny?8:6
+      art=rect(paper,0,0,splitX,128)+rect(ink.id==='gold'?M:paper,splitX+gap,0,65,splitY)+
+        path(f,`M0 131V78Q2 69 9 62L13 17Q13 12 19 17L44 39Q53 36 ${splitX} 36V131Z`)+
+        path(f,`M${splitX+gap} ${splitY}V36Q75 35 85 38L109 16Q115 11 115 18L119 61Q126 68 128 78V${splitY}Z`)+
+        line(e,tiny?10:8,'M24 53L37 64 24 75')+rect(e,89,50,tiny?13:11,28,6)+
+        rect(f,splitX+gap,splitY+gap,66,46)+rect(m,81,tiny?104:106,tiny?31:29,tiny?9:7,4)
+      break
+    }
+    case 'mail':
+      art=rect(paper,0,64,128,68,5)+mug(64,50,.492)+
+        path(trim,'M0 66L64 102L128 66V135H0Z')+path(paper,'M-2 130L64 92L130 130Z')+
+        oval(f,64,99,11)+(tiny?'':rect(e,58,97,12,4,2))
+      break
+    case 'key':
+      art=rect(f,8,9,112,110,21)+rect(trim,14,17,100,94,15)+rect(paper,14,14,100,86,15)+
+        mug(64,53,.42)
+      break
+    case 'charm':
+      art=path(f,'M62 3Q64 1 66 3L125 62Q127 64 125 66L66 125Q64 127 62 125L3 66Q1 64 3 62Z')+
+        head(64,64,.341,0,'wink',f,f,e)+star(64,27,.25,m)+rect(m,56,99,16,6,1)
+      break
+    case 'turn':
+      art=at(76,67,.808,path(f,headD),-20)+smile(69,65,.812,-20)
+      break
+    case 'tag':
+      art=path(f,'M6 145L30 80H98L122 145Z')+
+         mug(64,51,.555)+path(m,'M26 90Q64 102 102 90L106 101Q64 113 22 101Z')+
+         oval(e,64,110,12)+(tiny?'':path(f,'M58 104H62V116H58ZM65 104H70V109H65ZM65 111H70V116H65Z'))
+      break
+    case 'byte':
+      art=group(path(f,'M0 16V9H1V3H2V2H3V3H4V4H5V5H11V4H12V3H13V2H14V3H15V9H16V16Z')+
+        path(e,'M3 8H4V9H5V10H6V11H5V12H4V13H3V11H4V10H3ZM10 8H12V12H10Z')+
+        rect(m,7,13,3,1),'scale(8)')
+      break
+    case 'pane':
+      art=mug(54,57,.503,6)+rect(f,0,86,128,60)+
+        rect(paper,-1,86,130,44)+rect(f,24,74,20,27,10)+rect(f,87,73,20,23,10)+
+        (tiny?'':line(paper,1.8,'M30 99V95M36 100V96M94 94V91M100 94V91'))+
+        rect(f,90,108,23,7,1)
+      break
+    case 'moon':
+      art=oval(paper,64,65,53)+
+        path(f,'M-2 103Q20 87 60 92T130 89V133H-3Z')+
+        mug(62,85,.515,-3)+star(102,33,.4,trim)
+      break
+    case 'stamp':
+      art=path(f,'M12 98L13 18Q14 12 21 16L42 31H85L106 15Q114 11 114 20L117 96Q118 111 105 112L26 114Q10 114 12 98Z')+
+          path(e,'M21 63L22 31L39 41L89 40L106 30L107 62L99 62V44L91 49L38 50L29 44V63ZM21 84H29V96L98 95L99 83H107V103L21 105Z')+
+          path(e,'M38 61L45 55L60 69L44 83L38 77L47 69ZM77 56H87V81H77Z')+rect(m,56,83,16,7)
+      break
+  }
+  return rect(bg,0,0,128,128)+art
+}
+function tile(id,ink,pixels=1024,full=false) {
+  const crop=full?'':'<defs><clipPath id="app"><rect width="128" height="128" rx="29"/></clipPath></defs>'
+  return svg(pixels,pixels,crop + group(tileArt(id,ink,pixels<=32),'',full?'':'clip-path="url(#app)"'),
+    'Geju Wink · '+icons.find(v=>v.id===id).name+' · '+ink.name, '0 0 128 128')
+}
+
+// The campaign is composed twice, including the typesetting and crops. A square
+// uses the same characters as a link card, without shrinking its headline.
+function lines(copy,x,y,size,c,weight=700,tracking=-.065,leading=1,anchor='start') {
+  const text=copy.map((s,i)=>`<text x="${x}" y="${y+i*size*leading}">${s}</text>`).join('')
+  return `<g font-family="Helvetica Neue,Arial,Helvetica,sans-serif" font-size="${size}" font-weight="${weight}" letter-spacing="${size*tracking}" fill="${c}" text-anchor="${anchor}">${text}</g>`
+}
+const campaigns=[
+  {id:'pane',name:'One eye on every pane.',story:'A terminal for parallel coding agents.',alt:'Wink peers through three split panes.'},
+  {id:'mail',name:'Pass it on.',story:'Send a message from one agent to another.',alt:'A running cat delivers an agent’s message.'},
+  {id:'memory',name:'Pick up where you left off.',story:'Your agents can recall earlier work.',alt:'Wink curls up inside a moon gate.'},
+  {id:'herd',name:'Herding cats?',story:'Run your coding agents in one terminal.',alt:'A crowd of curious cats peers around a headline.'}
+]
+function panesPoster() {
+  const split='<defs><clipPath id="splits"><rect width="230" height="466" rx="19"/><rect x="247" width="235" height="348" rx="19"/><rect x="247" y="365" width="235" height="101" rx="19"/></clipPath></defs>'
+  return split+group(rect(P,0,0,482,466)+rect(M,247,0,235,348)+rect(K,247,365,235,101)+
+    path(K,'M-10 330H500V481H-10Z')+
+    at(237,233,2.46,path(K,headD)+chevron(Y,-38,12)+rect(Y,29.5,-8,17,40,8.5))+rect(R,297,400,112,27,10),'','clip-path="url(#splits)"')+
+    star(187,57,1.05,V)+star(152,80,.52,V)
+}
+function sendPoster(square) {
+  const trail=path('none',square?'M-300 361C41 125 -366 92 -247 288C-148 450 -75 69 70 171':
+    'M43 496C40 455 -49 402 -35 363C-10 295 68 335 43 386C5 437 -66 363 18 289',
+    ' stroke="'+P+'" stroke-width="4" stroke-dasharray="7 13" stroke-linecap="round"')
+  return trail+oval('#b6dec8',248,206,201)+courier(Y)+star(464,83,1.1,Y)+star(448,55,.45,Y)
+}
+function restPoster() {
+  const sky=oval('#254b4c',236,192,224)+oval('#37615b',236,192,205)
+  const moon=oval('#f6b859',302,88,66)
+  const ridge=path('#a5c9ac','M22 179Q99 103 168 139T319 142Q391 109 447 157L427 258L335 328L163 301L51 252Z')
+  const stars=star(213,36,.58,P)+star(356,92,.44,P)
+  return '<defs><clipPath id="gate"><circle cx="236" cy="192" r="205"/></clipPath></defs>'+sky+moon+
+    group(ridge,'','clip-path="url(#gate)"')+stars+
+    nap(P,rect(R,280,367,51,12,4))
+}
+function crowd(w,h,sq) {
+  const a=sq?1.04:1.055
+  return at(w/2,h-(sq?39:0),a,head(-409,-83,1.92,17,'watch',P,R,T)+
+    head(-128,-88,1.82,-7)+head(149,-85,1.61,5,'watch',K,V,P)+
+    head(424,-109,1.97,-18,'wink',P,R,T))+
+    head(w-83,sq?113:70,sq?2.16:1.4,166,'wink',Y,R,K)+
+    head(sq?52:31,sq?273:227,sq?1.23:1.06,71,'wink',K,V,P)+
+    (sq?head(442,63,1.74,193,'watch',P,R,T):'')
+}
+function poster(c,sq=false) {
+  const w=sq?1080:1200,h=sq?1080:630
+  const brand=(ink=K)=>at(59,52,.425,geju(ink))
+  const title=(words,y,size,ink=K)=>lines(words,55,y,size,ink,700,-.044,.97)
+  const sub=(y,color=K,center=false)=>lines([c.story],center?w/2:61,y,sq?31:26,color,500,-.028,1,center?'middle':'start')
+  let art=''
+  switch(c.id) {
+    case 'pane':
+      art=rect(Y,0,0,w,h)+brand()+title(['One eye on','every pane.'],sq?238:289,sq?126:102)+sub(sq?431:550)+
+        (sq?at(231,507,1.165,panesPoster(),-3):at(652,90,1.045,panesPoster(),-3))
+      break
+    case 'mail':
+      art=rect(T,0,0,w,h)+brand(P)+title(['Pass it on.'],sq?283:340,sq?175:117,P)+sub(sq?371:551,P)+
+        (sq?at(186,464,1.38,sendPoster(true)):at(635,112,1.126,sendPoster(false)))
+      break
+    case 'memory':
+      art=rect('#152d34',0,0,w,h)+brand(P)+
+        title(['Pick up where','you left off.'],sq?236:289,sq?123:91,P)+sub(sq?433:552,M)+
+        (sq?at(255,530,1.19,restPoster()):at(643,134,1.106,restPoster()))
+      break
+    case 'herd':
+      art=rect('#f47753',0,0,w,h)+brand()+
+        lines(['Herding cats?'],w/2,sq?529:290,sq?133:130,K,700,-.043,1,'middle')+
+        sub(sq?602:347,K,true)+crowd(w,h,sq)
+      break
+  }
+  return svg(w,h,art,'geju · '+c.name+' '+c.alt)
+}
+
+// White offsets are real paths, so each sticker can leave its page.
+const cut=(d,w=20)=>path('#ffffff',d,` stroke="#ffffff" stroke-width="${w}" stroke-linejoin="round"`)
+function faceSticker() {
+  return at(180,147,1.4,cut(headD,16)+path(K,headD)+expression())
+}
+function escapeSticker() {
+  const d='M59 146Q59 118 87 118H273Q301 118 301 146V245Q301 274 276 274H84Q59 274 59 245Z'
+  return at(176,78,.735,cut(headD,26))+cut(d)+head(176,78,.735)+path(K,d)+
+    rect(Y,67,128,226,138,18)+rect(P,75,128,210,112,15)+
+    lines(['esc'],180,215,71,K,700,-.046,1,'middle')+
+    path(K,'M102 115V139C102 172 143 172 143 138V107L108 103Q102 106 102 115ZM221 112V132C221 161 261 161 261 133Q261 109 242 105Z')+
+    line(P,3.5,'M116 160V154M128 161V155M235 152V146M247 152V146')
+}
+function fortuneSticker() {
+  const diamond='M166 23Q180 9 194 23L309 137Q322 150 309 163L194 277Q180 291 166 277L51 163Q38 150 51 137Z'
+
+  return cut(diamond)+path(V,diamond)+
+    at(180,150,.88,line(P,6,'M0 -133L133 0 0 133 -133 0Z'))+
+    head(180,140,.658,0,'wink',V,V,P)+
+    star(180,69,.59,Y)+star(89,148,.38,P)+star(271,148,.38,P)+
+    at(181,221,.418,group(tag,'translate(-64 -64)').replaceAll('#cf3827',V))
+}
+function craneSticker() {
+  const ridge=path(V,'M23 134L124 149L239 235L169 245Z')+
+    path('#ff966c','M23 134L177 194L240 235L164 257Z')+
+    path(V,'M86 118L204 168L160 206Z')+
+    path(R,'M71 98L159 150L238 176L306 80L278 179L239 235L172 226Z')+
+    path(Y,'M71 98L197 170L239 235Z')+path('#ffd57c','M197 170L306 80L239 235Z')+
+    path(K,'M306 80L340 127L295 111Z')
+  return cut('M23 134L96 136 71 98 161 132 238 138 306 80 340 127 300 114 278 179 239 235 164 257Z')+
+    at(177,83,.762,cut(headD,30),4)+rect(K,124,98,113,79,16)+head(177,83,.762,4)+ridge+
+    at(177,162,1,rect(K,-12,-14,24,31,13),17)+
+    at(235,143,1,rect(K,-10,-15,20,27,10),-25)
+}
+function brandSticker() {
+  const d='M21 138Q21 116 43 116H317Q339 116 339 138V242Q339 264 317 264H43Q21 264 21 242Z'
+  return at(180,77,.728,cut(headD,29))+cut(d)+head(180,77,.728)+
+    path(T,d)+at(46,145,.75,geju(P,Y))+
+    path(K,'M103 116Q104 95 125 95Q144 95 144 121C144 146 103 147 103 116ZM219 116Q220 95 241 95Q260 95 260 121C260 146 219 147 219 116Z')+
+    line(P,3,'M117 137V131M128 137V131M233 137V131M244 137V131')
+}
+function nightSticker() {
+  return oval('#fff',180,150,142)+oval('#1d4148',180,150,131)+oval(Y,214,102,55)+
+    at(42,32,.566,nap(P,''))+
+    star(180,60,.43,P)+star(269,82,.33,P)+star(109,228,.36,P)+rect(R,162,249,35,8,4)
+}
+const stickers=[
+  {id:'face',name:'Wink',draw:faceSticker},
+  {id:'esc',name:'Escape',draw:escapeSticker},
+  {id:'charm',name:'Good luck',draw:fortuneSticker},
+  {id:'crane',name:'Paper flight',draw:craneSticker},
+  {id:'name',name:'Geju',draw:brandSticker},
+  {id:'night',name:'Night shift',draw:nightSticker}
+]
+
+// Each preview is built from the same artwork as the corresponding export.
+const asset = (name,slug,w,h,source)=>({name,slug,w,h,source})
+const dataURL = source=>'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(source)
+const img = (source, alt='')=>`<img src="${dataURL(source)}" alt="${alt}">`
+function poseAsset(p) {
+  return asset(p.name,'wink-'+p.id,1920,1680,svg(1920,1680,p.draw(),p.alt,'0 0 480 420'))
+}
+function loopAsset(p) {
+  // A script-free loop, including just the movements used in this drawing.
+  // It works as an image on its own and respects the viewer's motion setting.
+  const drawing=p.draw()
+  const rootId='wink-'+p.id
+  let frames='',rules=''
+  const motionRules=Array.from(document.getElementById('poseMotion').sheet.cssRules)
+  for(const rule of motionRules) {
+    const selector=rule.selectorText
+    if(!selector?.includes('#drawing .')) continue
+    const part=selector.split('#drawing .')[1]
+    if(!drawing.includes('class="'+part+'"')) continue
+    const key=rule.style.animationName
+    const sequence=motionRules.find(r=>r.name===key)
+    if(!sequence) continue
+    frames+=sequence.cssText.replace('@keyframes '+key,'@keyframes '+rootId+'-'+key)+'\\n'
+    rules+='#'+rootId+' .'+part+'{'+rule.style.cssText.replace(key,rootId+'-'+key)+'}\\n'
+  }
+  const css='<style>'+frames+'@media (prefers-reduced-motion: no-preference){'+rules+'}</style>'
+  const content=css+group(drawing,'','id="'+rootId+'"')
+  return asset(p.name+' loop',rootId+'-animated',960,840,svg(960,840,content,p.alt,'0 0 480 420'))
+}
+function stickerAsset(s) {
+  return asset(s.name,'wink-'+s.id,1440,1200,svg(1440,1200,s.draw(),s.name,'0 0 360 300'))
+}
+function iconAsset(item,color,size=1024,full=false) {
+  const slug='wink-'+item.id+'-'+color.id+(full?'-square':'')+(size===1024?'':'-'+size)
+  return asset(item.name+' · '+color.name,slug,size,size,tile(item.id,color,size,full))
+}
+function campaignAsset(c,sq) {
+  return asset(c.name,'geju-'+c.id+(sq?'-square':'-link'),sq?1080:1200,sq?1080:630,poster(c,sq))
+}
+function marks() {
+  return [
+    asset('Wink','wink',1710,540,svg(1710,540,winkType(),'Wink','0 0 570 180')),
+    asset('Geju','geju',1450,530,svg(1450,530,geju(),'Geju','-2 -7 362.5 132.5')),
+    asset('Geju on dark','geju-light',1450,530,svg(1450,530,geju(P),'Geju','-2 -7 362.5 132.5'))
+  ]
+}
+function printAsset() {
+  // A4 sticker sheet, 300 pixels per inch at its intended print size.
+  const backing=rect('#bbdcd0',0,0,1240,1754)+at(76,63,.66,geju())+
+    at(895,62,.47,winkType())+line(T,2,'M77 190H1163')
+  const sheet=stickers.map((s,i)=>at(61+572*(i%2),231+497*Math.floor(i/2),1.52,s.draw())).join('')
+  return asset('Sticker sheet','wink-stickers-a4',2480,3508,svg(2480,3508,backing+sheet,'Geju · Wink stickers','0 0 1240 1754'))
+}
+async function raster(item) {
+  const picture=new Image()
+  picture.src=dataURL(item.source)
+  await picture.decode()
+  const canvas=document.createElement('canvas')
+  canvas.width=item.w
+  canvas.height=item.h
+  const pen=canvas.getContext('2d')
+  if(!pen) throw Error('Could not create a canvas')
+  pen.drawImage(picture,0,0,item.w,item.h)
+  const result=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'))
+  canvas.width=canvas.height=1
+  if(!result) throw Error('PNG rendering failed')
+  return result
+}
+function download(blob,name) {
+  const a=document.createElement('a')
+  a.href=URL.createObjectURL(blob)
+  a.download=name
+  document.body.append(a)
+  a.click()
+  a.remove()
+  setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+}
+async function save(item,type) {
+  try {
+    const file=type==='svg'?new Blob([item.source],{type:'image/svg+xml;charset=utf-8'}):await raster(item)
+    download(file,item.slug+'.'+type)
+    notify(item.slug+'.'+type)
+  } catch(e) {
+    console.error(e)
+    notify('Export failed. Try another format.')
+  }
+}
+
+
+// ZIP "store" mode keeps the offline page independent of external libraries.
+// Write headers with explicit little-endian integer widths.
+function archive(files) {
+  const encoder=new TextEncoder()
+  const table=Uint32Array.from({length:256},(_,i)=>{
+    for(let bit=0;bit<8;bit++) i=(i>>>1)^((i&1)?0xedb88320:0)
+    return i
+  })
+  function checksum(bytes) {
+    let sum=0xffffffff
+    for(const byte of bytes) sum=(sum>>>8)^table[(sum^byte)&255]
+    return ~sum
+  }
+  const u16=n=>[n&255,(n>>>8)&255]
+  const u32=n=>[...u16(n),...u16(n>>>16)]
+  const data=[],dir=[]
+  let offset=0,dirSize=0
+  const date=new Date()
+  const day=(date.getFullYear()-1980)*512+(date.getMonth()+1)*32+date.getDate()
+  const time=date.getHours()*2048+date.getMinutes()*32+(date.getSeconds()>>1)
+  for(const [path,bytes] of files) {
+    const file=encoder.encode('Wink/'+path)
+    const meta=[...u16(20),...u16(0x0800),...u16(0),...u16(time),...u16(day),
+      ...u32(checksum(bytes)),...u32(bytes.length),...u32(bytes.length),...u16(file.length),0,0]
+    const local=new Uint8Array([80,75,3,4,...meta])
+    const record=new Uint8Array([80,75,1,2,20,0,...meta,0,0,0,0,0,0,0,0,0,0,...u32(offset)])
+    data.push(local,file,bytes)
+    dir.push(record,file)
+    offset+=local.length+file.length+bytes.length
+    dirSize+=record.length+file.length
+  }
+  const end=new Uint8Array([80,75,5,6,0,0,0,0,...u16(files.length),...u16(files.length),
+                           ...u32(dirSize),...u32(offset),0,0])
+  return new Blob([...data,...dir,end],{type:'application/zip'})
+}
+function kitList() {
+  const list=[]
+  const include=(folder,item,formats=['svg','png'])=>list.push({folder,item,formats})
+  marks().forEach(a=>include('Marks',a))
+  poses.forEach(p=>include('Character',poseAsset(p)))
+  poses.forEach(p=>include('Motion',loopAsset(p),['svg']))
+  stickers.forEach(s=>include('Stickers',stickerAsset(s)))
+  include('Stickers',printAsset())
+  for(const c of campaigns) for(const square of [false,true]) {
+    include('Campaigns',campaignAsset(c,square))
+  }
+  for(const ink of inks) for(const item of icons) {
+    const dir='Icons/'+ink.id
+    include(dir,iconAsset(item,ink))
+    include(dir+'/square',iconAsset(item,ink,1024,true),['svg'])
+    for(const size of [16,32,64]) include(dir+'/small',iconAsset(item,ink,size),['png'])
+  }
+  return list
+}
+async function makeKit(progress) {
+  const encode=text=>new TextEncoder().encode(text)
+  const notes=`Geju / Wink
+
+Character   Six transparent illustrations, including a split-view collar tag.
+Motion      Script-free SVG loops. On the web, load one as an image.
+            Reduced motion users see a still version.
+Icons       Twelve designs in five colorways. Classic in gold comes from Ink studies.
+            Use the small PNGs at their native pixel sizes for the simplified details.
+            Square SVGs leave the corners unmasked for platform-specific tooling.
+Campaigns   Link cards are 1200 × 630. Square posts are 1080 × 1080.
+            The SVG text uses Helvetica Neue with a fallback to Arial or sans-serif.
+            Use the PNGs to keep the exact appearance rendered on this Mac.
+Stickers    Transparent individual artwork with a white margin, plus a tinted A4 sheet.
+            Fit the PNG sheet to A4 at 300 ppi. These are illustrations without machine cut lines.
+Marks       Both wordmarks are outlined. The light version of geju is for a dark background.
+
+These studies don't change the Geju app icon or website.
+`
+  const files=[['Readme.txt',encode(notes)]]
+  const list=kitList()
+  for(const [n,{folder,item,formats}] of list.entries()) {
+    for(const type of formats) {
+      const bytes=type==='svg'?encode(item.source):new Uint8Array(await (await raster(item)).arrayBuffer())
+      files.push([folder+'/'+item.slug+'.'+type,bytes])
+    }
+    progress((n+1)/list.length)
+  }
+  return archive(files)
+}
+
+
+const $=s=>document.querySelector(s)
+const $$=s=>Array.from(document.querySelectorAll(s))
+const root=document.documentElement
+const names={left:'M15 5L8 12 15 19',right:'M9 5L16 12 9 19',up:'M5 11L12 4 19 11M12 4V20',
+  pause:'M8 5V19M16 5V19',play:'M7 4L20 12 7 20Z',close:'M6 6L18 18M18 6L6 18',
+  wide:'M2.5 5.5H21.5V18.5H2.5Z',square:'M4 4H20V20H4Z',
+  expand:'M14 4H20V10M20 4L13 11M4 14V20H10M4 20L11 13',
+  download:'M12 3V15M6.5 9.5L12 15 17.5 9.5M4 15V20H20V15'}
+const glyph=id=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="${id==='play'?'currentColor':'none'}" stroke="currentColor" stroke-width="${id==='pause'?3.5:1.85}" stroke-linecap="round" stroke-linejoin="round" d="${names[id]}"/></svg>`
+const control=id=>'<i>'+glyph(id)+'</i>'
+const index=(n,len)=>(n+len)%len
+const pressed=(b,on)=>b.setAttribute('aria-pressed',String(on))
+const pad=n=>String(n).padStart(2,'0')
+const dialog=$('#viewer')
+let poseIndex=0,markIndex=0,inkIndex=0,square=false
+let active='character',slide=0,kind=''
+let noticeTimer,petTimer
+function notify(message) {
+  if(dialog.open) {
+    clearTimeout(noticeTimer)
+    const details=$('#dimensions')
+    const original=details.dataset.dim
+    details.textContent=message
+    noticeTimer=setTimeout(()=>{if(details.textContent===message) details.textContent=original},2400)
+    return
+  }
+  clearTimeout(noticeTimer)
+  $('#toast').textContent=message
+  $('#toast').classList.add('show')
+  noticeTimer=setTimeout(()=>$('#toast').classList.remove('show'),2500)
+}
+function files(node,item,withSize=false) {
+  node.replaceChildren()
+  for(const type of ['svg','png']) {
+    const button=document.createElement('button')
+    button.className='control '+(type==='svg'||node.id==='poseFiles'?'outline':'dark')
+    const format=type.toUpperCase()
+    button.innerHTML=control('download')+format+(withSize&&type==='png'?' · 1024':'')
+    button.title=item.name+' · '+(type==='png'?item.w+' × '+item.h+' ':'')+format
+    button.setAttribute('aria-label','Download '+button.title)
+    button.addEventListener('click',()=>save(item,type))
+    node.append(button)
+  }
+}
+const prefersStill=matchMedia('(prefers-reduced-motion: reduce)')
+function motion(play) {
+  root.dataset.playing=play?'yes':'no'
+  const button=$('#motion')
+  button.innerHTML=control(play?'pause':'play')
+  button.title=play?'Pause motion':'Play motion'
+  button.setAttribute('aria-label',button.title)
+}
+function setPose(n) {
+  poseIndex=index(n,poses.length)
+  const p=poses[poseIndex]
+  $$('.pose').forEach((b,i)=>pressed(b,i===poseIndex))
+  const actor=$('#actor')
+  actor.setAttribute('aria-label',p.alt+'. Pet Wink')
+  actor.classList.remove('liked')
+  $('#drawing').innerHTML=svg(480,420,p.draw(),p.alt)
+  $('#introduction').textContent=p.caption
+  const target=$('#poseFiles')
+  files(target,poseAsset(p))
+  const loop=document.createElement('button')
+  loop.className='control dark animated'
+  loop.innerHTML=control('download')+'Animated SVG'
+  loop.title='Download '+p.name+' as a looping SVG'
+  loop.onclick=()=>save(loopAsset(p),'svg')
+  target.append(loop)
+}
+function setMark(n) {
+  markIndex=index(n,icons.length)
+  const color=inks[inkIndex],item=icons[markIndex]
+  $$('.option').forEach((b,i)=>pressed(b,i===markIndex))
+  const art=iconAsset(item,color)
+  $('.enlargeIcon').innerHTML=img(art.source)
+  $('#iconName').textContent=item.name
+  $('#iconNote').textContent=item.note
+  $('#sizes').replaceChildren()
+  for(const size of [16,32,64]) {
+    const tiny=iconAsset(item,color,size)
+    const b=document.createElement('button')
+    b.title='Download '+size+' × '+size+' PNG'
+    b.setAttribute('aria-label',b.title)
+    const sample=`<span><img width="${size}" height="${size}" style="width:${size}px" src="${dataURL(tiny.source)}" alt=""></span>`
+    b.innerHTML=sample+sample+size+' px'
+    b.onclick=()=>save(tiny,'png')
+    $('#sizes').append(b)
+  }
+  files($('#iconFiles'),art,true)
+}
+function setInk(n) {
+  inkIndex=index(n,inks.length)
+  const color=inks[inkIndex]
+  $$('#inks button').forEach((b,i)=>pressed(b,i===inkIndex))
+  $('#inkName').textContent=color.name
+  $$('.option').forEach((b,i)=>{
+    b.innerHTML=img(tile(icons[i].id,color,288))+'<span>'+icons[i].name+'</span>'
+  })
+  setMark(markIndex)
+}
+function setShape(isSquare) {
+  square=isSquare
+  $$('[data-square]').forEach(b=>pressed(b,(b.dataset.square==='true')===square))
+  $$('.preview').forEach((b,i)=>{
+    const c=campaigns[i]
+    b.innerHTML=img(poster(c,square),c.name+' '+c.alt)+'<span class="zoom">'+control('expand')+'</span>'
+    b.setAttribute('aria-label','View '+c.name+' '+(square?'1080 × 1080':'1200 × 630'))
+  })
+}
+function show(which,n) {
+  kind=which
+  const collection=kind==='sticker'?stickers:kind==='icon'?icons:campaigns
+  slide=index(n,collection.length)
+  const choice=collection[slide]
+  let art
+  if(kind==='icon') {
+    setMark(slide)
+    art=iconAsset(choice,inks[inkIndex])
+  } else if(kind==='sticker') {
+    art=stickerAsset(choice)
+  } else {
+    art=campaignAsset(choice,square)
+  }
+  dialog.dataset.kind=kind
+  $('#assetName').textContent=art.name
+  $('#assetNo').textContent=pad(slide+1)+' / '+pad(collection.length)
+  $('#dimensions').dataset.dim=$('#dimensions').textContent=art.w+' × '+art.h+' px'
+  $('#artwork').innerHTML=img(art.source,art.name)
+  files($('#assetFiles'),art)
+  if(!dialog.open) dialog.showModal()
+}
+function navigate() {
+  const threshold=$('header').offsetHeight+Math.min(170,innerHeight*.22)
+  const sections=$$('main>section')
+  active=sections.filter(section=>section.getBoundingClientRect().top<=threshold).at(-1)?.id||'character'
+  if(Math.ceil(window.scrollY+innerHeight)>=document.documentElement.scrollHeight-2) active='stickers'
+  for(const a of $$('nav a')) {
+    if(a.hash==='#'+active) a.setAttribute('aria-current','location')
+    else a.removeAttribute('aria-current')
+  }
+}
+function reveal(node) {
+  if(innerWidth>820) return
+  const bounds=node.getBoundingClientRect()
+  if(bounds.top<$('header').offsetHeight || bounds.bottom>innerHeight) {
+    node.scrollIntoView({block:'nearest'})
+  }
+}
+function init() {
+  $$('[data-icon]').forEach(el=>el.innerHTML=glyph(el.dataset.icon))
+  $('header .brand').innerHTML=svg(363,133,geju(),'Geju','-2 -7 363 133')
+  $('footer .brand').innerHTML=svg(363,133,geju(P),'Geju','-2 -7 363 133')
+  $('#title').innerHTML=svg(570,180,winkType(),'Wink')
+  $('#favicon').href=dataURL(tile('classic',inks[0],32))
+  $('.love').innerHTML=svg(100,107,at(46,53,.9,path(V,'M0 39L-33 7C-62 -19 -24 -55 0 -27C26 -55 62 -19 33 7Z'),-16)+star(86,18,.55,K)+star(11,72,.37,P),'Hearts')
+  $('#actor').addEventListener('click',()=>{
+    clearTimeout(petTimer)
+    const actor=$('#actor')
+    actor.classList.remove('liked')
+    void actor.offsetWidth
+    actor.classList.add('liked')
+    petTimer=setTimeout(()=>actor.classList.remove('liked'),980)
+  })
+  motion(!prefersStill.matches)
+  prefersStill.addEventListener('change',e=>motion(!e.matches))
+  $('#motion').onclick=()=>motion(root.dataset.playing!=='yes')
+  $('#poses').innerHTML=poses.map(p=>`<button class="pose" aria-label="${p.name}">${svg(480,420,p.draw(),p.alt)}<span>${p.name}</span></button>`).join('')
+  $$('.pose').forEach((b,i)=>b.onclick=()=>{setPose(i); reveal($('#actor'))})
+  $$('[data-pose]').forEach(b=>b.onclick=()=>setPose(poseIndex+Number(b.dataset.pose)))
+  setPose(0)
+  $('#inks').innerHTML=inks.map(c=>`<button title="${c.name}" aria-label="${c.name}" style="--chip:${c.bg}"></button>`).join('')
+  $$('#inks button').forEach((b,i)=>b.onclick=()=>setInk(i))
+  $('#tiles').innerHTML=icons.map(()=>'<button class="option"></button>').join('')
+  $$('.option').forEach((b,i)=>b.onclick=()=>{setMark(i); reveal($('.inspect'))})
+  $('.enlargeIcon').onclick=()=>show('icon',markIndex)
+  setInk(0)
+  $('#prints').innerHTML=campaigns.map(()=>'<button class="preview"></button>').join('')
+  $$('.preview').forEach((b,i)=>b.onclick=()=>show('campaign',i))
+  $$('[data-square]').forEach(b=>b.onclick=()=>setShape(b.dataset.square==='true'))
+  setShape(false)
+  $('#cuts').innerHTML=stickers.map((s,i)=>`<button class="sticker" style="--tilt:${[-8,6,5,6,-5,5][i]}deg" title="${s.name}">${img(stickerAsset(s).source,s.name)}</button>`).join('')
+  $$('.sticker').forEach((b,i)=>b.onclick=()=>show('sticker',i))
+  $('#sheet').onclick=()=>save(printAsset(),'png')
+  $('#sheet').title='Download the A4 sticker sheet as a PNG'
+  $$('#viewer [data-step]').forEach(b=>b.onclick=()=>show(kind,slide+Number(b.dataset.step)))
+  $('.dismiss').onclick=()=>dialog.close()
+  dialog.addEventListener('click',e=>{
+    if(e.target!==dialog)return
+    const r=dialog.getBoundingClientRect()
+    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom) dialog.close()
+  })
+  document.addEventListener('keydown',e=>{
+    if(e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return
+    if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return
+    const step=e.key==='ArrowRight'?1:-1
+    if(dialog.open) show(kind,slide+step)
+    else if(active==='character') setPose(poseIndex+step)
+    else if(active==='icons') setMark(markIndex+step)
+    else return
+    e.preventDefault()
+  })
+  $('.kit').onclick=async()=>{
+    const button=$('.kit'), title=button.querySelector('span')
+    button.disabled=true
+    button.setAttribute('aria-busy','true')
+    title.textContent='Preparing…'
+    try {
+      const file=await makeKit(part=>{title.textContent='Packing '+Math.floor(part*100)+'%'})
+      download(file,'geju-wink-kit.zip')
+      notify('Your Wink kit is ready')
+    } catch(e) {
+      console.error(e)
+      notify('Kit export failed. Individual files are still available.')
+    } finally {
+      button.disabled=false
+      button.removeAttribute('aria-busy')
+      title.textContent='Download kit'
+    }
+  }
+  window.addEventListener('scroll',navigate,{passive:true})
+  window.addEventListener('resize',navigate)
+  window.addEventListener('hashchange',navigate)
+  window.addEventListener('load',navigate)
+  navigate()
+}
+init()
+</script>
+</body>
+</html>

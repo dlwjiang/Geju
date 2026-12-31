@@ -6,8 +6,22 @@ import { GejuClient, projectRelay } from '../src/relay-client.ts'
 import { Controller } from '../src/controller.ts'
 import { boot,FakeHost } from '../../verification/fake.ts'
 import { Scheduler } from '../src/scheduler.ts'
-import { checkSnapshot, paneTelemetry, summary, u64 } from '../src/domain.ts'
+import { checkSnapshot, clean, paneTelemetry, summary, u64 } from '../src/domain.ts'
 import type { Board } from '../../protocol/types.ts'
+
+test('short and truncated text share the same Unicode normalization and code-point budget',()=>{
+  for(let code=0;code<128;code++) {
+    const char=String.fromCharCode(code)
+    assert.equal(clean('a'+char+'b',3),'a'+(code<32 || code===127?' ':char)+'b')
+  }
+  assert.equal(clean('  end  ',7),'end')
+  assert.equal(clean('  cafe\u0301\n🛠  '),'café 🛠')
+  assert.equal(clean('a\uD800b',3),'a\uFFFDb')
+  assert.equal(clean('🧭🧭🧭',2),'🧭🧭')
+  assert.equal(clean('中\u200b日',3),'中 日')
+  assert.equal(clean(' x',1),'')
+  assert.equal(clean('abc',0),'')
+})
 
 test('bounded binary response parser handles all splits, including newlines inside PTY output',()=>{
   const bytes=Buffer.from('a\nb\u0000😀')

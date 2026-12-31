@@ -96,18 +96,20 @@ export class HostLink implements Transport {
   }
 }
 
+type ApplySnapshot = (s:Snapshot,events:ActivityEvent[],deadline:number)=>void
+
 // Journal entries are invalidations, never side effects. The cut for each new
 // state is taken atomically by the Swift registry on its single writer queue.
 export class Mirror {
   private link:Transport
   private epoch:string
-  private apply:(s:Snapshot,events:ActivityEvent[])=>void
+  private apply:ApplySnapshot
   value?:Snapshot
   synced=false
   gaps=0
-  constructor(link:Transport,epoch:string,apply:(s:Snapshot,events:ActivityEvent[])=>void){this.link=link;this.epoch=epoch;this.apply=apply}
+  constructor(link:Transport,epoch:string,apply:ApplySnapshot){this.link=link;this.epoch=epoch;this.apply=apply}
   async open(){await this.install(await this.link.call('ready'))}
-  private async install(raw:unknown) {
+  private async install(raw:unknown,deadline=Infinity) {
     const value=checkSnapshot(raw,this.epoch)
     requireFact(!this.value || u64(value.seq)>=u64(this.value.seq),'stale')
     const events:ActivityEvent[]=[]
@@ -126,11 +128,11 @@ export class Mirror {
       }
       requireFact(cursor===end && events.length<=1024,'bad_activity')
     }
-    this.apply(value,events)
+    this.apply(value,events,deadline)
     this.value=value
     this.synced=true
   }
-  async refresh(force=false) {
+  async refresh(force=false,deadline=Infinity) {
     const prev=this.value
     const previouslySynced=this.synced
     this.synced=false
@@ -144,6 +146,6 @@ export class Mirror {
         if(gap || n>u64(raw.seq)) this.gaps++
       } else this.gaps++
     }
-    await this.install(await this.link.call('snapshot'))
+    await this.install(await this.link.call('snapshot'),deadline)
   }
 }

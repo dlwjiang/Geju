@@ -38,8 +38,11 @@ export function sliceUnits(s:string,maxUnits:number):string {
 }
 export function clean(x:unknown,size=160):string {
   if (typeof x!=='string') return ''
-  return Array.from(wellFormed(x.slice(0,size*4)).normalize('NFC').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g,' '))
-    .slice(0,size).join('').trim()
+  // Printable ASCII is already NFC, well-formed and free of controls.
+  if (x.length<=size && !/[^\x20-\x7e]/.test(x)) return x.trim()
+  const text=wellFormed(x.slice(0,size*4)).normalize('NFC').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g,' ')
+  // A string that fits in UTF-16 units also fits the code-point budget.
+  return (text.length<=size ? text : Array.from(text).slice(0,size).join('')).trim()
 }
 export function message(x:unknown,limit=4096):string {
   requireFact(typeof x==='string' && x.trim() && Buffer.byteLength(x)<=limit &&
@@ -238,7 +241,11 @@ export function summary(
   // Surface what Chief needs from the founder next (COO context hunting).
   const gaps:string[] = []
   if (!trustedWake.length) {
-    gaps.push('No trusted project thesis or constraints in memory yet — what is our primary goal and what must the sessions avoid?')
+    if (taintedWake.length > 0) {
+      gaps.push(`Memory has ${taintedWake.length} unverified agent/system block${taintedWake.length===1?'':'s'} but no human-pinned project thesis yet — pin valid takeaways in Manifold or share our primary goal.`)
+    } else {
+      gaps.push('No trusted project thesis or constraints in memory yet — what is our primary goal and what must the sessions avoid?')
+    }
   }
   if (waiting.length) {
     const firstQ = waiting[0].questions[0]

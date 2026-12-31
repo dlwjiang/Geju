@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Geju Workspace</title>
+  <script>
+    (function () {
+      var view = new URLSearchParams(location.search).get('view') || '';
+      if (view) document.documentElement.dataset.embedView = view;
+    })();
+  </script>
+  <link rel="stylesheet" href="./workspace.css" />
+  <link rel="stylesheet" href="./embed.css?v=4d0276f619de" />
+</head>
+<body>
+  <div id="root"></div>
+
+  <!-- Host-managed native macOS overlays (kept outside #root so React never clobbers them) -->
+  <div class="mac-traffic-lights" id="trafficLights" aria-hidden="true">
+    <i></i><i></i><i></i>
+  </div>
+  <div id="mockTerminals" class="mock-terminals" aria-label="Terminal panes"></div>
+  <canvas id="petsCanvas" class="pets-canvas" aria-hidden="true"></canvas>
+  <div id="xrayLayer" class="xray-layer" aria-hidden="true"></div>
+  <div id="mockTooltip" class="mock-tooltip" role="tooltip" hidden></div>
+  <div id="mockOverlay" class="mock-overlay" hidden></div>
+
+  <script src="../pets.js?v=4d0276f619de"></script>
+  <script src="./mock-host.js?v=4d0276f619de"></script>
+  <script src="./workspace.js"></script>
+</body>
+</html>

@@ -21,6 +21,28 @@ export class Mailbox {
   constructor(db:Ledger,mem:ChiefMem) { this.db=db; this.mem=mem }
 
   private epoch(w:Workspace) { return this.db.epoch+'/'+policy(w) }
+  // A pane can be waiting off screen or beyond the board's 40-row page.
+  // Send only routing metadata to the desktop, never task text or results.
+  pendingByPane(spaces:Workspace[],now:number) {
+    const grants=new Map(spaces.filter(w=>w.cooperate && w.cooperationId).map(w=>[w.id,w]))
+    if(!grants.size)return []
+    const groups=new Map<string,{workspace:string;policy:string;target:string;incarnation:string;
+      ids:string[];sender:string;expires:number}>()
+    for(const row of this.db.all<Stored>('SELECT id,workspace,epoch,sender,target,incarnation,expires FROM tasks '+
+      "WHERE state='Pending' AND expires>? ORDER BY rowid",now)){
+      const w=grants.get(row.workspace)
+      if(!w || row.epoch!==this.epoch(w) ||
+         !w.panes.some(p=>p.id===row.target && p.incarnation===row.incarnation && p.agent!=='shell'))continue
+      const group=groups.get(row.target)
+      if(group){
+        group.ids.push(row.id)
+        group.expires=Math.min(group.expires,row.expires)
+        if(group.sender!==row.sender)group.sender=''
+      }else groups.set(row.target,{workspace:w.id,policy:policy(w),target:row.target,incarnation:row.incarnation,
+        ids:[row.id],sender:row.sender,expires:row.expires})
+    }
+    return [...groups.values()]
+  }
   private closeTask(task:string,state:Task['state'],now:number,result='') {
     const changed=this.db.run('UPDATE tasks SET state=?, result=? WHERE id=? AND '+open,state,result,task)
     if(changed) this.db.run('UPDATE outbox SET state=?,updated=? WHERE id=?',state,now,task)
@@ -187,6 +209,11 @@ export class Mailbox {
       case 'peers': return {peers:w.panes.filter(p=>p.id!==from.id && p.agent!=='shell' && p.foreground && !p.stale)
         .map(p=>({surface:p.id,agent:p.agent,title:clean(p.title,80)}))}
       case 'inbox': return this.inbox(w,from,args)
+      // Host-only recheck immediately before a wake. Do not fetch the
+      // recipient's result history or expose a new CLI or MCP method.
+      case 'pendingInbox': return {ids:this.db.all<{id:string}>(
+        "SELECT id FROM tasks WHERE workspace=? AND epoch=? AND target=? AND incarnation=? AND state='Pending' AND expires>? ORDER BY rowid",
+        w.id,this.epoch(w),from.id,from.incarnation,now).map(row=>row.id)}
       case 'send':
         requireFact(args.nonce===undefined || isID(args.nonce),'invalid_nonce')
         requireFact(args.parent===undefined || isID(args.parent),'invalid_parent')

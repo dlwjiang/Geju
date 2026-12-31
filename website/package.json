@@ -1,0 +1,9 @@
+{
+  "name": "geju-website",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Interactive explorable marketing site for Geju — from static multiplexers to living situational awareness.",
+  "scripts": {
+    "dev": "python3 -m http.server --bind 127.0.0.1"
+  }
+}

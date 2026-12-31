@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="512" height="512" role="img" aria-label="Geju">
+  <title>Geju · Wink in Cornflower</title>
+  <defs>
+    <clipPath id="tile"><rect width="128" height="128" rx="29"/></clipPath>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect fill="#cddff5" width="128" height="128"/>
+    <path fill="#102038" fill-rule="evenodd" d="M28 136V59Q70 52 104 92Q127 110 130 134Z"/>
+    <g transform="rotate(-10 78 66)">
+      <path fill="#102038" fill-rule="evenodd" d="M26 64Q28 54 39 44L40 14Q40 9 45 13L65 29Q77 27 89 30L110 16Q114 13 114 18L111 47Q124 63 117 81C102 112 17 112 26 64Z"/>
+      <g transform="translate(56 60) scale(0.89)">
+        <path d="M-6 -10L6 0 -6 10" stroke="#ffcf6c" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+      <rect fill="#ffcf6c" x="88.5" y="49" width="11" height="22" rx="5.5"/>
+      <rect fill="#fff4dd" x="67" y="75" width="17" height="6" rx="3"/>
+    </g>
+    <rect fill="#5281c8" width="41" height="128"/>
+    <rect x="12" y="91" width="45" height="25" rx="12.5" fill="#102038"/>
+    <path d="M11 99.5h10m-10 8h9" fill="none" stroke="#5281c8" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

@@ -41,3 +41,34 @@ struct PaneFrame: Equatable {
                fallback(node.children[1],pieces.remainder.insetBy(dx:1,dy:1))
     }
 }
+
+/// Terminals own the measurements, but the ledge belongs to their tab group.
+/// Cache a complete set of group rectangles so a tab selection can change
+/// focus and status before WebKit sends its next batch of measurements.
+struct PetPaneLayout {
+    let workspaceKey: String
+    private let rects: [String: CGRect]
+
+    init?(workspace: Workspace, frames: [PaneFrame]) {
+        let groups = Dictionary(uniqueKeysWithValues: zip(workspace.tree.visible, workspace.tree.leafKeys))
+        guard frames.count == groups.count, !frames.isEmpty else { return nil }
+        var rects: [String: CGRect] = [:]
+        for frame in frames {
+            guard let group = groups[frame.key], rects[group] == nil else { return nil }
+            rects[group] = frame.rect
+        }
+        workspaceKey = workspace.key
+        self.rects = rects
+    }
+
+    func inputs(in workspace: Workspace, status: (String) -> PetPaneStatus?) -> [PetPaneInput]? {
+        let groups = workspace.tree.leafKeys
+        guard workspace.key == workspaceKey, groups.count == rects.count else { return nil }
+        var panes = [PetPaneInput]()
+        for (group, tab) in zip(groups, workspace.tree.visible) {
+            guard let rect = rects[group], let state = status(tab) else { return nil }
+            panes.append(PetPaneInput(id: group, rect: rect, active: tab == workspace.active, status: state))
+        }
+        return panes
+    }
+}

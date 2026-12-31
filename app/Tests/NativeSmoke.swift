@@ -70,6 +70,7 @@ import GhosttyKit
         try await wait("four ptys and settled split frames"){
             d.pendingSplit == nil && d.splitAnimation == nil && d.panes.values.allSatisfy{$0.view.foreground>1}
         }
+        try await petCursors(d)
         try await completionSignals(d,first)
         try await dividerGestures(d,first)
         let foregrounds=d.panes.mapValues{$0.view.foreground}
@@ -117,6 +118,7 @@ import GhosttyKit
         if d.chief {d.perform("chief")}
         try await wait("splits reappear"){ d.layout.all.allSatisfy{d.panes[$0]?.view.isHidden==false} }
         try await loadCheck(d)
+        try await closeDuringExit(d)
         guard d.supervisor.phase == .stopped,d.listener == nil else { throw HostError("Unexpected service") }
         print("Passed WebKit callback recovery, native input, marked text, board, settings, drawer and resize checks.")
         try await service(d)
@@ -137,6 +139,9 @@ import GhosttyKit
                 desktop=d
                 try await verify(d)
                 d.shutdown()
+                try await wait("all terminal workers released before runtime shutdown",timeout:10000) {
+                    d.runtime.app == nil && d.runtime.config == nil
+                }
                 exit(0)
             } catch {
                 print("Failed: \(error.localizedDescription)")
@@ -172,6 +177,39 @@ extension NativeSmoke {
             DispatchQueue.global(qos:.userInitiated).async(execute:work)
         }
     }
+    // The generic point-based Ghostty reader clamps y to a viewport height.
+    // The header must still reach a middle turn deep in terminal history.
+    @MainActor static func turnHeader(_ d:Desktop, _ p:Pane) async throws {
+        guard let terminal = p.view.terminal else { throw HostError("Missing turn test PTY") }
+        let prompts = ["Run the report", "Check the middle prompt", "Run the report"]
+        let output = "\r\n› \(prompts[0])\r\n" + String(repeating:"detail\r\n",count:140)
+            + "› \(prompts[1])\r\nmore detail\r\n› \(prompts[2])\r\n"
+            + String(repeating:"tail\r\n",count:75)
+        ghostty_surface_process_output(terminal, output, UInt(output.utf8.count))
+        for prompt in prompts { p.session.recordPrompt(prompt) }
+        d.changed("turnPrompt",p.key)
+        try await wait("three real prompt anchors") { p.turnMap.rows.count == 3 }
+        guard let first=p.turnMap.rows[1], let middle=p.turnMap.rows[2], let last=p.turnMap.rows[3],
+              middle-first == 141, last-middle == 2 else { throw HostError("Incorrect prompt positions") }
+        let step = ".prompt-strip [aria-label=\"Previous turn\"]:enabled"
+        try await waitForElement(d, step)
+        guard try await d.web.evaluateJavaScript("""
+            (() => { const rect=document.querySelector('.prompt-strip').closest('.leaf').querySelector('.terminal-rect');
+              return rect.offsetWidth === rect.closest('.leaf').clientWidth })()
+            """) as? Bool == true else { throw HostError("Turn navigation reduced terminal width") }
+        try await click(d, step)
+        try await wait("prompt at top of actual viewport") {
+            p.view.turnViewport()?.offset == middle && p.focusedTurn == 2
+        }
+        guard p.view.readText(GHOSTTY_POINT_VIEWPORT)?.hasPrefix("› \(prompts[1])") == true else {
+            throw HostError("Turn indicator changed without scrolling to the prompt")
+        }
+        try await waitForElement(d, ".prompt-strip .strip-live")
+        try await click(d, ".prompt-strip .strip-live")
+        try await wait("back to live") { p.focusedTurn == nil && p.view.turnViewport()?.live == true }
+        print("Passed real prompt positions, deep scrollback jump, duplicate text and return to live.")
+    }
+
     @MainActor static func traces(_ d:Desktop,_ p:Pane,_ pid:pid_t) async throws {
         let cases=try Case.all()
         guard cases.count==16 else { throw HostError("Missing traces") }
@@ -251,9 +289,42 @@ extension NativeSmoke {
         guard p.state.attentionReason == .result,p.completionRing?.color == d.layout.completion else {
             throw HostError("Error stop did not settle as a result")
         }
+        try await turnHeader(d,p)
         d.reclaim(p)
         print("Passed muted agent bell, cancellable idle, settled answer and error-stop result ring.")
         print("Passed 16 host queue traces, old launch rejection, review through reload, one-use decision and human preemption.")
+    }
+
+    @MainActor static func closeDuringExit(_ d:Desktop) async throws {
+        guard let survivor = d.focused else { throw HostError("Missing surviving terminal") }
+        let command = d.shellCommand
+        // Keep a real PTY busy through close. This child exits on its own even
+        // if the test fails. Judge responsiveness by ordering, not a frame budget.
+        d.shellCommand = #"/bin/sh -c 'trap "" HUP TERM; echo holding-pty; exec /bin/sleep 2'"#
+        let key = d.create("workspace",path:d.profile.root.path)
+        d.shellCommand = command
+        guard let key else { throw HostError("Could not add closing workspace") }
+        try await wait("slow child ready") { d.panes[key]?.view.readText()?.contains("holding-pty") == true }
+        let old = { [weak view = d.panes[key]?.view] in view }
+        d.removePane(key)
+        guard d.panes[key] == nil, old() != nil, old()?.terminal == nil,
+              old()?.superview == nil, old()?.context.view == nil else {
+            throw HostError("Closing terminal was not detached and retained for cleanup")
+        }
+        survivor.view.typeText("survivor-ok\r")
+        try await wait("input during close") {
+            d.focused === survivor && survivor.view.readText()?.contains("survivor-ok") == true
+        }
+        d.undoCloseTerminal()
+        try await wait("undo during close") { d.focused !== survivor && (d.focused?.view.foreground ?? 0) > 1 }
+        guard let restored = d.focused, restored.key != key, old() != nil else {
+            throw HostError("Undo waited for the old terminal or reused its identity")
+        }
+        try await wait("release of retired terminal",timeout:5000) { old() == nil }
+        restored.view.typeText("restored-ok\r")
+        try await wait("input after old terminal cleanup") { restored.view.readText()?.contains("restored-ok") == true }
+        d.removePane(restored.key)
+        try await wait("return to original workspace") { d.focused === survivor && d.frameGuard.lastBatch > 0 }
     }
 
     @MainActor static func loadCheck(_ d:Desktop) async throws {
@@ -713,7 +784,7 @@ extension NativeSmoke {
             d.mode=="terminal" && d.layout.chiefCli=="codex" && d.frameGuard.lastBatch>0 && d.focused?.view.terminal != nil
         }
         let elapsed=mono()-start
-        guard d.chiefPane==nil, d.cooperate.isEmpty, d.disclosures.isEmpty, !d.briefCapture.enabled(d.current.key) else {
+        guard d.chiefPane==nil, d.inboxGrants.isEmpty, d.disclosures.isEmpty, !d.briefCapture.enabled(d.current.key) else {
             throw HostError("Setup granted unexpected access")
         }
         d.persistence.write(d.layout,final:true)
@@ -722,6 +793,21 @@ extension NativeSmoke {
             throw HostError("Existing profile was reset")
         }
         d.perform("settings")
+        try await waitForElement(d,".coordination-modes button:first-child[aria-pressed=true]")
+        try await press("button[data-section=app]")
+        try await press(".edit-keys[aria-expanded=false]")
+        try await waitForElement(d,".shortcut-row")
+        try await press(".edit-keys[aria-expanded=true]")
+        try await press(".settings-swatch")
+        try await waitForElement(d,".completion")
+        try await press("button[data-section=advanced]")
+        try await press("button[aria-label=\"Phone relay\"]")
+        try await press(".phone-settings button:nth-child(2)")
+        try await press(".phone-pair input")
+        d.perform("configureRelay",["workspace":d.current.key,"access":"control","push":true,"revision":"stale"])
+        guard d.mode == "settings", d.relayWorkspace.isEmpty, !d.relayControl,
+              d.supervisor.relay["push"] as? Bool != true else { throw HostError("Unconfirmed phone access") }
+        try await press("button[data-section=app]")
         try await press(".setup-open")
         try await check("chatgpt")
         try await press(".setup-skip")

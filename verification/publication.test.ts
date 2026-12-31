@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import type {DesktopSnapshot} from '../protocol/types.ts'
-import {applyPanePatch} from '../ui/publication.ts'
+import {applyPanePatch, type PanePatch} from '../ui/publication.ts'
 import { MemoryDraftStore, pending, type MemoryDrafts } from '../ui/memory-drafts.ts'
 import {sample} from './fake.ts'
 
@@ -13,6 +13,8 @@ test('pane publication preserves unchanged references and rejects stale or missi
     base:'4',publication:'5',panes:[next],reviews:[]}
   const result=applyPanePatch(prev,patch)!
   assert.equal(result.workspaces[1],prev.workspaces[1])
+  assert.equal(result.workspaces[1].panes,prev.workspaces[1].panes)
+  assert.equal(result.workspaces[0].tree,prev.workspaces[0].tree)
   assert.equal(result.workspaces[0].panes[1],prev.workspaces[0].panes[1])
   assert.equal(result.workspaces[0].panes[0],next)
   assert.equal(first.contextPct,undefined)
@@ -22,6 +24,43 @@ test('pane publication preserves unchanged references and rejects stale or missi
     assert.equal(applyPanePatch(prev,{...patch,...invalid}),undefined)
   }
   assert.equal(applyPanePatch(undefined,patch),undefined)
+})
+
+test('malformed counter or partial packet requests a new snapshot without disabling future patches',()=>{
+  const prev={...sample(),mode:'terminal',generation:'document',publication:'9007199254740992'} as unknown as DesktopSnapshot
+  const p=prev.workspaces[0].panes[0]
+  const good={generation:prev.generation,epoch:prev.epoch,layout:prev.layout,seq:'18446744073709551615',
+    base:prev.publication!,publication:'9007199254740993',panes:[{...p,contextPct:42}],reviews:[]}
+  for(const n of ['','-1',' 1','01','1e3','0x10','18446744073709551616',null,2]) {
+    for(const bad of [{seq:n},{publication:n},{panes:[p,{...prev.workspaces[1].panes[0],incarnation:n}]}]) {
+      assert.equal(applyPanePatch(prev,{...good,...bad} as PanePatch),undefined)
+    }
+  }
+  for(const bad of [{panes:null},{panes:[null]},{reviews:{}},{reviews:[null]},{reviews:[{target:p.id}]}])
+    assert.equal(applyPanePatch(prev,{...good,...bad} as unknown as PanePatch),undefined)
+  for(const field of [{questions:undefined},{questions:[{}]},{ports:null},{title:5},{model:42},{cwd:null}]) {
+    const panes=[p,{...prev.workspaces[1].panes[0],...field}]
+    assert.equal(applyPanePatch(prev,{...good,panes} as unknown as PanePatch),undefined)
+  }
+  const review={target:p.id,review:'r',title:'Review',digest:'d',incarnation:p.incarnation,revision:'1'}
+  assert.deepEqual(applyPanePatch(prev,{...good,reviews:[review]})?.reviews,[review])
+  assert.equal(applyPanePatch(prev,good)?.workspaces[0].panes[0].contextPct,42)
+  assert.equal(p.contextPct,undefined)
+})
+
+test('turn marks and visible rows must fit a single terminal row space',()=>{
+  const prev={...sample(),mode:'terminal',generation:'document',publication:'4'} as unknown as DesktopSnapshot
+  const pane=prev.workspaces[0].panes[0]
+  const viewport={offset:180,total:200,length:20,revision:'18446744073709551615'}
+  const turn={i:1,p:'request',row:123,at:1,tools:0,run:false}
+  const packet=(view=viewport,row=turn.row)=>({
+    generation:prev.generation,epoch:prev.epoch,layout:prev.layout,seq:prev.seq,base:'4',publication:'5',
+    panes:[{...pane,viewport:view,turns:[{...turn,row}]}],reviews:[]
+  })
+  assert.ok(applyPanePatch(prev,packet()))
+  for(const bad of [{offset:181},{offset:-1},{length:0},{total:NaN},{revision:'bad'}])
+    assert.equal(applyPanePatch(prev,packet({...viewport,...bad})),undefined)
+  for(const row of [-1,0.5,200]) assert.equal(applyPanePatch(prev,packet(viewport,row)),undefined)
 })
 
 test('WebKit reload recovers drafts without replay, preserves retry identity and isolates stale receipts',()=>{

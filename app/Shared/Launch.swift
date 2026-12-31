@@ -12,6 +12,17 @@ struct Launch {
         return !args.contains(where:{passThrough.contains($0) || $0.hasPrefix("--prompt=")})
     }
 
+    // MCP processes belong to one pane. A shared or remote AgY server can
+    // outlive that pane and cannot safely inherit its conversation identity.
+    static func localAgyTools(_ args: [String]) -> Bool {
+        let shared = ["--server", "--remote-agent", "--remote-control", "--project", "--new-project", "--hub"]
+        let commands = ["server", "acp", "agent", "agents", "agentview", "conversations", "usage", "remote-control", "mic-serve"]
+        return interactive(args) && !commands.contains(args.first ?? "") &&
+            !args.contains { flag in
+                flag.hasPrefix("--no-server=") || shared.contains { flag == $0 || flag.hasPrefix($0 + "=") }
+            }
+    }
+
     static func config(_ object:JSON) -> String {
         guard let data = try? JSONSerialization.data(withJSONObject:object,options:[.withoutEscapingSlashes,.sortedKeys])
         else { return "{}" }
@@ -64,8 +75,16 @@ struct Launch {
 
     static func executable(_ agent:Agent, path:String) -> String? {
         guard agent != .shell else { return nil }
+        return executable(named: agent.rawValue, path: path)
+    }
+
+    static func executable(named binary:String, path:String) -> String? {
+        guard !binary.isEmpty, !binary.contains("/"), !binary.utf8.contains(0) else {
+            if binary.hasPrefix("/") && FileManager.default.isExecutableFile(atPath:binary) { return binary }
+            return nil
+        }
         for dir in path.split(separator:":") where dir.hasPrefix("/") {
-            let file = URL(fileURLWithPath:String(dir)).appendingPathComponent(agent.rawValue)
+            let file = URL(fileURLWithPath:String(dir)).appendingPathComponent(binary)
             let resolved = file.resolvingSymlinksInPath().path
             guard !resolved.contains("/cmux.app/"), !resolved.contains("/cmux DEV.app/"),
                   !resolved.contains("/.cmux/bin/"), !resolved.contains("/cmuxterm/bin/"),
@@ -77,7 +96,7 @@ struct Launch {
 
     static func session(_ agent:Agent, args:[String]) -> String? {
         var prefix = ["--resume"]
-        if agent == .agy { prefix = ["--conversation"] }
+        if agent == .agy { prefix = ["--conversation","--resume","-r"] }
         if agent == .codex { prefix = ["resume"] }
         for (i,key) in args.enumerated() where prefix.contains(key) && args.indices.contains(i+1) {
             let value = args[i+1]
@@ -133,7 +152,7 @@ struct Launch {
         var minimal:JSON = [:]
         if !validLifecycle(payload) { minimal["invalidLifecycle"] = true }
         for key in identifiers + ["hook_event_name","hookEventName","event","tool_name","terminationReason","termination_reason",
-                                  "notificationType","notification_type","agent_state","agentState","conversation_title"] {
+                                  "notificationType","notification_type","agent_state","agentState","conversation_title","session_title"] {
             if let s = payload[key] as? String { minimal[key] = clean(s) }
         }
         for key in flags + counts {

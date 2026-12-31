@@ -68,6 +68,12 @@ enum AgySetup {
     static func pluginHooks(home: URL) -> URL {
         pluginDir(home: home).appendingPathComponent("hooks.json")
     }
+    static func pluginSkill(home: URL) -> URL {
+        pluginDir(home: home).appendingPathComponent("skills/geju/SKILL.md")
+    }
+    static func pluginMCP(home: URL) -> URL {
+        pluginDir(home: home).appendingPathComponent("mcp_config.json")
+    }
     static func pluginStatusLine(home: URL) -> URL {
         pluginDir(home: home).appendingPathComponent("statusline.sh")
     }
@@ -84,9 +90,22 @@ enum AgySetup {
     static func pluginManifestJSON() -> JSON {
         [
             "name": "geju",
-            "version": "1.0.0",
-            "description": "Self-gating lifecycle hooks and cockpit statusline bridge for Geju."
+            "version": "1.1.0",
+            "description": "Geju terminal status, workspace memory and shared agent inbox."
         ]
+    }
+
+    // Run the installed executable directly. Session identity comes from the
+    // integrated launch and must never go into a global plugin file.
+    static func pluginMCPJSON(binary: String) -> JSON {
+        ["mcpServers": ["geju": ["command": binary, "args": ["mcp", "--agy-plugin"]]]]
+    }
+
+    private static func managedBinary(_ config: JSON) -> String? {
+        guard let servers = config["mcpServers"] as? JSON, let geju = servers["geju"] as? JSON,
+              let binary = geju["command"] as? String, binary.hasPrefix("/"),
+              Launch.config(config) == Launch.config(pluginMCPJSON(binary: binary)) else { return nil }
+        return binary
     }
 
     static func hookCommand(_ event: String) -> String {
@@ -237,6 +256,12 @@ enum AgySetup {
 
         var pluginUpToDate = false
         if pluginInstalled,
+           let manifest = try? encodePrettyJSON(pluginManifestJSON()),
+           (try? Data(contentsOf: manifestURL)) == manifest,
+           let mcp = try? readJSON(pluginMCP(home: home)),
+           let binary = managedBinary(mcp),
+           fm.isExecutableFile(atPath: binary),
+           fm.isReadableFile(atPath: pluginSkill(home: home).path),
            let expectedHooks = try? encodePrettyJSON(pluginHooksJSON()),
            let actualHooks = try? Data(contentsOf: hooksURL),
            let scriptText = try? String(contentsOf: scriptURL, encoding: .utf8) {
@@ -329,7 +354,7 @@ enum AgySetup {
                 cmuxHooks: [],
                 invalidFiles: [],
                 summary: "Not installed",
-                detail: "Installs the self-gating geju plugin in ~/.gemini/config/plugins/geju and configures statusLine so /model reloads stay synced."
+                detail: "Install terminal hooks, the Geju skill and local MCP tools for Antigravity CLI."
             )
         }
 
@@ -361,14 +386,15 @@ enum AgySetup {
             cmuxHooks: [],
             invalidFiles: [],
             summary: "Ready",
-            detail: "Self-gating plugin and statusLine installed in ~/.gemini/config/plugins/geju. Safe outside Geju."
+            detail: "New Antigravity sessions have Geju status tracking, workspace memory and the Geju skill. Each workspace controls whether agents can share tasks."
         )
     }
 
     static func install(
         home: URL = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true),
         cleanCmux: Bool = true,
-        fallbackBin: String? = nil
+        fallbackBin: String,
+        skillFile: URL
     ) throws -> AgySetupResult {
         var actions: [String] = []
         var backups: [String] = []
@@ -384,11 +410,22 @@ enum AgySetup {
         let globalConfig = try readJSON(globalConfigURL)
 
         // 1. Write the self-contained Antigravity plugin (~/.gemini/config/plugins/geju/).
+        guard fallbackBin.hasPrefix("/"), FileManager.default.isExecutableFile(atPath: fallbackBin),
+              let skill = try? Data(contentsOf: skillFile), !skill.isEmpty else {
+            throw AgySetupError(message: "Geju needs its bundled CLI and skill to install the Antigravity plugin.")
+        }
+        let mcpData = try encodePrettyJSON(pluginMCPJSON(binary: fallbackBin))
+        let mcpURL = pluginMCP(home: home)
+        if let existing = try readJSON(mcpURL), managedBinary(existing) == nil {
+            throw AgySetupError(message: "Custom MCP configuration found at \(mcpURL.path). Move it before updating the Geju plugin.")
+        }
         let manifestData = try encodePrettyJSON(pluginManifestJSON())
         try writeAtomic(manifestData, to: pluginManifest(home: home), mode: 0o644)
 
         let hooksData = try encodePrettyJSON(pluginHooksJSON())
         try writeAtomic(hooksData, to: pluginHooks(home: home), mode: 0o644)
+        try writeAtomic(skill, to: pluginSkill(home: home))
+        try writeAtomic(mcpData, to: mcpURL)
 
         let scriptData = Data((statusLineScript(fallbackBin: fallbackBin) + "\n").utf8)
         try writeAtomic(scriptData, to: pluginStatusLine(home: home), mode: 0o755)

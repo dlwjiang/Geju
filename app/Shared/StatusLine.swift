@@ -208,9 +208,18 @@ enum StatusLine {
             rawEffort = clean(payload["model_effort"] as? String ?? "", limit: 24).lowercased()
         }
         if rawEffort.isEmpty {
-            for key in ["model_effort", "reasoning_effort", "effort"] {
+            for key in ["model_effort", "reasoning_effort", "thinking_level", "thinking", "effort_level", "effort"] {
                 if let s = payload[key] as? String, !s.isEmpty {
                     rawEffort = clean(s, limit: 24).lowercased()
+                    break
+                }
+            }
+        }
+        if rawName.isEmpty {
+            for key in ["agent_name", "provider"] {
+                if let s = payload[key] as? String, !s.isEmpty {
+                    rawName = clean(s, limit: 80)
+                    modelID = rawName
                     break
                 }
             }
@@ -278,11 +287,13 @@ enum StatusLine {
     }
 
     static func parseContextPct(_ payload: JSON) -> Int? {
-        if let n = numInt(payload["context_pct"]) {
-            return max(0, min(100, n))
+        for key in ["context_pct", "context_percent", "context_window_used_pct", "context_used_pct"] {
+            if let n = numInt(payload[key]) {
+                return max(0, min(100, n))
+            }
         }
         guard let ctx = payload["context_window"] as? JSON,
-              let used = numDouble(ctx["used_percentage"]) else { return nil }
+              let used = numDouble(ctx["used_percentage"] ?? ctx["used_pct"]) else { return nil }
         return Int(max(0, min(100, used)).rounded())
     }
 

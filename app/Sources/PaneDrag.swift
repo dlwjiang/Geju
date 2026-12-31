@@ -5,14 +5,22 @@ import AppKit
 final class WorkspaceWindow:NSWindow {
     private(set) var dragPoint:NSPoint?
     private(set) var dragCursor:NSCursor?
+    private(set) var petCursor:NSCursor?
     private(set) var suppressTerminalCursor=false
     var dragImage:PaneDragImage? {
         didSet { oldValue?.removeFromSuperview() }
     }
     var onMouseMoved:((NSPoint?) -> Void)?
+    var onMouseDown:(() -> Void)?
     var onMouseUp:(() -> Void)?
 
     override func sendEvent(_ event:NSEvent) {
+        // End play before the terminal handles the press, including the
+        // first event in a selection drag or a click that changes focus.
+        switch event.type {
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown: onMouseDown?()
+        default: break
+        }
         trackDrag(event)
         if isKeyWindow {
             if event.type == .mouseMoved { onMouseMoved?(event.locationInWindow) }
@@ -20,6 +28,34 @@ final class WorkspaceWindow:NSWindow {
         }
         super.sendEvent(event)
         if event.type == .leftMouseDragged, let dragCursor { dragCursor.set() }
+        else if isKeyWindow, dragCursor == nil, !suppressTerminalCursor, let petCursor,
+                event.type == .mouseMoved || event.type == .cursorUpdate {
+            if NSCursor.current !== petCursor { petCursor.set() }
+        }
+    }
+
+    func setPetCursor(_ cursor: NSCursor?) {
+        let changed = petCursor !== cursor
+        petCursor = cursor
+        guard isKeyWindow, !suppressTerminalCursor, dragCursor == nil else { return }
+        if changed {
+            if let stage = contentView as? StageView {
+                invalidateCursorRects(for: stage)
+                for subview in stage.subviews { invalidateCursorRects(for: subview) }
+            } else if let view = contentView {
+                invalidateCursorRects(for: view)
+            }
+        }
+        if let cursor {
+            if NSCursor.current !== cursor { cursor.set() }
+        } else if changed {
+            resetCursorRects()
+            if let terminal = terminal(at: mouseLocationOutsideOfEventStream) {
+                (terminal.petCursor ?? .iBeam).set()
+            } else {
+                NSCursor.arrow.set()
+            }
+        }
     }
 
     func setDragCursor(_ cursor:NSCursor?) {
@@ -48,13 +84,18 @@ final class WorkspaceWindow:NSWindow {
         if !areCursorRectsEnabled { enableCursorRects() }
         if let view=contentView { invalidateCursorRects(for:view) }
         resetCursorRects()
-        if let view=contentView,
-           let point=view.superview?.convert(mouseLocationOutsideOfEventStream,from:nil),
-           view.hitTest(point) is GhosttyNSView {
-            NSCursor.iBeam.set()
+        if let cursor = petCursor {
+            cursor.set()
+        } else if let terminal = terminal(at: mouseLocationOutsideOfEventStream) {
+            (terminal.petCursor ?? .iBeam).set()
         } else {
             NSCursor.arrow.set()
         }
+    }
+
+    func terminal(at windowPoint: NSPoint) -> GhosttyNSView? {
+        guard let view = contentView, let parent = view.superview else { return nil }
+        return view.hitTest(parent.convert(windowPoint, from: nil)) as? GhosttyNSView
     }
 
     func trackDrag(_ event:NSEvent) {

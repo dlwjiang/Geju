@@ -4,6 +4,7 @@ import {setImmediate as tick} from 'node:timers/promises'
 import {mkdtempSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
+import {DatabaseSync} from 'node:sqlite'
 import {Controller} from '../src/controller.ts'
 import {Mirror} from '../src/link.ts'
 import {Store} from '../src/store.ts'
@@ -85,6 +86,44 @@ test('an invalidation during a command queues the next cut without blocking this
   release()
   await work
   await update
+})
+
+test('writer contention on a request or snapshot keeps the last good mirror and recovers once', async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'geju-writer-'))
+  const database=join(dir,'fixture.sqlite')
+  const host=new FakeHost()
+  const c=new Controller({...boot(),database},host,()=>assert.fail('controller failed'))
+  t.after(async()=>{
+    await c.stop()
+    rmSync(dir,{recursive:true,force:true})
+  })
+  await c.start()
+  await tick()
+  const send=bus('a','send',{surface:'b',text:'one',nonce:'held'})
+  const writer=new DatabaseSync(database)
+  try {
+    writer.exec('BEGIN IMMEDIATE')
+    // First contend at admission, then while installing a changed host snapshot.
+    assert.equal((await c.call(send,Date.now()+250)).error,'busy')
+    host.mutate()
+    assert.equal((await c.call(send,Date.now()+250)).error,'busy')
+    // An invalidation and a request can join one queued read. The request
+    // deadline must still apply, including when the invalidation joined first.
+    const pending=c.refresh()
+    assert.equal(c.refresh(Date.now()+50),pending)
+    await assert.rejects(pending,/busy/)
+    assert.equal(c.mirror.value?.seq,'0')
+    assert.equal(c.mirror.synced,false)
+    assert.equal(writer.prepare('SELECT count(*) AS n FROM tasks').get()?.n,0)
+  } finally { writer.close() }
+  assert.deepEqual((await c.call(bus('b','inbox'))).items,[])
+  assert.equal(c.mirror.value?.seq,host.state.seq)
+  assert.equal(c.mirror.synced,true)
+  const receipt=await c.call(send)
+  assert.ok(receipt.task)
+  assert.equal((await c.call(send)).task,receipt.task)
+  const tasks=(await c.call(bus('b','inbox'))).items as Fields[]
+  assert.deepEqual(tasks.map(item=>item.id),[receipt.task])
 })
 
 test('expired calls, revocation across a fresh cut, and lost replies cannot double-dispatch',async t=>{

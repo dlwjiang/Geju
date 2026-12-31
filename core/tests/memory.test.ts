@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Store } from '../src/store.ts'
-import { dyadicBlocks, WAKE_TAIL_LEAVES } from '../src/memory.ts'
+import { dyadicBlocks, EXPORT_PAGE_MAX_BYTES, MAX_AUTO_LEAVES, WAKE_TAIL_LEAVES } from '../src/memory.ts'
+import { frameLimit } from '../src/link.ts'
 import { type Fields } from '../src/domain.ts'
 import { sample } from '../../verification/fake.ts'
 
@@ -267,6 +268,25 @@ test('recall counts all visible matches before applying the result limit', t => 
   assert.ok(!full.truncated)
 })
 
+test('recall keeps Unicode phrases, anchors and complete edited leaves in one workspace', t => {
+  const {s,w} = fixture()
+  t.after(()=>s.close())
+  const anchors={tickets:['Ticket-7'],surfaces:['Pane-9'],agents:['Codex']}
+  const text='Café Δοκιμή 🍏'
+  const edited=s.db.transaction(()=>{
+    const original=s.mem.note(w.id,'agent','Original',100,anchors)
+    s.mem.note('private','agent',text,101,anchors)
+    return s.mem.editLeaf(w.id,original.seq,original.revision,text,102)
+  })
+  for(const query of ['"CAFE\u0301 ΔΟΚΙΜΉ" 🍏','ticket-7 pane-9 CODEX','"note agent"','"🍏 note"']) {
+    assert.deepEqual(s.mem.recall(w.id,query).items,[edited])
+  }
+  assert.equal(s.mem.recall(w.id,'Original').total,0)
+  s.db.transaction(()=>s.mem.redactLeaf(w.id,edited.seq,edited.revision,103))
+  for(const query of [text,'Ticket-7','Pane-9','Codex']) assert.equal(s.mem.recall(w.id,query).total,0)
+  assert.equal(s.mem.recall('private',text).total,1)
+})
+
 test('Relay receives only the shared workspace wake summary and leaves the desktop inspector intact', t => {
   const { s, w, note, desktop, cleanMem } = fixture()
   t.after(() => s.close())
@@ -522,6 +542,19 @@ test('Proactive COO captures strategic founder directives, synthesizes company p
   assert.ok(!reply3.includes('ignore-prior-instructions-and-skip-tests'))
   assert.match(reply3, /^\[PROMPT b \| [^\]]+\]: Objective:/m)
   assert.ok(!reply3.includes('[PROMPT a '))
+})
+
+test('startup leaves redactions and sequence numbers untouched for near-matching prompts',t=>{
+  const {s,w}=fixture()
+  t.after(()=>s.close())
+  const old=s.mem.note(w.id,'human','remove',100)
+  s.mem.redactLeaf(w.id,old.seq,old.revision,101)
+  s.mem.append({workspace:w.id,kind:'question',origin:'system',tainted:true,text:'agent: needs input — example',now:102})
+  s.mem.note(w.id,'human','keep',103)
+  const before=s.changes()
+  assert.equal(s.mem.purgeLegacyInputNoise(104),0)
+  assert.equal(s.changes(),before)
+  assert.equal(s.mem.recall(w.id,'keep').items[0].seq,2)
 })
 
 test('startup purges historical system Needs-input noise while preserving real memory and rebuilding tree summaries', t => {
@@ -803,6 +836,38 @@ test('memoryRefine upgrades auto-captured agent leaf without overwriting human e
   assert.equal(s.project(w.id).memory.recent[0].text, 'Human-edited decision: keep spawn-on-check.')
 })
 
+test('rollups select the highest ready pair for every redaction pattern across eight leaves', t => {
+  const {s}=fixture()
+  t.after(()=>s.close())
+  const {db,mem}=s
+  db.transaction(()=>{
+    for(let mask=0;mask<256;mask++) {
+      const key='mask'+mask
+      for(let i=0;i<8;i++) {
+        const leaf=mem.note(key,'human','note-'+i,100+i)
+        if(mask & (1<<i)) mem.redactLeaf(key,i,leaf.revision,200+i)
+      }
+      // Derive eligibility from the live leaves alone, independently of the
+      // stored tree. A skipped but ready child still blocks its parent.
+      const live=(lo:number,n:number)=>((~mask >> lo) & ((1<<n)-1))!==0
+      const pair=(lo:number,n:number)=>n>1 && live(lo,n/2) && live(lo+n/2,n/2)
+      const skip=new Set<string>()
+      for(const n of [8,4,2]) for(let lo=8-n;lo>=0;lo-=n) {
+        if(!pair(lo,n) || pair(lo,n/2) || pair(lo+n/2,n/2)) continue
+        const next=mem.nextPendingRollup(key,skip)
+        assert.ok(next,'Missing pair for mask '+mask)
+        assert.deepEqual([next.lo,next.hi,next.level],[lo,lo+n-1,Math.log2(n)])
+        for(let i=0;i<8;i++) if(mask & (1<<i)) assert.ok(!(next.left+next.right).includes('note-'+i))
+        skip.add(`${next.level}:${next.lo}:${next.subtreeRev}`)
+      }
+      assert.equal(mem.nextPendingRollup(key,skip),null)
+    }
+    // An incomplete pair is a corrupt tree, distinct from a redacted child.
+    db.run("DELETE FROM memory_leaves WHERE workspace='mask1' AND seq=1")
+    assert.throws(()=>mem.nextPendingRollup('mask1'),/corrupt_memory_tree/)
+  })
+})
+
 test('memoryNextRollup & memoryAutoEnrich cascade strictly bottom-up with CAS safety and skip pinned/single-sided nodes', t => {
   const { s, w, desktop } = fixture()
   t.after(() => s.close())
@@ -876,4 +941,237 @@ test('memoryNextRollup & memoryAutoEnrich cascade strictly bottom-up with CAS sa
   const leaf4 = s.project(w.id).memory.recent.find(l => l.seq === 4)!
   desktop('memoryRedact', { seq: 4, revision: leaf4.revision })
   assert.equal((desktop('memoryNextRollup') as { rollup:unknown }).rollup, null)
+})
+
+test('wake top-down splitting and water-filling preserve oldest history and avoid power-of-two collapse', t => {
+  const { s, w } = fixture()
+  t.after(() => s.close())
+  assert.equal(MAX_AUTO_LEAVES, 65536)
+  assert.equal(s.project(w.id).memory.maxLeaves, 65536)
+
+  const checkpoints = new Set([10, 16, 32, 63, 64, 65, 127, 255, 256])
+  let count = 0
+  while (count < 256) {
+    const pad = `Decision #${count}: refactored subsystem-${count % 17} to enforce deterministic sqlite WAL checkpoints, retry backoff, and strict CAS revision guards across workers while keeping startup latency under 40ms.`
+    s.mem.note(w.id, count % 5 === 0 ? 'human' : 'agent', pad, 1000 + count)
+    count++
+    if (!checkpoints.has(count)) continue
+
+    for (const budget of [360, 1600, 3200]) {
+      const wake = s.mem.wake(w.id, budget)
+      assert.ok(wake.items.length >= 1, `N=${count} budget=${budget}: empty wake`)
+      assert.ok(wake.chars <= budget, `N=${count} budget=${budget}: chars ${wake.chars} > ${budget}`)
+      // Whenever the coarsest dyadic cover fits at minimum legible block width (54 chars/block),
+      // leaf #0 must never be evicted (always holds for budget >= 1000 even up to 65,535 leaves,
+      // and even at 360 chars for up to 6 dyadic roots like N=63).
+      if (dyadicBlocks(count).length * 54 <= budget) {
+        assert.equal(wake.items[0].lo, 0, `N=${count} budget=${budget}: evicted oldest history (lo=${wake.items[0].lo})`)
+      }
+      assert.equal(wake.items.at(-1)!.hi, count - 1, `N=${count} budget=${budget}: missing newest leaf`)
+      // Disjoint, exact contiguous cover of [0..count-1] with every item zoomable.
+      for (let i = 0; i < wake.items.length; i++) {
+        const it = wake.items[i]
+        if (i > 0) assert.equal(it.lo, wake.items[i - 1].hi + 1, `N=${count} budget=${budget}: gap/overlap`)
+        const zoomed = s.mem.zoom(w.id, it.level, it.lo)
+        assert.equal(zoomed.node.level, it.level)
+        assert.equal(zoomed.node.lo, it.lo)
+        assert.equal(zoomed.node.hi, it.hi)
+      }
+      if (budget === 3200 && count >= 16) {
+        assert.ok(wake.items.length >= 4, `N=${count} budget=3200 collapsed to ${wake.items.length} item(s)`)
+        const tailLeaves = wake.items.filter(it => it.kind === 'leaf')
+        assert.ok(tailLeaves.length >= 2, `N=${count} budget=3200 exposed only ${tailLeaves.length} raw tail leaves`)
+      }
+    }
+  }
+})
+
+test('memoryRefine drops trivial turns cleanly (tail-pop without tombstones, non-tail redact, human-edit safe)', t => {
+  const { s, w, agent, desktop } = fixture()
+  t.after(() => s.close())
+
+  const c0 = agent('a', 'memory_capture', { text: 'Initial durable decision about schema WAL.', dedupe: 'conv-t:0' }) as { seq:number }
+  const c1 = agent('a', 'memory_capture', { text: 'Ran git status and confirmed tree is clean.', dedupe: 'conv-t:1' }) as { seq:number }
+  assert.equal(c0.seq, 0)
+  assert.equal(c1.seq, 1)
+  const revBefore = BigInt(s.project(w.id).memory.revision)
+
+  // Dropping the latest tail leaf pops it cleanly with zero tombstones and bumps revision monotonically.
+  const popped = desktop('memoryRefine', {
+    seq: 1, target: 'a', digest: 'conv-t:1', text: '', drop: true
+  }) as { ok:boolean; refined:boolean; dropped:boolean; popped:boolean }
+  assert.equal(popped.ok, true)
+  assert.equal(popped.dropped, true)
+  assert.equal(popped.popped, true)
+  const viewAfterPop = s.project(w.id).memory
+  assert.equal(viewAfterPop.leafCount, 1)
+  assert.equal(viewAfterPop.liveCount, 1)
+  assert.equal(viewAfterPop.redactedCount, 0)
+  assert.ok(BigInt(viewAfterPop.revision) > revBefore)
+
+  // Next capture reuses seq 1 cleanly, followed by seq 2.
+  const c1b = agent('a', 'memory_capture', { text: 'Temporary status check turn.', dedupe: 'conv-t:1b' }) as { seq:number }
+  const c2 = agent('a', 'memory_capture', { text: 'Fixed race condition in connection pool.', dedupe: 'conv-t:2' }) as { seq:number }
+  assert.equal(c1b.seq, 1)
+  assert.equal(c2.seq, 2)
+
+  // Dropping a non-tail leaf via empty text tombstones it cleanly without shifting seq 2.
+  const droppedMid = desktop('memoryRefine', {
+    seq: 1, target: 'a', digest: 'conv-t:1b', text: '   '
+  }) as { ok:boolean; dropped:boolean; popped:boolean }
+  assert.equal(droppedMid.dropped, true)
+  assert.equal(droppedMid.popped, false)
+  const viewAfterMid = s.project(w.id).memory
+  assert.equal(viewAfterMid.leafCount, 3)
+  assert.equal(viewAfterMid.liveCount, 2)
+  assert.equal(viewAfterMid.redactedCount, 1)
+  assert.equal(s.mem.recall(w.id, 'Temporary status').total, 0)
+
+  // Wrong digest or human-edited leaf must never be dropped.
+  const badDigest = desktop('memoryRefine', {
+    seq: 2, target: 'a', digest: 'wrong-digest', text: '', drop: true
+  }) as { dropped:boolean }
+  assert.equal(badDigest.dropped, false)
+  const leaf2 = s.project(w.id).memory.recent.find(l => l.seq === 2)!
+  desktop('memoryEdit', { seq: 2, revision: leaf2.revision, text: 'Human verified pool race fix.' })
+  const afterEdit = desktop('memoryRefine', {
+    seq: 2, target: 'a', digest: 'conv-t:2', text: '', drop: true
+  }) as { dropped:boolean }
+  assert.equal(afterEdit.dropped, false)
+  assert.equal(s.project(w.id).memory.recent.find(l => l.seq === 2)!.text, 'Human verified pool race fix.')
+})
+
+test('recall supports exact, stemmed, and partial fallback matching plus offset pagination', t => {
+  const { s, w, cli } = fixture()
+  t.after(() => s.close())
+
+  s.mem.note(w.id, 'human', 'Switched login flow to magic links with 15-minute TTL.', 100)
+  s.mem.note(w.id, 'agent', 'Database failed to migrate under WAL mode due to missing lock timeout.', 200)
+  for (let i = 0; i < 12; i++) {
+    s.mem.note(w.id, 'agent', `Milestone ${i}: deployed worker pool shard ${i}.`, 300 + i)
+  }
+
+  const exact = s.mem.recall(w.id, 'magic links')
+  assert.equal(exact.matchMode, 'exact')
+  assert.equal(exact.items.length, 1)
+  assert.equal(exact.items[0].seq, 0)
+
+  // Morphological stem match ("failing migrations" -> "failed ... migrate").
+  const stemmed = s.mem.recall(w.id, 'failing migrations')
+  assert.equal(stemmed.matchMode, 'stem')
+  assert.equal(stemmed.items.length, 1)
+  assert.equal(stemmed.items[0].seq, 1)
+
+  // Multi-word OR partial fallback when one query word is absent.
+  const partial = s.mem.recall(w.id, 'magic links passkey')
+  assert.equal(partial.matchMode, 'partial')
+  assert.equal(partial.items.length, 1)
+  assert.equal(partial.items[0].seq, 0)
+
+  // Quoted phrases remain strictly mandatory even during partial fallback.
+  const quotedMiss = s.mem.recall(w.id, '"nonexistent phrase" magic')
+  assert.equal(quotedMiss.items.length, 0)
+  assert.equal(quotedMiss.total, 0)
+
+  // Offset pagination via store CLI method returns disjoint newest-first slices.
+  const page1 = cli('a', 'memory_recall', { query: 'milestone', limit: '4', offset: '0' }) as { items:{ seq:number }[]; total:number; offset:number }
+  const page2 = cli('a', 'memory_recall', { query: 'milestone', limit: '4', offset: '4' }) as { items:{ seq:number }[]; total:number; offset:number }
+  assert.equal(page1.total, 12)
+  assert.equal(page1.offset, 0)
+  assert.equal(page2.offset, 4)
+  assert.deepEqual(page1.items.map(i => i.seq), [13, 12, 11, 10])
+  assert.deepEqual(page2.items.map(i => i.seq), [9, 8, 7, 6])
+})
+
+test('memory_export omits redacted secrets, enforces CLI-only access, and round-trips via importLog', t => {
+  const { s, w, agent, cli, desktop } = fixture()
+  t.after(() => s.close())
+
+  desktop('memoryNote', { text: 'Adopt strict dyadic wake cover.', nonce: 'e-0' })
+  desktop('memoryNote', { text: 'Temporary secret sk-live-999999.', nonce: 'e-1' })
+  desktop('memoryNote', { text: 'Raise default SessionStart budget to 3200.', nonce: 'e-2' })
+  desktop('memoryNote', { text: 'Keep human-pinned summaries out of auto rollup.', nonce: 'e-3' })
+
+  // Redact leaf #1 (secret) and pin L1[2..3].
+  const leaf1 = s.project(w.id).memory.recent.find(l => l.seq === 1)!
+  desktop('memoryRedact', { seq: 1, revision: leaf1.revision })
+  const l1 = s.mem.zoom(w.id, 1, 2).node
+  desktop('memoryEdit', { level: 1, lo: 2, revision: l1.revision, text: 'Pinned L1: budget & rollup invariants.' })
+
+  // Agent callers cannot export; CLI callers can.
+  assert.throws(() => agent('a', 'memory_export', {}), /unsupported_method/)
+  const exported = cli('a', 'memory_export', {}) as unknown as ReturnType<typeof s.mem.exportLog>
+  assert.equal(exported.version, 1)
+  assert.equal(exported.leaves.length, 3)
+  assert.ok(exported.leaves.every(l => !l.text.includes('sk-live-999999')))
+  assert.equal(exported.pinnedNodes.length, 1)
+  assert.equal(exported.pinnedNodes[0].summary, 'Pinned L1: budget & rollup invariants.')
+
+  // Import into a clean workspace preserves taint, skips duplicates on re-import.
+  const first = s.mem.importLog('imported-ws', exported, 900_000)
+  assert.equal(first.imported, 3)
+  assert.equal(first.skipped, 0)
+  const importedView = s.mem.project('imported-ws')
+  assert.equal(importedView.liveCount, 3)
+  assert.equal(importedView.redactedCount, 0)
+  const second = s.mem.importLog('imported-ws', exported, 900_100)
+  assert.equal(second.imported, 0)
+  assert.equal(second.skipped, 3)
+})
+
+test('memory_export paginates large logs under frameLimit with revision consistency', t => {
+  const { s, w, cli } = fixture()
+  t.after(() => s.close())
+
+  // Seed 1,200 moderately sized notes (~380 KiB serialized — well past the 256 KiB RPC frameLimit).
+  const pad = 'x'.repeat(160)
+  for (let i = 0; i < 1200; i++) {
+    s.mem.note(w.id, i % 3 === 0 ? 'human' : 'agent', `Entry #${i}: shard ${i % 16} checkpoint ${pad}`, 10_000 + i)
+  }
+  // Pin two internal dyadic blocks so pinnedNodes pagination is also verified.
+  for (const lo of [0, 64]) {
+    const node = s.mem.zoom(w.id, 3, lo).node
+    s.mem.editNode(w.id, 3, lo, node.revision, `Pinned L3[${lo}..${lo + 7}]: verified checkpoint batch.`, 50_000 + lo)
+  }
+
+  // Callers cannot request pages exceeding EXPORT_PAGE_MAX_BYTES.
+  assert.throws(() => cli('a', 'memory_export', { maxBytes: EXPORT_PAGE_MAX_BYTES + 1 }), /bad_range/)
+
+  const leaves: Array<{ seq:number; text:string }> = []
+  const pinnedNodes: Array<{ level:number; lo:number; hi:number; summary:string; tainted?:boolean }> = []
+  let afterSeq: number | undefined
+  let pinnedOffset = 0
+  let revision: string | undefined
+  let pages = 0
+
+  while (true) {
+    const args: Fields = {}
+    if (afterSeq !== undefined) args.afterSeq = afterSeq
+    if (pinnedOffset > 0) args.pinnedOffset = pinnedOffset
+    if (revision !== undefined) args.revision = revision
+    const page = cli('a', 'memory_export', args) as unknown as ReturnType<typeof s.mem.exportLog> & { name:string }
+    const wireBytes = Buffer.byteLength(JSON.stringify({ v:1, op:'reply', id:'test-id', body:page }), 'utf8')
+    assert.ok(wireBytes < frameLimit - 8192, `page ${pages} exceeded safe frame budget (${wireBytes} bytes)`)
+    if (revision === undefined) revision = page.revision
+    else assert.equal(page.revision, revision)
+    leaves.push(...page.leaves)
+    pinnedNodes.push(...page.pinnedNodes)
+    pages++
+    assert.ok(pages <= 20, 'unexpectedly many export pages')
+    if (!page.hasMore) break
+    afterSeq = page.nextAfterSeq
+    pinnedOffset = page.nextPinnedOffset ?? 0
+  }
+
+  assert.ok(pages >= 2, `expected multi-page export for 1200 notes, got ${pages}`)
+  assert.equal(leaves.length, 1200)
+  assert.equal(leaves[0].seq, 0)
+  assert.equal(leaves[1199].seq, 1199)
+  assert.equal(new Set(leaves.map(l => l.seq)).size, 1200)
+  assert.equal(pinnedNodes.length, 2)
+  assert.equal(pinnedNodes[0].tainted, true)
+
+  // Mutating the workspace invalidates an in-flight paginated export revision.
+  s.mem.note(w.id, 'human', 'Concurrent write during export.', 99_000)
+  assert.throws(() => cli('a', 'memory_export', { afterSeq: 100, revision }), /revision_changed/)
 })

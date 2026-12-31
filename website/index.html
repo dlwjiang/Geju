@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Geju 格局 · A Mac terminal for parallel coding agents</title>
+  <meta name="description" content="Run coding agents side by side in a native macOS terminal. Try Geju’s interactive demo to see live status, shared memory and handoffs between agents." />
+  <meta name="theme-color" content="#faf9f4" />
+  <link rel="icon" href="./wink.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body id="top">
+  <header class="site-nav">
+    <div class="site-nav-inner">
+      <a class="brand" href="#top" aria-label="Geju home">
+        <img class="brand-mark" src="./wink.svg" width="30" height="30" alt="" />
+        <span class="brand-name">geju</span>
+        <span class="brand-hanzi" lang="zh-Hans">格局</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#workbench">Workspace</a>
+        <a href="#manifold">Manifold</a>
+        <a href="./memory.html">Memory demo</a>
+        <a href="#architecture">How it works</a>
+        <a href="#lineage">Design notes</a>
+        <a class="nav-cta" href="#quickstart">Get Geju
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M8 2v9m-4-4 4 4 4-4M2 11v3h12v-3"/></svg>
+        </a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="workbench-section" id="workbench" aria-labelledby="headline" data-tour="false">
+      <div class="workbench-inner">
+        <header class="hero-strip">
+          <div class="hero-strip-copy">
+            <h1 id="headline">One eye on <span>every agent.</span></h1>
+            <p>Native macOS terminal for running coding agents side by side — live status, shared memory, and handoffs.</p>
+          </div>
+          <div class="hero-strip-aside">
+            <svg class="wink-hero" viewBox="0 0 576 382" width="112" height="74" role="img" aria-labelledby="wink-title">
+              <title id="wink-title">Wink, Geju’s cat, peeks around a blue terminal pane.</title>
+              <path class="wink-tail" fill="none" stroke="#102038" stroke-width="33" stroke-linecap="round"
+                d="M411 331C497 341 555 297 548 233C544 199 514 189 499 206"/>
+              <path fill="#102038" d="M180 349V170L395 200C447 248 482 279 482 320Q482 349 452 349Z"/>
+              <g transform="translate(129 0) scale(2.72)">
+                <g transform="rotate(-10 78 66)">
+                  <path fill="#102038" d="M26 64Q28 54 39 44L40 14Q40 9 45 13L65 29Q77 27 89 30L110 16Q114 13 114 18L111 47Q124 63 117 81C102 112 17 112 26 64Z"/>
+                  <path d="M50.66 51.1L61.34 60 50.66 68.9" fill="none" stroke="#ffcf6c" stroke-width="7.12" stroke-linecap="round" stroke-linejoin="round"/>
+                  <rect class="wink-eye" fill="#ffcf6c" x="88.5" y="49" width="11" height="22" rx="5.5"/>
+                  <rect fill="#fff4dd" x="67" y="75" width="17" height="6" rx="3"/>
+                </g>
+              </g>
+              <rect x="14" y="74" width="226" height="275" fill="#5281c8" rx="22"/>
+              <g fill="#fff4dd">
+                <circle cx="53" cy="100" r="6"/><circle cx="72" cy="100" r="6"/><circle cx="91" cy="100" r="6"/>
+              </g>
+              <g stroke-linecap="round" stroke-linejoin="round" stroke-width="9" fill="none">
+                <path stroke="#fff4dd" d="M55 138l12 11-12 11m27 0h18"/>
+                <path stroke="#ffcf6c" d="M56 192h39"/>
+                <path stroke="#cddff5" d="M114 192h68M56 218h73"/>
+              </g>
+              <g transform="translate(129 0) scale(2.72)">
+                <rect x="12" y="91" width="45" height="25" rx="12.5" fill="#102038"/>
+                <path d="M11 99.5h10m-10 8h9" fill="none" stroke="#5281c8" stroke-width="3.6" stroke-linecap="round"/>
+              </g>
+            </svg>
+            <div class="hero-actions">
+              <button class="btn-ghost" id="heroStartTour">Compare vs plain terminal</button>
+              <a class="btn-primary" href="#quickstart">Get Geju
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M8 2v9m-4-4 4 4 4-4M2 11v3h12v-3"/></svg>
+              </a>
+            </div>
+          </div>
+        </header>
+
+        <section class="window-shell" id="gejuWindow" aria-label="Geju interactive workspace">
+          <iframe class="prod-frame" id="gejuFrame" src="./prod/embed.html?v=4d0276f619de" title="Geju interactive workspace"></iframe>
+        </section>
+
+        <div id="demoLive" class="visually-hidden" role="status"></div>
+
+        <section class="bottom-dock" aria-label="Interactive workspace controls and UI toggles">
+          <div class="dock-toolbar">
+            <div class="sim-strip" role="group" aria-label="Simulate live events">
+              <span class="dock-label">Simulate</span>
+              <button class="sim-chip" id="simFinish">Replay finish</button>
+              <button class="sim-chip" id="simApproval">Ask for approval</button>
+              <button class="sim-chip" id="simTopicShift">Change topic</button>
+            </div>
+
+            <div class="demo-tips">
+              <button data-demo="outline">Browse prompts</button>
+              <button data-demo="folder">Open folder</button>
+              <button data-demo="palette">Highlight color</button>
+              <a href="#manifold">Manifold ↓</a>
+            </div>
+
+            <div class="wb-controls">
+              <span class="wb-counter" id="layerCounter" aria-live="polite">8 / 8</span>
+              <button class="ctl-btn" id="btnAll">All on</button>
+              <button class="ctl-btn" id="btnNone">All off</button>
+              <button class="ctl-btn ctl-xray" id="btnXray" aria-pressed="false" title="Show annotations on the terminal (X)">
+                <span class="xray-dot"></span>X-ray
+              </button>
+              <button id="tourMode" class="ctl-btn ctl-accent" aria-expanded="false" aria-controls="tourControls tourFeatures">Feature tour ↓</button>
+            </div>
+          </div>
+
+          <div class="layers-dock" id="tourFeatures" aria-label="UI feature toggles">
+            <div class="layers-list" id="layersList"></div>
+          </div>
+
+          <div class="tour-drawer" id="tourControls">
+            <div class="workbench-bar">
+              <div class="wb-status" aria-live="polite" aria-atomic="true">
+                <span class="wb-stage-eyebrow">Design walkthrough</span>
+                <span class="wb-stage-label" id="stageLabel">Full workspace</span>
+              </div>
+
+              <div class="wb-step-dots" id="stepDots" role="group" aria-label="Tour steps"></div>
+
+              <div class="wb-step-actions">
+                <button class="ctl-btn" id="btnPrev" title="Previous layer (Left Arrow)">← Back</button>
+                <button class="ctl-btn ctl-accent" id="btnNext" title="Next layer (Right Arrow)">Next →</button>
+                <button class="reset-link" id="heroReset">Start from plain terminal</button>
+              </div>
+            </div>
+            <div class="layer-detail-panel" id="layerDetail" aria-live="polite"></div>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <section id="manifold" class="container manifold-stories" aria-label="Workspace Manifold">
+      <article id="timeline" class="story">
+        <div class="story-copy">
+          <p class="section-eyebrow">Manifold <span>/</span> Timeline</p>
+          <h2 class="section-title">When did work pause?</h2>
+          <p class="section-sub">Each row follows one pane. Rewind to a request, see which agents kept working, then jump back to the conversation.</p>
+          <button class="story-action" id="exampleRewind">Find the approval request →</button>
+        </div>
+        <div class="board-window" id="timelineExample" aria-label="Interactive pane timeline">
+          <iframe class="prod-frame manifold-frame" id="timelineFrame" src="./prod/embed.html?view=timeline" title="Interactive Manifold Timeline"></iframe>
+        </div>
+      </article>
+      <article id="memory" class="story">
+        <div class="story-copy">
+          <p class="section-eyebrow">Manifold <span>/</span> Memory</p>
+          <h2 class="section-title">What does the next agent see?</h2>
+          <p class="section-sub">ChiefMem pairs older notes into summaries and keeps recent details in full. Open a block to read the original notes, or try Wake to see what fits in the next agent’s context.</p>
+          <div class="story-actions">
+            <button class="story-action" id="exampleWake">Preview the next handoff →</button>
+            <a class="story-action story-action-secondary" href="./memory.html">Watch 512 events build the tree →</a>
+          </div>
+        </div>
+        <div class="board-window" id="memoryExample" aria-label="Interactive repository memory">
+          <iframe class="prod-frame manifold-frame" id="memoryFrame" src="./prod/embed.html?view=memory" title="Interactive ChiefMem Memory"></iframe>
+        </div>
+      </article>
+    </section>
+
+    <section class="section-band" id="architecture" aria-labelledby="architecture-title">
+      <div class="container">
+        <p class="section-eyebrow">How it works</p>
+        <h2 class="section-title" id="architecture-title">A terminal that keeps track.</h2>
+        <p class="section-sub">A long build, a code review, and a quick question can all be in flight at once. Geju keeps the work in separate terminals and brings their progress into one view.</p>
+        <div class="matrix-wrap">
+          <table class="compare-table">
+            <thead>
+              <tr><th scope="col">Feature</th><th scope="col">In your workspace</th><th scope="col">Under the hood</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Native terminals</th>
+                <td>Keep a build running through an interface reload.</td>
+                <td>Swift and AppKit own the sessions. GhosttyKit renders the terminals with Metal.</td>
+              </tr>
+              <tr>
+                <th scope="row">Workspace sidebar</th>
+                <td>Find an agent by what it’s doing and jump to its pane.</td>
+                <td>Each project groups its agent and shell rows under one repository and branch.</td>
+              </tr>
+              <tr>
+                <th scope="row">Agent status</th>
+                <td>Check model, effort, and context. Click the branch or the current path to reveal the folder in Finder.</td>
+                <td>Geju reads each supported tool’s hooks and status lines to fill in the pane footer.</td>
+              </tr>
+              <tr>
+                <th scope="row">Shared memory</th>
+                <td>Inspect the notes behind a summary before passing it to the next agent.</td>
+                <td>ChiefMem groups older turns into progressively larger summaries in a local SQLite database.</td>
+              </tr>
+              <tr>
+                <th scope="row">Agent inbox</th>
+                <td>Have one agent pass a patch to another for review.</td>
+                <td>Agents claim messages through the CLI or MCP. The mailbox checks for handoff loops.</td>
+              </tr>
+              <tr>
+                <th scope="row">Activity cues</th>
+                <td>Come back to a finished result or a question that needs your attention.</td>
+                <td>A moving highlight settles around unread results. A steady coral border marks questions. Optional pets react to changes in activity.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section-band section-alt" id="lineage" aria-labelledby="lineage-title">
+      <div class="container">
+        <p class="section-eyebrow">Design notes</p>
+        <h2 class="section-title" id="lineage-title">The ideas behind the interface.</h2>
+        <div class="papers-grid">
+          <article class="paper-item">
+            <div class="paper-meta"><span>Bret Victor</span><span>2011</span></div>
+            <h3>Up and Down the Ladder of Abstraction</h3>
+            <p>Start with a summary of a project. Select a smaller block in the memory view to read the original notes behind it.</p>
+            <span class="paper-link-note">06 · Chief and Manifold</span>
+          </article>
+          <article class="paper-item">
+            <div class="paper-meta"><span>Bret Victor</span><span>2012</span></div>
+            <h3>Stop Drawing Dead Fish</h3>
+            <p>A pet on the edge of a pane can tell you something. It settles while the agent works and darts away when you return.</p>
+            <span class="paper-link-note">08 · Workspace pets</span>
+          </article>
+          <article class="paper-item">
+            <div class="paper-meta"><span>Edward Tufte</span><span>1983–2006</span></div>
+            <h3>Small multiples and sparklines</h3>
+            <p>Keep status in the same position on every row. You can pick out an approval request by scanning down one column.</p>
+            <span class="paper-link-note">01 · Flight strips and 05 · Model and usage</span>
+          </article>
+          <article class="paper-item">
+            <div class="paper-meta"><span>Don Norman</span><span>1988</span></div>
+            <h3>Natural mapping and signifiers</h3>
+            <p>The active workspace joins the terminal area at the seam. That connection shows which set of panes you’re looking at.</p>
+            <span class="paper-link-note">02 · Active workspace</span>
+          </article>
+          <article class="paper-item">
+            <div class="paper-meta"><span>Mark Weiser and John Seely Brown</span><span>1995</span></div>
+            <h3>Designing Calm Technology</h3>
+            <p>A quiet border holds a finished result in view. You can finish reading the pane you’re in before switching over.</p>
+            <span class="paper-link-note">04 · Completion rings</span>
+          </article>
+          <article class="paper-item">
+            <div class="paper-meta"><span>Bret Victor and Ben Shneiderman</span><span>2006 · 1996</span></div>
+            <h3>Magic Ink and overview first</h3>
+            <p>The pane title tells you what changed. Open the prompt above the output to see what the user asked for.</p>
+            <span class="paper-link-note">03 · Prompts and titles</span>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section-band quickstart" id="quickstart" aria-labelledby="quickstart-title">
+      <div class="container quickstart-box">
+        <div class="qs-copy">
+          <p class="section-eyebrow">Quickstart</p>
+          <h2 class="section-title" id="quickstart-title">Get Geju for Mac.</h2>
+          <p class="section-sub">You’ll need macOS 14 or later, Node.js 24 with npm, and Apple’s Command Line Tools. Run these commands in Terminal to build and open Geju.</p>
+          <p class="qs-agents">Bring Claude Code, Codex, Gemini CLI, or Antigravity. You can also start with an empty shell.</p>
+        </div>
+        <div class="qs-terminal">
+          <svg class="wink-rest" width="200" height="64" viewBox="0 0 200 64" fill="#102038" role="img" aria-label="Wink asleep on the terminal">
+            <path d="M66 65Q75 21 122 21Q166 21 180 65Z"/>
+            <path fill="none" stroke="#102038" stroke-linecap="round" stroke-width="12" d="M141 56C169 65 197 54 192 35Q189 24 180 29"/>
+            <path d="M11 58Q4 53 10 35L12 6Q12 3 15 5L36 20Q45 18 56 20L76 6Q80 3 80 8L82 35Q92 50 78 62Q44 71 11 58Z"/>
+            <path fill="none" stroke="#ffcf6c" stroke-width="4.3" stroke-linecap="round" d="M23 41q6 7 13 0m20 0q6 7 13 0"/>
+            <rect x="40" y="52" width="12" height="4" rx="2" fill="#fff4dd"/>
+          </svg>
+          <div class="qs-code">
+            <div class="qs-code-head">
+              <span>Terminal</span>
+              <button class="qs-copy-btn" id="btnCopyInstall" aria-live="polite">Copy</button>
+            </div>
+            <pre><code id="installCommands"><span>git clone https://github.com/dlwjiang/Geju.git geju</span>
+<span>cd geju</span>
+<span>npm start</span></code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <a class="brand" href="#top" aria-label="Geju home">
+        <img class="brand-mark" src="./wink.svg" width="32" height="32" alt="" />
+        <span class="brand-name">geju</span>
+        <span class="brand-hanzi" lang="zh-Hans">格局</span>
+      </a>
+      <a href="#top">Back to top ↑</a>
+    </div>
+  </footer>
+  <script src="./app.js?v=4d0276f619de"></script>
+</body>
+</html>

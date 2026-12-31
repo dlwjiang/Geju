@@ -4,9 +4,9 @@
 import AppKit
 import GhosttyKit
 
-enum TerminalEvent { case title(String), directory(String), bell, message(String), close(Bool), command(String), hoverLink(String), openURL(String) }
+enum TerminalEvent { case title(String), directory(String), bell, message(String), close(Bool), command(String), hoverLink(String), openURL(String), scrollbar }
 
-/// A surface retains this context until surface_free has joined its IO thread.
+/// The host keeps this context alive until surface_free has joined its IO thread.
 /// All native view access goes through the main queue. Output never enters WebKit.
 final class TerminalContext: @unchecked Sendable {
     weak var view: GhosttyNSView?
@@ -16,6 +16,7 @@ final class TerminalContext: @unchecked Sendable {
     private var latestPath: String?
     private var latestHoverLink: String?
     private var latestNotification: TerminalEvent?
+    private var scrollbarChanged = false
     private var scheduled = false
 
     static func from(_ data: UnsafeMutableRawPointer?) -> TerminalContext? {
@@ -27,6 +28,7 @@ final class TerminalContext: @unchecked Sendable {
         case let .title(t): latestTitle = t
         case let .directory(p): latestPath = p
         case let .hoverLink(u): latestHoverLink = u
+        case .scrollbar: scrollbarChanged = true
         case .bell, .message: latestNotification = event
         default:
             lock.unlock()
@@ -43,11 +45,13 @@ final class TerminalContext: @unchecked Sendable {
                 let events: [TerminalEvent?] = [self.latestTitle.map(TerminalEvent.title),
                                                 self.latestPath.map(TerminalEvent.directory),
                                                 self.latestHoverLink.map(TerminalEvent.hoverLink),
-                                                self.latestNotification]
+                                                self.latestNotification,
+                                                self.scrollbarChanged ? .scrollbar : nil]
                 self.latestTitle = nil
                 self.latestPath = nil
                 self.latestHoverLink = nil
                 self.latestNotification = nil
+                self.scrollbarChanged = false
                 self.scheduled = false
                 self.lock.unlock()
                 for case let event? in events { self.view?.receive(event) }
@@ -60,7 +64,20 @@ final class GhosttyRuntime: @unchecked Sendable {
     private(set) var app: ghostty_app_t?
     private(set) var config: ghostty_config_t?
     private let ticks = DispatchSource.makeUserDataAddSource(queue:.main)
-    init(resources: URL, loadUserSettings:Bool = true) throws {
+    private let cleanup: OperationQueue = {
+        let queue = OperationQueue()
+        queue.name = "geju.terminal.cleanup"
+        queue.qualityOfService = .utility
+        queue.maxConcurrentOperationCount = 2
+        return queue
+    }()
+    // Main-thread ownership of the unretained NSView and PTY callback userdata.
+    // A replacement pane can already be using the same surface ID.
+    private var retiring: [ObjectIdentifier: GhosttyNSView] = [:]
+    private var stopping = false
+    var onStopped: (() -> Void)?
+
+    init(resources: URL, loadUserSettings:Bool = true, preferUserTheme:Bool = false) throws {
         let ghostty = resources.appendingPathComponent("ghostty").path
         setenv("GHOSTTY_RESOURCES_DIR",ghostty,1)
         setenv("TERMINFO",ghostty + "/terminfo",1)
@@ -73,11 +90,30 @@ final class GhosttyRuntime: @unchecked Sendable {
             throw HostError("Cannot initialize GhosttyKit")
         }
         self.config = config
-        if loadUserSettings {
-            ghostty_config_load_default_files(config)
-            ghostty_config_load_recursive_files(config)
+        // Calm terminal readability baseline (uses GhosttyKit's bundled JetBrains Mono).
+        // Loaded before user Ghostty config files so any personal ~/.config/ghostty/config
+        // font preferences override these defaults cleanly.
+        let typography = """
+        font-size = 13
+        adjust-cell-height = 18%
+        font-thicken = true
+        font-feature = -calt
+        font-feature = -liga
+        """
+        ghostty_config_load_string(config, typography, UInt(typography.utf8.count), "geju-typography.conf")
+        if preferUserTheme {
+            ghostty_config_load_file(config, resources.appendingPathComponent("DarkTrench.conf").path)
+            if loadUserSettings {
+                ghostty_config_load_default_files(config)
+                ghostty_config_load_recursive_files(config)
+            }
+        } else {
+            if loadUserSettings {
+                ghostty_config_load_default_files(config)
+                ghostty_config_load_recursive_files(config)
+            }
+            ghostty_config_load_file(config, resources.appendingPathComponent("DarkTrench.conf").path)
         }
-        ghostty_config_load_file(config, resources.appendingPathComponent("DarkTrench.conf").path)
         // Use geju's launch-local integration and explicit user-initiated paste.
         let policy = """
         shell-integration = none
@@ -96,6 +132,7 @@ final class GhosttyRuntime: @unchecked Sendable {
             guard target.tag == GHOSTTY_TARGET_SURFACE, let s = target.target.surface,
                   let c = TerminalContext.from(ghostty_surface_userdata(s)) else { return false }
             switch action.tag {
+            case GHOSTTY_ACTION_SCROLLBAR: c.post(.scrollbar)
             case GHOSTTY_ACTION_SET_TITLE:
                 if let p = action.action.set_title.title { c.post(.title(clean(String(cString:p)))) }
             case GHOSTTY_ACTION_SET_TAB_TITLE:
@@ -142,9 +179,39 @@ final class GhosttyRuntime: @unchecked Sendable {
         ghostty_app_set_focus(created, NSApp.isActive)
     }
 
+    func retire(_ surface: ghostty_surface_t, owner: GhosttyNSView) {
+        dispatchPrecondition(condition: .onQueue(.main))
+        let id = ObjectIdentifier(owner)
+        retiring[id] = owner
+        // Remove from app routing and start child termination now, even if
+        // both workers are waiting for other terminals to finish.
+        ghostty_surface_request_process_termination(surface)
+        // The worker is the sole remaining caller of this surface's API.
+        nonisolated(unsafe) let detached = surface
+        cleanup.addOperation { [self] in
+            ghostty_surface_free(detached)
+            DispatchQueue.main.async { [self] in
+                retiring[id] = nil
+                finishStopIfReady()
+            }
+        }
+    }
+
     func stop() {
-        if let a = app { app = nil; ghostty_app_free(a); ticks.cancel() }
+        dispatchPrecondition(condition: .onQueue(.main))
+        guard !stopping else { return }
+        stopping = true
+        ticks.cancel()
+        finishStopIfReady()
+    }
+
+    private func finishStopIfReady() {
+        guard stopping, retiring.isEmpty else { return }
+        if let a = app { app = nil; ghostty_app_free(a) }
         if let c = config { config = nil; ghostty_config_free(c) }
+        let completion = onStopped
+        onStopped = nil
+        completion?()
     }
 }
 

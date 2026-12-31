@@ -54,7 +54,7 @@ extension Desktop {
         p.review=r
         changed("review",p.key)
     }
-    func hook(_ p:Pane,_ fields:JSON,pid:pid_t) throws -> JSON {
+    func hook(_ p:Pane,_ fields:JSON,pid:pid_t, continueInbox:Bool = false) throws -> JSON {
         let modeName = fields["mode"] as? String ?? ""
         let reduced = fields["event"] as? JSON ?? [:]
         let rawKeys = fields["rawKeys"] as? [String] ?? []
@@ -81,7 +81,13 @@ extension Desktop {
             layout.spaces.contains { toolGrants[$0.key] != nil && $0.tree.all.contains(p.key) }
         let modified: Bool
         do {
-            modified = try p.session.observe(fields,at:now,deferCompletion:true,reviewPermission:willReview)
+            var accepted = fields
+            if continueInbox {
+                var event = reduced
+                event["fullyIdle"] = false
+                accepted["event"] = event
+            }
+            modified = try p.session.observe(accepted,at:now,deferCompletion:true,reviewPermission:willReview)
         } catch let e as LocalRejection {
             hookTracer.record(HookTracer.entry(
                 timestamp: now, surface: p.key, agent: agent, mode: modeName, rawKeys: rawKeys, reduced: reduced,
@@ -113,20 +119,39 @@ extension Desktop {
             }
         }
         if before != p.session.unsupportedCallbacks && mode == "settings" { schedule() }
-        guard modified else {return [:]}
+        if let ft = p.focusedTurn, !p.session.turns.contains(where: { $0.index == ft }) {
+            p.focusedTurn = nil
+        }
+        var reply: JSON = [:]
+        if modeName == "SessionStart", p.inboxWake.connectedAt > 0,
+           let workspace = layout.workspace(containing:p.key)?.key, inboxGrants[workspace] != nil {
+            reply["inboxAvailable"] = true
+        }
+        guard modified else {return reply}
         changed("observation",p.key,freshAttention:p.state.attention != beforeAttention)
+        if let stampStr = fields["stamp"] as? String,
+           let stamp = UInt64(stampStr), stamp > 0,
+           p.session.lastAcceptedTurnStamp == stamp {
+            if continueInbox { return ["continueInbox":true] }
+            reply["turnAccepted"] = true
+            reply["turnEpoch"] = String(p.session.conversationEpoch)
+            reply["turnConversation"] = p.state.conversation
+            reply["turnIncarnation"] = String(p.state.incarnation)
+            reply["turnStamp"] = stampStr
+        }
         if fields["briefAvailable"] as? Bool == true, modeName == "Stop" || modeName == "AfterAgent",
            let stamp = UInt64(fields["stamp"] as? String ?? ""),
-           let workspace = layout.spaces.first(where:{ $0.tree.all.contains(p.key) })?.key,
+           let workspace = layout.workspace(containing:p.key)?.key,
            briefCapture.enabled(workspace), p.activeOwner,
            let nonce = briefCapture.offer(workspace:workspace,surface:p.key,state:p.state,
                                           event:Observation(payload:reduced,mode:modeName),
                                           stamp:stamp,caller:Probe.origin(pid)) {
-            return ["briefNonce":nonce]
+            reply["briefNonce"] = nonce
+            return reply
         }
         guard fields["mode"] as? String=="PermissionRequest", let arguments=fields["preview"] as? String,
               let payload=fields["event"] as? JSON, let tool=payload["tool_name"] as? String,
-              let w=layout.spaces.first(where:{$0.tree.all.contains(p.key)}), let policy=toolGrants[w.key],
+              let w=layout.workspace(containing:p.key), let policy=toolGrants[w.key],
               let pending=ToolReview(pane:p.key,workspace:w.key,policy:policy,caller:Probe.origin(pid),state:p.state,
                                      epoch:journal.epoch,foreground:p.view.foreground,title:tool,arguments:arguments,now:mono())
         else {
@@ -134,18 +159,19 @@ extension Desktop {
                 p.session.resolved("root/", at: now)
                 changed("observation", p.key)
             }
-            return [:]
+            return reply
         }
         p.review=pending
         changed("review",p.key)
-        return ["waiting":pending.key]
+        reply["waiting"] = pending.key
+        return reply
     }
     // Separate local RPC. Reply content is never forwarded to the controller,
     // hook diagnostics or an activity event.
     func briefResult(_ p:Pane,_ fields:JSON,pid:pid_t) throws -> JSON {
         guard panes[p.key] === p, !p.closed, p.activeOwner,
               fields["launch"] as? String == p.state.launch,
-              let workspace = layout.spaces.first(where:{ $0.tree.all.contains(p.key) })?.key,
+              let workspace = layout.workspace(containing:p.key)?.key,
               let nonce = fields["nonce"] as? String, let text = fields["text"] as? String,
               briefCapture.receive(workspace:workspace,surface:p.key,state:p.state,
                                    nonce:nonce,text:text,caller:Probe.origin(pid)) else {
@@ -157,10 +183,27 @@ extension Desktop {
     func turnPrompt(_ p:Pane,_ fields:JSON,pid:pid_t) throws -> JSON {
         guard panes[p.key] === p, !p.closed, p.activeOwner,
               fields["launch"] as? String == p.state.launch,
+              fields["incarnation"] as? String == String(p.state.incarnation),
+              fields["epoch"] as? String == String(p.session.conversationEpoch),
+              (fields["conversation"] as? String ?? "") == p.state.conversation,
+              let stampStr = fields["stamp"] as? String,
+              let stamp = UInt64(stampStr), stamp > 0,
+              stamp >= p.session.lastTurnStartStamp,
               let prompt = fields["prompt"] as? String else {
-            throw LocalRejection("stale_launch")
+            throw LocalRejection("stale_turn")
         }
-        p.session.setPrompt(prompt)
+        let substantive = fields["substantive"] as? Bool ?? true
+        let backfill = fields["backfill"] as? Bool ?? false
+        let before = p.session.turns
+        if backfill {
+            p.session.backfillPromptIfMissing(prompt, substantive: substantive, at: nowMs())
+        } else {
+            p.session.recordPrompt(prompt, substantive: substantive, at: nowMs())
+            p.focusedTurn = nil
+        }
+        if p.session.turns != before {
+            changed("turnPrompt", p.key)
+        }
         return ["accepted":true]
     }
     func turnSummary(_ p:Pane,_ fields:JSON,pid:pid_t) throws -> JSON {
@@ -174,9 +217,9 @@ extension Desktop {
             changed("observation", p.key)
         }
         guard p.key != chiefKey,
-              layout.resolvedSummaryProvider != "off",
               let reply = fields["reply"] as? String, !reply.isEmpty,
-              let workspaceKey = layout.spaces.first(where:{ $0.tree.all.contains(p.key) })?.key else {
+              let workspaceKey = layout.workspace(containing:p.key)?.key,
+              let target = summaryTarget() else {
             return ["accepted":true]
         }
         let launch = p.state.launch
@@ -187,18 +230,21 @@ extension Desktop {
         else if let n = fields["seq"] as? NSNumber { memorySeq = n.intValue }
         else { memorySeq = nil }
         let currentTitle = !p.session.aiTitle.isEmpty ? p.session.aiTitle : (!p.session.title.isEmpty ? p.session.title : p.title)
+        p.summaryTicket &+= 1
+        let summaryTicket = p.summaryTicket
         let job = TurnSummaryJob(
             paneKey: p.key,
             workspaceKey: workspaceKey,
             launch: launch,
             conversation: conversation,
             currentTitle: currentTitle,
+            previousBrief: p.session.latestBrief,
             prompt: p.session.lastPrompt,
             reply: reply,
             dedupe: dedupe,
             memorySeq: memorySeq,
-            preferredProvider: layout.resolvedSummaryProvider,
-            preferredModel: layout.resolvedSummaryModel
+            preferredProvider: target,
+            preferredModel: layout.model(for:target)
         )
         summarizer.enqueue(job, profile: profile, revision: supervisor.revision) { [weak self] out in
             guard let self, !self.stopping else { return }
@@ -206,20 +252,19 @@ extension Desktop {
                 self.drainMemoryRollups(workspaceKey: job.workspaceKey)
                 return
             }
-            guard let pane = self.panes[job.paneKey], !pane.closed,
-                  pane.state.launch == job.launch else {
-                self.drainMemoryRollups(workspaceKey: job.workspaceKey)
-                return
+            if let pane = self.panes[job.paneKey], !pane.closed,
+               pane.state.launch == job.launch,
+               pane.summaryTicket == summaryTicket,
+               (job.conversation.isEmpty || pane.state.conversation.isEmpty || pane.state.conversation == job.conversation) {
+                pane.session.applyAISummary(title: out.title, topicShifted: out.topicShifted, summary: out.summary, brief: out.brief)
+                self.changed("observation", job.paneKey)
             }
-            if !job.conversation.isEmpty && !pane.state.conversation.isEmpty && pane.state.conversation != job.conversation {
-                self.drainMemoryRollups(workspaceKey: job.workspaceKey)
-                return
-            }
-            pane.session.applyAISummary(title: out.title, topicShifted: out.topicShifted, summary: out.summary)
-            self.changed("observation", job.paneKey)
-            if let seq = job.memorySeq, !job.dedupe.isEmpty, !out.memory.isEmpty,
-               self.layout.spaces.contains(where: { $0.key == job.workspaceKey && $0.tree.all.contains(job.paneKey) }) {
-                let req: JSON = [
+            // Refine or drop the provisional ChiefMem leaf even if the pane closed or
+            // switched conversations while the background worker was running, as long
+            // as the workspace itself is still open.
+            if let seq = job.memorySeq, !job.dedupe.isEmpty,
+               self.layout.spaces.contains(where: { $0.key == job.workspaceKey }) {
+                var req: JSON = [
                     "type": "desktop",
                     "workspace": job.workspaceKey,
                     "action": "memoryRefine",
@@ -229,6 +274,9 @@ extension Desktop {
                     "digest": job.dedupe,
                     "text": out.memory
                 ]
+                if out.memory.isEmpty {
+                    req["drop"] = true
+                }
                 self.supervisor.call(req) { [weak self] _ in
                     self?.drainMemoryRollups(workspaceKey: job.workspaceKey)
                 }
@@ -239,7 +287,16 @@ extension Desktop {
         return ["accepted":true]
     }
 
-    func drainMemoryRollups(workspaceKey: String, remaining: Int = 6) {
+    func summaryTarget() -> String? {
+        guard layout.resolvedSummaryProvider != "off",
+              ProcessInfo.processInfo.environment["GEJU_SUMMARY_DISABLE"] != "1" else { return nil }
+        let available = summarizer.availableProviders(profile:profile)
+        guard let target = layout.summaryTarget(available:available), available.contains(target) else { return nil }
+        if layout.summaryModel != nil { layout.migrateSummaryModel(available:available) }
+        return target
+    }
+
+    func drainMemoryRollups(workspaceKey: String, remaining: Int = 12) {
         guard !stopping, remaining > 0,
               layout.resolvedSummaryProvider != "off",
               layout.spaces.contains(where: { $0.key == workspaceKey }),
@@ -278,6 +335,10 @@ extension Desktop {
                 self.finishMemoryRollupDrain(workspaceKey: workspaceKey)
                 return
             }
+            guard let target = self.summaryTarget() else {
+                self.finishMemoryRollupDrain(workspaceKey:workspaceKey)
+                return
+            }
             let job = MemoryRollupJob(
                 workspaceKey: workspaceKey,
                 level: level,
@@ -286,13 +347,18 @@ extension Desktop {
                 subtreeRev: subtreeRev,
                 left: left,
                 right: right,
-                preferredProvider: self.layout.resolvedSummaryProvider,
-                preferredModel: self.layout.resolvedSummaryModel
+                preferredProvider: target,
+                preferredModel: self.layout.model(for:target)
             )
             self.summarizer.enqueueRollup(job, profile: self.profile, revision: self.supervisor.revision) { [weak self] out in
                 guard let self, !self.stopping else { return }
                 guard let out, !out.summary.isEmpty else {
-                    self.finishMemoryRollupDrain(workspaceKey: workspaceKey)
+                    let nextSkipped = skipped.union([attemptKey])
+                    if nextSkipped.count < 8 && remaining > 1 {
+                        self.stepMemoryRollup(workspaceKey: workspaceKey, remaining: remaining - 1, skipped: nextSkipped, prefetched: nil)
+                    } else {
+                        self.finishMemoryRollupDrain(workspaceKey: workspaceKey)
+                    }
                     return
                 }
                 let enrichReq: JSON = [
@@ -310,7 +376,12 @@ extension Desktop {
                     let enriched = result["enriched"] as? Bool == true
                     let stale = result["stale"] as? Bool == true
                     guard enriched || stale else {
-                        self.finishMemoryRollupDrain(workspaceKey: workspaceKey)
+                        let nextSkipped = skipped.union([attemptKey])
+                        if nextSkipped.count < 8 && remaining > 1 {
+                            self.stepMemoryRollup(workspaceKey: workspaceKey, remaining: remaining - 1, skipped: nextSkipped, prefetched: nil)
+                        } else {
+                            self.finishMemoryRollupDrain(workspaceKey: workspaceKey)
+                        }
                         return
                     }
                     if let next = result["next"] as? JSON {
@@ -323,8 +394,15 @@ extension Desktop {
         }
 
         if let prefetched {
-            handleRollup(prefetched)
-            return
+            if let level = (prefetched["level"] as? Int) ?? (prefetched["level"] as? NSNumber)?.intValue,
+               let lo = (prefetched["lo"] as? Int) ?? (prefetched["lo"] as? NSNumber)?.intValue,
+               let subtreeRev = prefetched["subtreeRev"] as? String,
+               skipped.contains("\(level):\(lo):\(subtreeRev)") {
+                // Request the next non-skipped candidate from core instead of halting on a skipped prefetch.
+            } else {
+                handleRollup(prefetched)
+                return
+            }
         }
         var req: JSON = [
             "type": "desktop",

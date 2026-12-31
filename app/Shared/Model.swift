@@ -143,7 +143,7 @@ struct Observation {
             .contains { StatusLine.boolValue(p[$0]) == true }
         request = first(tool["id"],p["tool_use_id"],p["toolUseId"],p["toolCallId"],p["request_id"])
         self.toolName = toolName
-        conversationTitle = first(p["conversation_title"],p["title"])
+        conversationTitle = first(p["conversation_title"],p["session_title"],p["title"])
         title = conversationTitle.isEmpty ? toolName : conversationTitle
         reason = first(p["terminationReason"],p["termination_reason"])
         if normalized == "interrupt" && reason.isEmpty { reason = "interrupted" }
@@ -202,6 +202,7 @@ struct SurfaceState {
     private(set) var lastRootTime: UInt64 = 0
     private var lastTelemetryTime: UInt64 = 0
     private var lastSettlement: UInt64 = 0
+    private var agyIdleStop: UInt64?
     private var anonymousTurn = false
     // Nil means no pending result. An empty ID denotes an anonymous parent.
     private var deferredTurn: String?
@@ -283,6 +284,7 @@ struct SurfaceState {
     mutating func markStale() {
         provisional = nil
         terminalStamp = nil
+        agyIdleStop = nil
         if !stale && adapter != .shell { stale = true; revision += 1 }
     }
 
@@ -330,12 +332,16 @@ struct SurfaceState {
            o.turn.isEmpty, (execution == .idle || execution == .unknown) {
             lastRootTime = sequence
             lastSettlement = sequence
+            if adapter == .agy && o.fullyIdle == true { agyIdleStop = sequence }
             return false
         }
         guard apply(o,launch:token,at:time,sequence:sequence,deferCompletion:deferCompletion && o.turn.isEmpty) else { return false }
         if !child && o.event != "notify" {
             lastRootTime = max(lastRootTime,sequence)
-            if o.event == "stop" && execution == .idle { lastSettlement = sequence }
+            if o.event == "stop" && execution == .idle {
+                lastSettlement = sequence
+                if adapter == .agy && o.fullyIdle == true { agyIdleStop = sequence }
+            }
         }
         return true
     }
@@ -357,12 +363,25 @@ struct SurfaceState {
               !previousConversations.contains(o.conversation) else { return (false, false) }
         let revisionAtStart = revision
         let stripAtStart = strip
-        let active = StatusLine.activeStates.contains(o.status)
+        // AgY also uses "reviewing" while the user is reading a question.
+        // A review with live workers or tasks still represents active work.
+        let noJobs = workers.isEmpty && (o.taskCount ?? 0) == 0 && (o.subagentCount ?? 0) == 0
+        let review = adapter == .agy && o.status == "reviewing" && noJobs
+        let active = !review && StatusLine.activeStates.contains(o.status)
         let startingUp = StatusLine.startupStates.contains(o.status) ||
             (o.status == "authenticating" && o.confirmation != true && execution == .unknown)
         let idle = StatusLine.idleStates.contains(o.status)
         let failed = StatusLine.failureStates.contains(o.status)
-        let blocked = !startingUp && (o.confirmation == true || StatusLine.blockedStates.contains(o.status))
+        let blocked = !startingUp && (review || o.confirmation == true || StatusLine.blockedStates.contains(o.status))
+        // A statusLine process can emit its old "working" snapshot just after
+        // a fullyIdle Stop. Keep telemetry but leave the root clock available
+        // for a real PreInvocation arriving out of order in the settle window.
+        if let stop = agyIdleStop, sequence > stop, sequence - stop <= 750_000_000,
+           lastHuman <= stop, o.conversation.isEmpty || o.conversation == conversation,
+           o.turn.isEmpty, o.status == "working", !blocked, noJobs,
+           execution == .idle, subagentCount == 0, backgroundTasks == 0 {
+            return (false, updateTelemetry(o.telemetry,authoritative:true,sequence:sequence,at:time))
+        }
         let hasState = blocked || active || startingUp || idle || failed
         // AgY statusLine payloads are full snapshots that omit task_count and
         // subagents when zero. Other providers mix hooks with partial status
@@ -672,6 +691,10 @@ struct SurfaceState {
                     return false
                 }
             case "begin","activity":
+                agyIdleStop = nil
+                if adapter == .agy, o.event == "begin", pending.removeValue(forKey:"status") != nil {
+                    reconcilePrompts()
+                }
                 let newID = !o.turn.isEmpty && !anonymous && o.turn != activeTurn
                 let newSubmit = o.submitted && (o.turn.isEmpty || o.turn != activeTurn)
                 let fresh = activeTurn.isEmpty || newID || newSubmit
@@ -830,6 +853,10 @@ struct SurfaceState {
         endedWorkers.removeAll(keepingCapacity: true)
     }
 
+    var questionTitles: [String] {
+        pending.values.sorted { $0.key < $1.key }.prefix(3).map { $0.title.isEmpty ? "Needs your input" : $0.title }
+    }
+
     func presentation() -> JSON {
         var out: JSON = [
             "agent":adapter.rawValue,"incarnation":String(incarnation),"status":strip.rawValue,
@@ -837,7 +864,7 @@ struct SurfaceState {
             "attentionReason":attentionReason?.rawValue ?? "", "outcome":outcome,
             "activity":String(activity), "activityUnread":activityUnread,
             "attention":String(attention),"revision":String(revision),"changedAt":changedAt,"stale":stale,
-            "questions":pending.values.sorted{$0.key < $1.key}.prefix(3).map { $0.title.isEmpty ? "Needs your input" : $0.title }
+            "questions":questionTitles
         ]
         if backgroundTasks > 0 { out["tasks"] = backgroundTasks }
         if !telemetry.model.isEmpty { out["model"] = telemetry.model }

@@ -2,6 +2,8 @@
 
 26 December 2026 · [Original audit](ARCHITECTURE_AUDIT.md) · [Lifecycle stress cases](STRESS_TEST_PLAN.md) · [Agent inbox walkthrough](AGENT_INBOX.md)
 
+See the [29 December architecture review](ARCHITECTURE_REVIEW_2026-12-29.md) for the next round of failure reproductions, performance measurements and remaining risks.
+
 ## What changed for agents
 
 A parent can finish while its children are still running. Geju keeps it in `swarm` and raises the completion alert when the last known worker finishes. Reading the parent early cannot consume that later result. Acknowledging an alert clears only the attention you saw. It grants no permissions and makes no assertion about whether the task succeeded.

@@ -179,8 +179,7 @@ extension Desktop {
                         clean(p.state.telemetry.model,limit:36),
                         p.state.telemetry.contextPct.map { "\($0)%" } ?? ""
                     ].filter { !$0.isEmpty }.joined(separator:" · ")
-                    let questions = p.state.presentation()["questions"] as? [String] ?? []
-                    let waitingNote = questions.isEmpty ? "" : " — waiting on terminal prompt"
+                    let waitingNote = p.state.pending.isEmpty ? "" : " — waiting on terminal prompt"
                     input += "\n• [\(p.key)] \(label) (\(p.state.adapter.rawValue) · \(p.state.strip.rawValue)" +
                         (modelInfo.isEmpty ? "" : " · \(modelInfo)") + ")" + waitingNote
                 }

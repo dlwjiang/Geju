@@ -1,0 +1,977 @@
+{
+  "breeds": {
+    "american-shorthair": {
+      "baselineOverhang": {
+        "crouch": 1,
+        "groom": 2,
+        "groom_b": 1,
+        "loaf": 2,
+        "loaf_breathe": 2,
+        "paw_flick": 1,
+        "paw_lift": 1,
+        "paw_reach": 1,
+        "sit": 1,
+        "sleep": 2,
+        "sleep_breathe": 2,
+        "walk_b": 1,
+        "walk_d": 1,
+        "window_blink": 1,
+        "window_blink_half": 1,
+        "window_sit": 1
+      },
+      "contactSpans": {
+        "blink": [
+          19,
+          48
+        ],
+        "climb_a": [
+          27,
+          33
+        ],
+        "climb_b": [
+          30,
+          36
+        ],
+        "crouch": [
+          4,
+          59
+        ],
+        "groom": [
+          13,
+          45
+        ],
+        "groom_b": [
+          12,
+          46
+        ],
+        "idle": [
+          19,
+          48
+        ],
+        "idle_breathe": [
+          19,
+          48
+        ],
+        "loaf": [
+          12,
+          50
+        ],
+        "loaf_breathe": [
+          12,
+          50
+        ],
+        "paw_flick": [
+          8,
+          38
+        ],
+        "paw_lift": [
+          8,
+          38
+        ],
+        "paw_reach": [
+          8,
+          38
+        ],
+        "sit": [
+          13,
+          47
+        ],
+        "sleep": [
+          14,
+          49
+        ],
+        "sleep_breathe": [
+          14,
+          49
+        ],
+        "sniff": [
+          8,
+          41
+        ],
+        "sprint_a": [
+          6,
+          59
+        ],
+        "sprint_b": [
+          24,
+          42
+        ],
+        "startle": [
+          13,
+          50
+        ],
+        "stretch": [
+          5,
+          58
+        ],
+        "walk_a": [
+          7,
+          54
+        ],
+        "walk_b": [
+          19,
+          51
+        ],
+        "walk_c": [
+          7,
+          54
+        ],
+        "walk_d": [
+          17,
+          50
+        ],
+        "window_blink": [
+          21,
+          46
+        ],
+        "window_blink_half": [
+          21,
+          46
+        ],
+        "window_sit": [
+          21,
+          46
+        ]
+      },
+      "file": "american-shorthair.png",
+      "frames": [
+        "idle",
+        "idle_breathe",
+        "blink",
+        "walk_a",
+        "walk_b",
+        "sprint_a",
+        "sprint_b",
+        "sleep",
+        "sleep_breathe",
+        "groom",
+        "groom_b",
+        "stretch",
+        "startle",
+        "climb_a",
+        "climb_b",
+        "sit",
+        "loaf",
+        "loaf_breathe",
+        "sniff",
+        "crouch",
+        "paw_lift",
+        "paw_reach",
+        "paw_flick",
+        "walk_c",
+        "walk_d",
+        "window_sit",
+        "window_blink_half",
+        "window_blink"
+      ],
+      "kind": "cat",
+      "offsetX": {
+        "paw_lift": 5,
+        "paw_reach": 5,
+        "paw_flick": 5
+      }
+    },
+    "corgi": {
+      "baselineOverhang": {
+        "blink": 1,
+        "head_tilt": 1,
+        "idle": 1,
+        "idle_breathe": 1,
+        "lie_breathe": 1,
+        "lie_down": 1,
+        "pant": 1,
+        "paw_flick": 1,
+        "paw_lift": 1,
+        "paw_reach": 1,
+        "sit": 1,
+        "sit_wag": 1,
+        "sleep": 2,
+        "sleep_breathe": 2,
+        "sniff": 1,
+        "walk_a": 1,
+        "walk_b": 1,
+        "walk_c": 1,
+        "walk_d": 1
+      },
+      "contactSpans": {
+        "bark": [
+          9,
+          45
+        ],
+        "blink": [
+          9,
+          45
+        ],
+        "head_tilt": [
+          16,
+          47
+        ],
+        "idle": [
+          9,
+          45
+        ],
+        "idle_breathe": [
+          9,
+          45
+        ],
+        "lie_breathe": [
+          5,
+          58
+        ],
+        "lie_down": [
+          5,
+          58
+        ],
+        "pant": [
+          8,
+          45
+        ],
+        "paw_flick": [
+          6,
+          35
+        ],
+        "paw_lift": [
+          6,
+          35
+        ],
+        "paw_reach": [
+          6,
+          35
+        ],
+        "playbow": [
+          8,
+          56
+        ],
+        "sit": [
+          11,
+          45
+        ],
+        "sit_wag": [
+          17,
+          45
+        ],
+        "sleep": [
+          11,
+          52
+        ],
+        "sleep_breathe": [
+          11,
+          52
+        ],
+        "sniff": [
+          8,
+          52
+        ],
+        "sprint_a": [
+          4,
+          57
+        ],
+        "sprint_b": [
+          18,
+          36
+        ],
+        "startle": [
+          25,
+          41
+        ],
+        "walk_a": [
+          6,
+          35
+        ],
+        "walk_b": [
+          18,
+          40
+        ],
+        "walk_c": [
+          6,
+          49
+        ],
+        "walk_d": [
+          14,
+          41
+        ]
+      },
+      "file": "corgi.png",
+      "frames": [
+        "idle",
+        "idle_breathe",
+        "blink",
+        "walk_a",
+        "walk_b",
+        "sprint_a",
+        "sprint_b",
+        "sleep",
+        "sleep_breathe",
+        "sit",
+        "sit_wag",
+        "playbow",
+        "bark",
+        "startle",
+        "lie_down",
+        "lie_breathe",
+        "sniff",
+        "head_tilt",
+        "pant",
+        "paw_lift",
+        "paw_reach",
+        "paw_flick",
+        "walk_c",
+        "walk_d"
+      ],
+      "kind": "dog",
+      "offsetX": {
+        "paw_lift": 5,
+        "paw_reach": 5,
+        "paw_flick": 5
+      }
+    },
+    "sheltie": {
+      "baselineOverhang": {
+        "bark": 1,
+        "blink": 1,
+        "head_tilt": 1,
+        "idle": 1,
+        "idle_breathe": 1,
+        "lie_breathe": 2,
+        "lie_down": 2,
+        "pant": 1,
+        "paw_flick": 2,
+        "paw_lift": 2,
+        "paw_reach": 2,
+        "playbow": 1,
+        "sit": 2,
+        "sit_wag": 1,
+        "sleep": 3,
+        "sleep_breathe": 3,
+        "sniff": 1,
+        "walk_b": 1,
+        "walk_d": 1
+      },
+      "contactSpans": {
+        "bark": [
+          13,
+          47
+        ],
+        "blink": [
+          17,
+          50
+        ],
+        "head_tilt": [
+          18,
+          48
+        ],
+        "idle": [
+          17,
+          50
+        ],
+        "idle_breathe": [
+          17,
+          50
+        ],
+        "lie_breathe": [
+          4,
+          60
+        ],
+        "lie_down": [
+          4,
+          60
+        ],
+        "pant": [
+          15,
+          50
+        ],
+        "paw_flick": [
+          3,
+          37
+        ],
+        "paw_lift": [
+          3,
+          37
+        ],
+        "paw_reach": [
+          3,
+          37
+        ],
+        "playbow": [
+          9,
+          58
+        ],
+        "sit": [
+          8,
+          46
+        ],
+        "sit_wag": [
+          18,
+          50
+        ],
+        "sleep": [
+          11,
+          51
+        ],
+        "sleep_breathe": [
+          11,
+          51
+        ],
+        "sniff": [
+          12,
+          57
+        ],
+        "sprint_a": [
+          6,
+          59
+        ],
+        "sprint_b": [
+          27,
+          41
+        ],
+        "startle": [
+          29,
+          46
+        ],
+        "walk_a": [
+          11,
+          42
+        ],
+        "walk_b": [
+          21,
+          43
+        ],
+        "walk_c": [
+          11,
+          52
+        ],
+        "walk_d": [
+          17,
+          43
+        ]
+      },
+      "file": "sheltie.png",
+      "frames": [
+        "idle",
+        "idle_breathe",
+        "blink",
+        "walk_a",
+        "walk_b",
+        "sprint_a",
+        "sprint_b",
+        "sleep",
+        "sleep_breathe",
+        "sit",
+        "sit_wag",
+        "playbow",
+        "bark",
+        "startle",
+        "lie_down",
+        "lie_breathe",
+        "sniff",
+        "head_tilt",
+        "pant",
+        "paw_lift",
+        "paw_reach",
+        "paw_flick",
+        "walk_c",
+        "walk_d"
+      ],
+      "kind": "dog",
+      "offsetX": {
+        "paw_lift": 5,
+        "paw_reach": 5,
+        "paw_flick": 5
+      }
+    },
+    "shiba": {
+      "baselineOverhang": {
+        "head_tilt": 1,
+        "lie_breathe": 1,
+        "lie_down": 1,
+        "pant": 1,
+        "paw_flick": 1,
+        "paw_lift": 1,
+        "paw_reach": 1,
+        "playbow": 1,
+        "sit": 1,
+        "sit_wag": 1,
+        "sleep": 2,
+        "sleep_breathe": 2,
+        "sniff": 1,
+        "walk_a": 1,
+        "walk_b": 1,
+        "walk_c": 1,
+        "walk_d": 1
+      },
+      "contactSpans": {
+        "bark": [
+          7,
+          45
+        ],
+        "blink": [
+          9,
+          45
+        ],
+        "head_tilt": [
+          12,
+          47
+        ],
+        "idle": [
+          9,
+          45
+        ],
+        "idle_breathe": [
+          9,
+          45
+        ],
+        "lie_breathe": [
+          5,
+          59
+        ],
+        "lie_down": [
+          5,
+          59
+        ],
+        "pant": [
+          7,
+          45
+        ],
+        "paw_flick": [
+          7,
+          39
+        ],
+        "paw_lift": [
+          7,
+          39
+        ],
+        "paw_reach": [
+          7,
+          39
+        ],
+        "playbow": [
+          6,
+          58
+        ],
+        "sit": [
+          12,
+          48
+        ],
+        "sit_wag": [
+          21,
+          48
+        ],
+        "sleep": [
+          12,
+          51
+        ],
+        "sleep_breathe": [
+          12,
+          51
+        ],
+        "sniff": [
+          8,
+          53
+        ],
+        "sprint_a": [
+          5,
+          58
+        ],
+        "sprint_b": [
+          25,
+          40
+        ],
+        "startle": [
+          32,
+          48
+        ],
+        "walk_a": [
+          6,
+          38
+        ],
+        "walk_b": [
+          18,
+          41
+        ],
+        "walk_c": [
+          6,
+          51
+        ],
+        "walk_d": [
+          13,
+          41
+        ]
+      },
+      "file": "shiba.png",
+      "frames": [
+        "idle",
+        "idle_breathe",
+        "blink",
+        "walk_a",
+        "walk_b",
+        "sprint_a",
+        "sprint_b",
+        "sleep",
+        "sleep_breathe",
+        "sit",
+        "sit_wag",
+        "playbow",
+        "bark",
+        "startle",
+        "lie_down",
+        "lie_breathe",
+        "sniff",
+        "head_tilt",
+        "pant",
+        "paw_lift",
+        "paw_reach",
+        "paw_flick",
+        "walk_c",
+        "walk_d"
+      ],
+      "kind": "dog",
+      "offsetX": {
+        "paw_lift": 5,
+        "paw_reach": 5,
+        "paw_flick": 5
+      }
+    },
+    "siberian": {
+      "baselineOverhang": {
+        "crouch": 1,
+        "groom": 2,
+        "groom_b": 2,
+        "loaf": 2,
+        "loaf_breathe": 2,
+        "paw_flick": 2,
+        "paw_lift": 2,
+        "paw_reach": 2,
+        "sit": 2,
+        "sit_blink": 2,
+        "sit_blink_half": 2,
+        "sit_ear_angle": 2,
+        "sit_ear_back": 2,
+        "sleep": 4,
+        "sleep_breathe": 4,
+        "walk_b": 1,
+        "walk_d": 1
+      },
+      "contactSpans": {
+        "blink": [
+          20,
+          48
+        ],
+        "climb_a": [
+          27,
+          33
+        ],
+        "climb_b": [
+          30,
+          36
+        ],
+        "crouch": [
+          6,
+          58
+        ],
+        "ear_angle": [
+          20,
+          48
+        ],
+        "ear_back": [
+          20,
+          48
+        ],
+        "groom": [
+          14,
+          46
+        ],
+        "groom_b": [
+          13,
+          47
+        ],
+        "idle": [
+          20,
+          48
+        ],
+        "idle_breathe": [
+          20,
+          48
+        ],
+        "loaf": [
+          11,
+          49
+        ],
+        "loaf_breathe": [
+          11,
+          49
+        ],
+        "paw_flick": [
+          7,
+          38
+        ],
+        "paw_lift": [
+          7,
+          38
+        ],
+        "paw_reach": [
+          7,
+          38
+        ],
+        "sit": [
+          12,
+          47
+        ],
+        "sit_blink": [
+          12,
+          47
+        ],
+        "sit_blink_half": [
+          12,
+          47
+        ],
+        "sit_ear_angle": [
+          12,
+          47
+        ],
+        "sit_ear_back": [
+          12,
+          47
+        ],
+        "sleep": [
+          14,
+          48
+        ],
+        "sleep_breathe": [
+          14,
+          48
+        ],
+        "sniff": [
+          11,
+          41
+        ],
+        "sprint_a": [
+          7,
+          59
+        ],
+        "sprint_b": [
+          23,
+          41
+        ],
+        "startle": [
+          14,
+          50
+        ],
+        "stretch": [
+          6,
+          57
+        ],
+        "walk_a": [
+          12,
+          54
+        ],
+        "walk_b": [
+          21,
+          44
+        ],
+        "walk_c": [
+          12,
+          54
+        ],
+        "walk_d": [
+          19,
+          44
+        ]
+      },
+      "file": "siberian.png",
+      "frames": [
+        "idle",
+        "idle_breathe",
+        "blink",
+        "walk_a",
+        "walk_b",
+        "sprint_a",
+        "sprint_b",
+        "sleep",
+        "sleep_breathe",
+        "groom",
+        "groom_b",
+        "stretch",
+        "startle",
+        "climb_a",
+        "climb_b",
+        "sit",
+        "loaf",
+        "loaf_breathe",
+        "sniff",
+        "crouch",
+        "paw_lift",
+        "paw_reach",
+        "paw_flick",
+        "walk_c",
+        "walk_d",
+        "sit_blink_half",
+        "sit_blink",
+        "sit_ear_angle",
+        "sit_ear_back",
+        "ear_angle",
+        "ear_back"
+      ],
+      "kind": "cat",
+      "offsetX": {
+        "paw_lift": 5,
+        "paw_reach": 5,
+        "paw_flick": 5
+      }
+    },
+    "tabby": {
+      "baselineOverhang": {
+        "crouch": 1,
+        "groom": 2,
+        "groom_b": 2,
+        "loaf": 2,
+        "loaf_breathe": 2,
+        "paw_flick": 1,
+        "paw_lift": 1,
+        "paw_reach": 1,
+        "sit": 1,
+        "sleep": 2,
+        "sleep_breathe": 2,
+        "walk_b": 1,
+        "walk_d": 1
+      },
+      "contactSpans": {
+        "blink": [
+          18,
+          47
+        ],
+        "climb_a": [
+          25,
+          31
+        ],
+        "climb_b": [
+          32,
+          38
+        ],
+        "crouch": [
+          3,
+          59
+        ],
+        "groom": [
+          13,
+          44
+        ],
+        "groom_b": [
+          13,
+          47
+        ],
+        "idle": [
+          18,
+          47
+        ],
+        "idle_breathe": [
+          18,
+          47
+        ],
+        "loaf": [
+          11,
+          49
+        ],
+        "loaf_breathe": [
+          11,
+          49
+        ],
+        "paw_flick": [
+          7,
+          38
+        ],
+        "paw_lift": [
+          7,
+          38
+        ],
+        "paw_reach": [
+          7,
+          38
+        ],
+        "sit": [
+          12,
+          47
+        ],
+        "sleep": [
+          14,
+          48
+        ],
+        "sleep_breathe": [
+          14,
+          48
+        ],
+        "sniff": [
+          8,
+          52
+        ],
+        "sprint_a": [
+          8,
+          59
+        ],
+        "sprint_b": [
+          26,
+          42
+        ],
+        "startle": [
+          14,
+          50
+        ],
+        "stretch": [
+          6,
+          58
+        ],
+        "walk_a": [
+          8,
+          52
+        ],
+        "walk_b": [
+          18,
+          44
+        ],
+        "walk_c": [
+          8,
+          53
+        ],
+        "walk_d": [
+          16,
+          44
+        ]
+      },
+      "file": "tabby.png",
+      "frames": [
+        "idle",
+        "idle_breathe",
+        "blink",
+        "walk_a",
+        "walk_b",
+        "sprint_a",
+        "sprint_b",
+        "sleep",
+        "sleep_breathe",
+        "groom",
+        "groom_b",
+        "stretch",
+        "startle",
+        "climb_a",
+        "climb_b",
+        "sit",
+        "loaf",
+        "loaf_breathe",
+        "sniff",
+        "crouch",
+        "paw_lift",
+        "paw_reach",
+        "paw_flick",
+        "walk_c",
+        "walk_d"
+      ],
+      "kind": "cat",
+      "offsetX": {
+        "paw_lift": 5,
+        "paw_reach": 5,
+        "paw_flick": 5
+      }
+    }
+  },
+  "cellHeight": 52,
+  "cellWidth": 64
+}

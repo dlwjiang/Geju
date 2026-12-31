@@ -11,11 +11,17 @@
 
 ## 1. Open Geju
 
-If you already have a current build, open it and go to **⌘, → Agent setup…**. Existing profiles keep their current preferences.
+If you already have a current build, open it and go to **⌘, → App → Agents → Agent setup…**. Existing profiles keep their current preferences.
 
 To build from a fresh checkout, use macOS 14 or newer, [Node.js 24 with npm](https://nodejs.org/en/download) and [Apple's Command Line Tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools). If the tools are missing, run `xcode-select --install` in Terminal and finish the installer.
 
 In Terminal, open the Geju project folder containing `package.json` and run `npm start`. The first run downloads the pinned dependencies, builds Geju and opens a Mac window. Use `npm run dev` if you're developing Geju itself. [How to update an older build](../README.md#develop-it).
+
+### Where settings live
+
+- **This workspace** opens first. Use the workspace menu at the top to switch workspaces. Agent coordination, tool approvals, Codex briefings, reviewed OpenAI requests and phone sharing each need their own permission. These permissions expire when Geju quits.
+- **App** holds persistent preferences, including agent setup, colors, notifications, history and keyboard shortcuts. **Background summaries** defaults to **Auto**. It can send prompt, reply and memory excerpts to an installed Codex or Antigravity CLI and use credits, even when reviewed OpenAI requests are off. Choose **Off** to use local text extraction and memory folding. Model overrides are saved separately for each CLI.
+- **Advanced** shows controller status, DEV build information and the configuration file. After editing `config.json` outside Geju, choose **Reload file**. If the file is unreadable, Geju pauses edits to file-backed preferences until you repair it. On startup it also skips restoring and saving terminal history while the file is unreadable.
 
 ## 2. Choose a Chief or start with a terminal
 
@@ -33,7 +39,7 @@ npm install -g @openai/codex
 
 Run `codex login` and finish [signing in with ChatGPT](https://developers.openai.com/codex/auth/) in the browser. If the CLI already uses an API key, switching with `codex logout` followed by `codex login` clears the existing CLI credentials and affects other sessions using that login. Switch only if you want that change.
 
-Click **Refresh** in Agent setup. Geju uses the result of `codex login status`. You can copy the install and login commands from setup and run them in Terminal. If you've already closed setup, reopen it with **⌘, → Agent setup…**.
+Click **Refresh** in Agent setup. Geju uses the result of `codex login status`. You can copy the install and login commands from setup and run them in Terminal. If you've already closed setup, reopen it with **⌘, → App → Agents → Agent setup…**.
 
 ## 3. Try a briefing before starting an agent
 
@@ -47,15 +53,15 @@ Enabling briefings lets Geju keep new final replies locally until quit or **Turn
 ## 4. Add workers and an interactive Chief
 
 - **Workers.** In a Geju terminal, run `geju run codex` or use **New agent**. Geju supplies its tracking hooks at launch. Review any hook trust prompt. After a supported final reply, the Briefing row shows a reply count.
-- **Other CLIs.** Install and sign in to the tools you use. Geju supports [Claude Code](https://code.claude.com/docs/en/quickstart), [Gemini CLI](https://geminicli.com/docs/get-started/) and [Antigravity](https://antigravity.google/docs/cli). For Antigravity, also check **⌘, → Agent integrations → Antigravity CLI** for plugin setup.
+- **Other CLIs.** Install and sign in to the tools you use. Geju supports [Claude Code](https://code.claude.com/docs/en/quickstart), [Gemini CLI](https://geminicli.com/docs/get-started/) and [Antigravity](https://antigravity.google/docs/cli). For Antigravity, also check **⌘, → App → Agents → Antigravity plugin** for plugin setup.
 - **Interactive Chief.** Press **⌘J** from a terminal to start your chosen CLI. If you skip setup without choosing one, the fallback is `agy`. Changing the preference leaves a running Chief alone. To switch it immediately, click **Restart Chief** (↻) in the Chief header. This ends the current Chief shell. Chief can read across workspaces, including terminal output. Start with **Observe** to prevent Chief's Geju tools from drafting into worker panes or adding Memory notes. **Staged** requires approval before pasting a worker draft.
-- **Collaboration.** Before launching participating Codex or Claude workers, open **⌘, → Workspace** and enable [Agent inbox](AGENT_INBOX.md) for that workspace. **Review tool requests** is a separate opt-in for supported approvals. Both are optional for briefings.
+- **Collaboration.** Before launching participating agents, open **⌘, → This workspace → [Agent coordination](AGENT_INBOX.md)** and choose **Manual** or **Auto**. Tool approval prompts are a separate opt-in. Both are optional for briefings.
 
 ## 5. Optional OpenAI API key
 
 1. Check [API billing](https://help.openai.com/en/articles/8156019) and [create a project key](https://platform.openai.com/api-keys). API charges are separate from ChatGPT usage.
-2. In Geju, open **⌘, → Workspace → OpenAI API key → Manage…**. Paste the key into the secure dialog and save. Geju stores it in macOS Keychain. DEV and the fixed app have separate entries.
-3. In the same workspace, choose **Memory compression → Allow review**. Permission resets on quit. The key stays saved. To remove it, save an empty value in **Manage…** and confirm.
+2. In Geju, open **⌘, → App → OpenAI API key → Manage…**. Paste the key into the secure dialog and save. Geju stores it in macOS Keychain. DEV and the fixed app have separate entries.
+3. Switch to **This workspace → Reviewed OpenAI requests** and choose **Ask every time**. Permission resets on quit. The key stays saved. To remove it, save an empty value in **Manage…** and confirm.
 4. Open **⇧⌘B → Memory**, select an automatically grouped block, and click the lightning bolt **Compress block with OpenAI**. Review the text before **Send Once**. The button is hidden for individual notes, pinned or already compressed blocks, and fully redacted blocks.
 
 ## If something is missing

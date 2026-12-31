@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { useShortcuts } from './shortcut-labels'
 import type { AgentSetupState, ChiefCli } from '../protocol/types.ts'
 import { AgentSprite } from './agent-sprite'
 import { post } from './bridge'
@@ -34,6 +35,7 @@ function CopyCommand({kind}:{kind:'login'|'install'}) {
 }
 
 export function AgentSetup({setup}:{setup:AgentSetupState}) {
+  const {keys}=useShortcuts()
   const [picked,setPicked]=React.useState<ChiefCli>()
   const {firstRun,checking,installed,preferred,running,codexAuth}=setup
   const {found,signedIn,recommended,selected}=setupChoice(setup,picked)
@@ -56,7 +58,7 @@ export function AgentSetup({setup}:{setup:AgentSetupState}) {
           </button>
         </div>
         <h1 id="setup-heading" ref={heading} tabIndex={-1}>Choose your Chief</h1>
-        <p>Chief can read status and terminal output across workspaces. Choose the agent to start when you open Chief with <kbd>⌘J</kbd>.</p>
+        <p>Chief can read status and terminal output across workspaces. Choose the agent to start when you open Chief{keys.chief && <> with <kbd>{keys.chief}</kbd></>}.</p>
       </header>
 
       <div className="setup-scan row">
@@ -104,7 +106,7 @@ export function AgentSetup({setup}:{setup:AgentSetupState}) {
           <h2 id="setup-brief-heading">Brief me with Codex</h2>
           <span>Optional</span>
         </div>
-        <p>Press <kbd>⇧⌘B</kbd> and enable briefings for one workspace. Choose <b>Brief me</b> to review what goes to Codex before each run. This works with any Chief.</p>
+        <p>Open Manifold{keys.board && <> with <kbd>{keys.board}</kbd></>} and enable briefings for one workspace. Choose <b>Brief me</b> to review what goes to Codex before each run. This works with any Chief.</p>
         {!checking && !signedIn && <>
           <p>{!installed.includes('codex')
             ? 'In a terminal with npm, install Codex and run the login command.'
@@ -119,7 +121,7 @@ export function AgentSetup({setup}:{setup:AgentSetupState}) {
             <CopyCommand kind="login"/>
           </div>
         </>}
-        <p>Briefings count toward Codex usage. The API key in Settings is for optional memory compression.</p>
+        <p>Briefings count toward Codex usage. The API key in Settings is for reviewed OpenAI requests.</p>
       </section>
 
       <footer className="setup-actions row">

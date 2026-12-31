@@ -121,6 +121,8 @@ struct Profile {
         let shell = env["SHELL"] ?? "/bin/zsh"
         var values = ["GEJU_BIN":cli.path,"GEJU_SURFACE":key,"GEJU_CAP":cap,"GEJU_SOCK":socket.path,
                       "GEJU_GEMINI_DEFAULTS":resources.appendingPathComponent("gemini-defaults.json").path,
+                      "GEJU_TMUX_SHIM_DIR":resources.appendingPathComponent("tmux-shim").path,
+                      "GEJU_SKILLS_DIR":resources.appendingPathComponent("skills").path,
                       "TERM_PROGRAM":"geju","TERM_PROGRAM_VERSION":"1.0.0","COLORTERM":"truecolor"]
         if chief { values["GEJU_CHIEF"] = "1" }
         if (shell as NSString).lastPathComponent == "zsh" {

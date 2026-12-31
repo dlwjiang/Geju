@@ -78,6 +78,10 @@ extension Desktop {
                 inform("Command copied. Run it in Terminal, then refresh Agent setup.")
             }
         case "agentSetupSettings":
+            if !agentSetup.firstRun {
+                settingsDestination = "app"
+                settingsVisit &+= 1
+            }
             agentSetup.dismiss()
             schedule()
         case "agentSetupFinish":

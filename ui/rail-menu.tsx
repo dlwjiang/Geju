@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { useShortcuts } from './shortcut-labels'
 import type { DesktopSnapshot, PaneHue, Vendor } from '../protocol/types.ts'
 import { act, agents, post, title } from './bridge'
 import { Icon } from './icons'
@@ -13,6 +14,7 @@ type Props = {popup:Menu;s:DesktopSnapshot;close:()=>void;edit:(id:string)=>void
 const BEACON_HUES: PaneHue[] = ['gold','cyan','violet','emerald','coral','sapphire','tangerine','teal']
 
 export function RailMenu({popup,s,close,edit}:Props) {
+  const {keys}=useShortcuts()
   const ref=React.useRef<HTMLDivElement>(null)
   const id=popup.kind==='workspace'?popup.id:popup.kind==='pane'?popup.workspaceId:s.current
   const index=s.workspaces.findIndex(w=>w.id===id)
@@ -80,10 +82,13 @@ export function RailMenu({popup,s,close,edit}:Props) {
       }
     }}>
     {popup.kind==='pane' && pane ? <>
-      {pane.agent==='shell' && pane.resumable && <>
-        <button role="menuitem" onClick={()=>act('resume',pane)}><Icon name="retry" size={13}/>Resume {agents[pane.resumable as Vendor] || pane.resumable} in Place</button>
-        <hr/>
-      </>}
+      <button role="menuitem" onClick={()=>{
+        if (actionable(pane)) act('ack',pane)
+        else act('markUnread',pane)
+      }}>{actionable(pane)?'Mark as Read':'Mark as Unread'}</button>
+      {pane.agent==='shell' && pane.resumable &&
+        <button role="menuitem" onClick={()=>act('resume',pane)}><Icon name="retry" size={13}/>Resume {agents[pane.resumable as Vendor] || pane.resumable} in Place</button>}
+      <hr/>
       <div className="eyebrow truncate">Beacon · {pane.title || agents[pane.agent]}</div>
       <div className="rail-beacon-box">
         <div className="beacon-swatches" role="radiogroup" aria-label="Pane color">
@@ -137,9 +142,9 @@ export function RailMenu({popup,s,close,edit}:Props) {
       </>}
     </>:<>
       {popup.kind==='new' && <>
-        <button role="menuitem" onClick={()=>post('workspace')}><Icon name="plus"/>New workspace<kbd>{s.navigation?'⌘N':'⌘T'}</kbd></button>
-        <button role="menuitem" onClick={()=>post('open')}><Icon name="open"/>Open folder…<kbd>⌘O</kbd></button>
-        {here.agent==='shell' && <button role="menuitem" onClick={()=>act('tab',here)}><Icon name="tab"/>New tab<kbd>⌥⌘T</kbd></button>}
+        <button role="menuitem" onClick={()=>post('workspace')}><Icon name="plus"/>New workspace{keys.workspace && <kbd>{keys.workspace}</kbd>}</button>
+        <button role="menuitem" onClick={()=>post('open')}><Icon name="open"/>Open folder…{keys.open && <kbd>{keys.open}</kbd>}</button>
+        {here.agent==='shell' && <button role="menuitem" onClick={()=>act('tab',here)}><Icon name="tab"/>New tab{keys.tab && <kbd>{keys.tab}</kbd>}</button>}
         <hr/>
       </>}
       <div className="eyebrow truncate">New agent in {title(w)}</div>

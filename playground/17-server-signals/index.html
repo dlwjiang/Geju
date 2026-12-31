@@ -1,0 +1,942 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'">
+<title>Server overlays · Geju playground 17</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20128%20128%22%20role%3D%22img%22%20aria-label%3D%22Geju%22%3E%0A%20%20%3Ctitle%3EGeju%20%C2%B7%20Wink%20in%20Cornflower%3C%2Ftitle%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3CclipPath%20id%3D%22tile%22%3E%3Crect%20width%3D%22128%22%20height%3D%22128%22%20rx%3D%2229%22%2F%3E%3C%2FclipPath%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Cg%20clip-path%3D%22url(%23tile)%22%3E%0A%20%20%20%20%3Crect%20fill%3D%22%23cddff5%22%20width%3D%22128%22%20height%3D%22128%22%2F%3E%0A%20%20%20%20%3Cpath%20fill%3D%22%23102038%22%20fill-rule%3D%22evenodd%22%20d%3D%22M28%20136V59Q70%2052%20104%2092Q127%20110%20130%20134Z%22%2F%3E%0A%20%20%20%20%3Cg%20transform%3D%22rotate(-10%2078%2066)%22%3E%0A%20%20%20%20%20%20%3Cpath%20fill%3D%22%23102038%22%20fill-rule%3D%22evenodd%22%20d%3D%22M26%2064Q28%2054%2039%2044L40%2014Q40%209%2045%2013L65%2029Q77%2027%2089%2030L110%2016Q114%2013%20114%2018L111%2047Q124%2063%20117%2081C102%20112%2017%20112%2026%2064Z%22%2F%3E%0A%20%20%20%20%20%20%3Cg%20transform%3D%22translate(56%2060)%20scale(0.89)%22%3E%0A%20%20%20%20%20%20%20%20%3Cpath%20d%3D%22M-6%20-10L6%200%20-6%2010%22%20stroke%3D%22%23ffcf6c%22%20stroke-width%3D%228%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%0A%20%20%20%20%20%20%3C%2Fg%3E%0A%20%20%20%20%20%20%3Crect%20fill%3D%22%23ffcf6c%22%20x%3D%2288.5%22%20y%3D%2249%22%20width%3D%2211%22%20height%3D%2222%22%20rx%3D%225.5%22%2F%3E%0A%20%20%20%20%20%20%3Crect%20fill%3D%22%23fff4dd%22%20x%3D%2267%22%20y%3D%2275%22%20width%3D%2217%22%20height%3D%226%22%20rx%3D%223%22%2F%3E%0A%20%20%20%20%3C%2Fg%3E%0A%20%20%20%20%3Crect%20fill%3D%22%235281c8%22%20width%3D%2241%22%20height%3D%22128%22%2F%3E%0A%20%20%20%20%3Crect%20x%3D%2212%22%20y%3D%2291%22%20width%3D%2245%22%20height%3D%2225%22%20rx%3D%2212.5%22%20fill%3D%22%23102038%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M11%2099.5h10m-10%208h9%22%20fill%3D%22none%22%20stroke%3D%22%235281c8%22%20stroke-width%3D%223.6%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%0A%20%20%3C%2Fg%3E%0A%3C%2Fsvg%3E">
+<style>
+* {box-sizing:border-box}
+:root {
+  color-scheme:dark;
+  --canvas:#121214; --line:#303033; --line2:#3b3b3e; --field:#1d1d20;
+  --ink:#f4f3f0; --dim:#acaeb4; --quiet:#8d8e98;
+  --port:#d074ff; --signal:#dc9aff; --deep:#22142a;
+  --tint:color-mix(in srgb,var(--port) 16%,#1b1c21);
+  --wash:color-mix(in srgb,var(--port) 11%,transparent);
+  --stroke:color-mix(in srgb,var(--signal) 40%,transparent);
+  --mono:ui-monospace,'SF Mono',SFMono-Regular,Menlo,Consolas,monospace;
+  --edge:clamp(18px,3.4vw,68px); --gap:clamp(14px,1.7vw,32px);
+  --ease:cubic-bezier(.19,.8,.25,1);
+  font:14px/1.4 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+body {background:var(--canvas);margin:0;color:var(--ink)}
+h1,h2,h3,p,pre {margin:0}
+button,select {font:inherit;color:inherit;cursor:pointer;appearance:none;border:0;padding:0;background:transparent;white-space:nowrap}
+button {display:inline-flex;align-items:center;justify-content:center;gap:7px;user-select:none;-webkit-user-select:none}
+button:disabled {cursor:default;opacity:.42}
+button:focus-visible,select:focus-visible,[tabindex]:focus-visible {outline:2px solid var(--signal);outline-offset:3px}
+button:active:not(:disabled) {transform:translateY(1px)}
+button,select,.choose {transition:background .14s,color .14s,border-color .14s}
+button svg {flex-shrink:0}
+svg {display:block}
+[hidden] {display:none!important}
+.sr {position:absolute;overflow:hidden;width:1px;height:1px;clip-path:inset(50%);white-space:nowrap}
+.icon {width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+.wrap {max-width:1860px;margin:auto;padding-inline:var(--edge)}
+.row,.group {display:flex;align-items:center}
+.row {justify-content:space-between}
+.group {gap:12px}
+header {border-bottom:1px solid var(--line)}
+.top {padding-block:18px;gap:14px}
+h1 {font-weight:590;letter-spacing:-.032em;font-size:19px;display:flex;align-items:center;gap:13px}
+.wordmark {color:var(--dim);gap:9px;font-weight:520;letter-spacing:-.02em;font-size:17px}
+.wordmark svg {width:30px;height:30px}
+.slash {color:#55545c;font-size:20px;font-weight:320;transform:rotate(7deg)}
+.segment {display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:10px;background:#19191b;padding:3px;gap:2px}
+.segment button {border-radius:6px;font-size:12.5px;font-weight:510;height:28px;color:var(--dim);padding:0 12px}
+.segment button:hover {color:white;background:#ffffff08}
+.segment button[aria-pressed=true] {background:#343438;color:#fcfbf8;box-shadow:inset 0 1px 0 #ffffff0e,0 1px 3px #09090b40}
+.views button {height:30px;padding:0 16px;font-size:13px}
+.top nav {gap:20px}
+.tool,.quiet,.toggle {border-radius:7px;color:var(--dim);font-size:13px;font-weight:480;height:32px;padding:0 8px}
+.tool {width:32px;padding:0}
+.tool .icon {width:17px;height:17px}
+.tool:hover,.quiet:hover,.toggle:hover,.chooser:hover {background:#ffffff0a;color:var(--ink)}
+.tool[aria-pressed=true],.quiet[aria-pressed=true] {background:var(--wash);color:var(--signal)}
+kbd {display:inline-block;font:11px/17px var(--mono);padding:0 5px;border:1px solid #444349;background:#242426;border-radius:4px;color:#c2c1c9}
+.sep {width:1px;height:18px;background:#363638;flex:none}
+.tools {padding:22px 0 18px;gap:14px 24px;flex-wrap:wrap}
+.controls {gap:15px}
+#ports button {min-width:64px}
+.tick {display:block;width:27px;height:16px;border-radius:10px;position:relative;background:#49494e;transition:background .16s}
+.tick::before {content:'';position:absolute;inset:3px auto auto 3px;border-radius:100%;width:10px;height:10px;background:#e4e3e8;transition:transform .2s var(--ease)}
+[aria-checked=true] .tick {background:var(--signal)}
+[aria-checked=true] .tick::before {transform:translateX(11px);background:var(--deep)}
+.toggle {gap:9px}
+.pigments {gap:5px}
+.pigments button {width:25px;height:25px;border-radius:50%;position:relative}
+.pigments button::before {content:'';width:17px;height:17px;border-radius:50%;background:var(--swatch)}
+.pigments button:hover::before {width:19px;height:19px}
+.pigments button[aria-pressed=true] {box-shadow:inset 0 0 0 1.5px var(--swatch)}
+.pigments .icon {position:absolute;color:#151418;width:12px;height:12px;stroke-width:2.7;opacity:0}
+.pigments [aria-pressed=true] .icon {opacity:1}
+.right-tools {gap:14px}
+#original {align-items:center;gap:9px}
+#original .icon {width:17px;height:17px}
+#original[aria-pressed=true] kbd {border-color:var(--stroke);color:inherit;background:transparent}
+#gallery {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px var(--gap)}
+.study {min-width:0}
+.choose {height:37px;justify-content:flex-start;gap:10px;width:100%;font-weight:560;font-size:15px;letter-spacing:-.014em;text-align:left;border-radius:4px}
+.num {font:11.5px/1 var(--mono);letter-spacing:.02em;color:var(--quiet)}
+.choose .icon {color:var(--quiet);margin-left:auto;width:15px;height:15px}
+.study:hover .choose .icon,.choose:hover {color:var(--signal)}
+.study .pane {height:clamp(274px,calc((100svh - 314px)/2),428px);border-radius:10px;box-shadow:0 0 0 1px #3a3b3f;transition:box-shadow .15s;cursor:zoom-in}
+.study:hover .pane {box-shadow:0 0 0 1px #6b6b77}
+.hints {display:flex;align-items:center;justify-content:space-between;gap:12px 28px;padding-block:22px 25px;font-size:12.5px;line-height:1.5;color:var(--quiet)}
+.hints span {display:flex;align-items:center;gap:7px}
+.hints b {color:var(--dim);font-weight:540}
+.hints .icon {width:15px;height:15px}
+#detail {min-width:0}
+.designbar {border-top:1px solid var(--line);padding-block:14px;gap:14px;flex-wrap:wrap}
+.chooser {position:relative;display:flex;padding:6px 27px 6px 8px;align-items:center;border-radius:6px;gap:9px}
+.chooser select {position:absolute;inset:0;cursor:pointer;opacity:0;width:100%;height:100%}
+.chooser:focus-within {outline:2px solid var(--signal)}
+.chooser .icon {position:absolute;right:6px;color:var(--quiet)}
+.chooser b {font-size:15px;font-weight:590}
+.chooser option {background:#212125;color:var(--ink)}
+.move-design {gap:4px}
+#sizes button {padding-inline:11px}
+#workspace {display:grid;grid-template-columns:repeat(var(--columns),minmax(0,1fr));grid-template-rows:repeat(var(--columns),minmax(0,1fr));height:clamp(500px,calc(100svh - 289px),1200px);gap:2px;background:#0c0b09;border-radius:10px;box-shadow:0 0 0 1px #413f3c;overflow:hidden}
+#workspace[data-count='9'] {min-height:500px}
+#workspace .pane {cursor:default}
+#workspace .pane:not(.focused) .console {opacity:.72}
+#workspace .pane:not(.focused) .bar {background:#191816}
+#workspace .pane:not(.focused) .tab {color:#a39f98;border-color:#ffffff40}
+#workspace .pane:focus-visible {outline-offset:-2px}
+#workspace .pane:not(.focused) .tab svg {opacity:.9}
+#note {color:var(--dim)}
+/* Mirrors the shell tab and native Dark Trench surface at ordinary Mac point sizes. */
+.pane {--mono-size:13px;--xp:24px;--yp:14px;--bar:30px;position:relative;isolation:isolate;container:pane / size;overflow:hidden;min-width:0;min-height:0;background:#0c0a08;display:flex;flex-direction:column}
+.bar {height:var(--bar);background:#21211f;border-bottom:1px solid #ffffff12;display:flex;align-items:center;gap:2px;color:#f3f1eb;padding:0 6px;flex:none;position:relative}
+.grip {width:14px;flex:none;display:grid;place-items:center}
+.grip:before {content:'';width:8px;height:12px;background:radial-gradient(circle,#a39f98 1px,transparent 1.28px) 0 0/4px 4px;opacity:.6}
+.tab {display:flex;align-items:center;font-size:11.5px;line-height:1;font-weight:450;height:100%;padding:1px 8px 0;gap:6px;flex:0 1 auto;min-width:0;border-bottom:1px solid #e2b98a}
+.tab span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.byte {width:14px;height:14px;color:#8b8781;flex-shrink:0}
+.live .byte {color:var(--port)}
+[data-original] .live {--port:#d074ff}
+.add {width:23px;flex-shrink:0;color:#a39f98;display:grid;place-items:center}
+.add .icon {width:15px}
+.today-dot {background:var(--port);width:6px;height:6px;border-radius:50%;margin:0 7px 0 auto;flex:none}
+.console {background:#252b33;flex:1;position:relative;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.transcript {padding:var(--yp) var(--xp);color:#e7e9ec;white-space:pre-wrap;overflow-wrap:anywhere;flex:none;font:400 var(--mono-size)/1.34 var(--mono);text-align:left;-webkit-font-smoothing:antialiased}
+.prompt {color:#fafafa}
+.tunnel {float:right;color:#edc477}
+.cursor {display:inline-block;height:1.05em;width:.59em;vertical-align:-.12em;border:1px solid #e9ecf1;opacity:.85}
+.ansi-dim {color:#939da9}.ansi-ok {color:#9bd9ad}.ansi-url {color:#9dc4f6}.ansi-hot {color:#ebc884}
+.console.logs {justify-content:flex-end;mask-image:linear-gradient(transparent,#000 9px);background:#252b33}
+.console.logs .transcript {white-space:pre;overflow-wrap:normal}
+.short-host,.short-hint {display:none}
+@container pane (width < 535px) {
+  .tunnel,.long-host {display:none}
+  .short-host {display:inline}
+  .transcript {--xp:18px;--mono-size:12.5px}
+}
+@container pane (width < 385px) {
+  .long-hint {display:none}
+  .short-hint {display:inline}
+  .transcript {--xp:14px;--mono-size:12px}
+}
+@container pane (width < 276px) {
+  .short-host,.add,.grip {display:none}
+  .transcript {--xp:10px;--mono-size:11px}
+}
+@container pane (height < 282px) {
+  .transcript {--yp:10px}
+}
+@container pane (height < 242px) {
+  .transcript {--yp:11px;--mono-size:12px}
+}
+/* Only the actual port controls are interactive. Decorative ink never takes clicks. */
+.signal {position:absolute;z-index:1;line-height:1;color:var(--signal);font-weight:560;font-size:13px;letter-spacing:0;animation:appear .46s var(--ease) both}
+.signal:focus-visible,.band button:focus-visible,.bar button:focus-visible {outline:2px solid var(--signal);outline-offset:3px}
+.signal .port,.band .port,.bar .port {font:600 13.5px/1 var(--mono);letter-spacing:-.035em}
+.icon.out {width:15px;height:15px;stroke-width:1.9}
+.extra {font:580 11px/1.25 var(--mono);opacity:.8;letter-spacing:0}
+.waves {width:21px;height:21px;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;fill:none;flex:none}
+.waves .wave1,.waves .wave2 {animation:transmit 3.6s var(--ease) infinite both}
+.waves .wave2 {animation-delay:.17s}
+.signal:hover .out,.band button:hover .out,.flag:hover .out {transform:translate(1px,-1px)}
+.out {transition:transform .2s var(--ease)}
+/* 01 — a single click target, with the address written out. */
+.address {right:18px;bottom:18px;border-radius:10px;background:var(--signal);color:var(--deep);height:41px;padding:0 13px 0 12px;gap:9px;box-shadow:0 2px 5px #06080d38,inset 0 1px 0 #ffffff2e}
+.address .host {font:520 13px/1 var(--mono);letter-spacing:-.035em}
+.address .port {font-weight:720}
+.address .out {margin-left:2px}
+.address:hover,.mascot:hover .sign,.flag:hover {filter:brightness(1.08)}
+/* 02 — cut into the chrome. No terminal cells occupied. */
+.flag {height:var(--bar);background:var(--signal);color:var(--deep);padding:0 12px 0 25px;gap:8px;font-size:12px;font-weight:570;margin-left:auto;margin-right:-6px;align-self:flex-start;clip-path:polygon(15px 0,100% 0,100% 100%,0 100%);border-radius:0;animation:slide .44s var(--ease) both}
+.flag .waves {width:18px;height:18px}
+.flag .port {font-size:12.5px;font-weight:750}
+.flag .out {width:14px;height:14px}
+.bar .flag:focus-visible {outline:2px solid #141017;outline-offset:-4px}
+.flag-bar {background:linear-gradient(90deg,transparent 15%,var(--wash)),#21211f;border-color:var(--port)}
+.flag-bar::after {content:'';position:absolute;inset:auto 0 -1px;height:1.5px;background:var(--signal);pointer-events:none;transform-origin:right;animation:line-in .75s var(--ease) both}
+/* 03 — anchored rings, with one sweep when the listener appears. */
+.radar {bottom:14px;right:15px;height:54px;min-width:105px;gap:7px;isolation:isolate;justify-content:center}
+.radar .port {font:610 19px/1 var(--mono);letter-spacing:-.045em}
+.radar .out {width:15px}
+.scope {position:absolute;pointer-events:none;z-index:-1;width:286px;height:286px;right:calc(50% - 143px);bottom:calc(50% - 143px);color:var(--signal);overflow:visible}
+.scope {mask-image:linear-gradient(transparent var(--cut,0px),#000 calc(var(--cut,0px) + 27px))}
+.scope .sweep {transform-origin:143px 143px;animation:sweep 2.5s var(--ease) both}
+.scope .return {transform-origin:143px 143px;animation:ping 4s ease-out infinite}
+.radar:hover .port {color:white}
+.bulb {width:7px;height:7px;border-radius:50%;background:var(--signal);display:inline-block;position:relative;flex:none}
+.bulb:after {content:'';position:absolute;inset:-4px;border:1px solid var(--signal);opacity:.6;border-radius:50%}
+/* 04 — a dot matrix that stays legible from across the desk. */
+.stamp {left:var(--xp);bottom:20px;display:flex;flex-direction:column;align-items:flex-start;gap:8px;opacity:.9}
+.stamp-label {display:flex;align-items:center;gap:7px;color:var(--signal);font:600 10.5px/1 var(--mono);letter-spacing:.17em}
+.stamp-label .out {height:13px;width:13px}
+.digits {width:clamp(147px,37cqw,260px);height:auto;fill:currentColor;overflow:visible}
+.digits g {animation:light .34s ease-out both;animation-delay:calc(var(--digit) * 55ms)}
+.stamp:hover {opacity:1;color:color-mix(in srgb,var(--signal) 75%,white)}
+/* 05 — a line of reserved space for individually accessible ports. */
+.band {display:flex;align-items:center;flex:none;min-height:37px;padding:5px 10px 5px 14px;gap:7px;background:var(--tint);color:var(--signal);border-top:1px solid var(--stroke);font-size:12px;animation:appear .32s var(--ease) both}
+.rack {width:19px;height:19px}
+.band .switchboard {margin-left:auto;display:flex;gap:6px}
+.band button {border-radius:5px;gap:6px;background:var(--wash);padding:0 8px;height:24px}
+.band .port {font-size:12px}
+.band .out {width:13px;height:13px}
+.band button:hover {color:var(--deep);background:var(--signal)}
+.band .extra {display:none}
+.band .slot {animation:blink 3.2s ease-in-out infinite}
+.band .slot:last-child {animation-delay:1.16s}
+/* 06 — Wink peeks over a little port sign. */
+.mascot {right:19px;bottom:16px;display:flex;flex-direction:column;justify-content:end;align-items:center;gap:0;width:max-content;min-width:94px;padding-top:49px}
+.mascot .sign {display:inline-flex;height:29px;background:var(--signal);color:var(--deep);border-radius:7px;gap:7px;padding:1px 11px 0;align-items:center;box-shadow:0 1px 3px #09061231}
+.sign .port {font-weight:730;font-size:14px}
+.mascot .cat {width:107px;height:67px;position:absolute;bottom:16px;pointer-events:none;overflow:visible;transform-origin:50% 90%;animation:peek .66s var(--ease) both}
+.cat .head {transform-origin:54px 45px;transition:transform .3s var(--ease)}
+.mascot:hover .head {transform:rotate(9deg) translateY(-2px)}
+.cat .eye {transform-origin:65px 33px;animation:wink 6.4s linear 1.5s infinite}
+.cat .meow {animation:transmit 3.6s var(--ease) infinite}
+.cat .meow2 {animation-delay:.2s}
+.fallback {display:none;margin-left:auto;padding:0 8px;gap:6px;height:22px;color:var(--signal);background:var(--wash);border-radius:5px;animation:slide .3s var(--ease) both}
+.fallback:hover {background:var(--tint);filter:brightness(1.2)}
+.fallback .port {font-size:12px}
+.fallback .icon,.fallback .waves {width:15px;height:15px}
+.fallback svg:not(.out) {stroke-width:1.9}
+.compact-mark .fallback {display:inline-flex}
+.compact-mark .signal {display:none}
+.pane[data-id=address] .fallback {background:var(--signal);color:var(--deep)}
+.pane[data-id=radar] .fallback {box-shadow:inset 0 0 0 1px var(--stroke);border-radius:16px}
+.pane[data-id=stamp] .fallback {background:none;letter-spacing:.04em}
+.pane[data-id=stamp] .fallback .port {font-size:14px}
+.pane[data-id=mascot] .fallback {border-radius:6px 6px 0 0;align-self:flex-end;background:var(--tint);border-bottom:2px solid var(--signal);height:24px}
+@container pane (width < 420px) {
+  .stamp {left:18px}
+  .flag .flag-copy {display:none}
+  .band {gap:5px;padding-inline:10px}
+  .band .switchboard,.band button {gap:4px}
+}
+@container pane (width < 350px) {
+  .band.many .band-text {display:none}
+  .band.many button {padding-inline:6px}
+  .address {bottom:12px;right:12px;height:35px;gap:7px;padding-inline:10px}
+  .address .host {display:none}
+  .radar {right:12px}
+}
+@container pane (width < 275px) {
+  .flag,.fallback {gap:5px}
+  .flag {padding-inline:18px 8px}
+  .flag .out,.fallback .out,.band.many .out,.band.many .rack,.band.many .band-text {display:none}
+  .band.many .switchboard {width:100%;justify-content:space-evenly}
+  .band.many button {flex:1;padding-inline:3px}
+}
+@container pane (height < 235px) or (width < 255px) {
+  .signal {display:none}
+  .fallback {display:inline-flex}
+}
+@keyframes appear {from {opacity:0;translate:0 6px} to {opacity:1;translate:0 0}}
+@keyframes slide {from {opacity:0;translate:14px 0} to {opacity:1;translate:0 0}}
+@keyframes line-in {from {transform:scaleX(0)}}
+@keyframes light {from {opacity:.08;transform:translateY(2px)} to {opacity:1}}
+@keyframes transmit {0%,45%,100% {opacity:1} 16% {opacity:.26} 30% {opacity:1}}
+@keyframes wink {0%,68%,72%,100% {transform:scaleY(1)} 70% {transform:scaleY(.06)}}
+@keyframes peek {0% {transform:translate(1px,10px) scale(.86);opacity:0} 64% {transform:translateY(-3px) scale(1.03)} 100% {transform:none;opacity:1}}
+@keyframes ping {0% {transform:scale(.58);opacity:.55} 65%,100% {transform:scale(1.13);opacity:0}}
+@keyframes sweep {0% {transform:rotate(-76deg);opacity:.1} 48%,100% {transform:rotate(0);opacity:1}}
+@keyframes blink {0%,19%,25%,100% {opacity:1} 22% {opacity:.28}}
+[data-still] *,[data-still] *::after,[data-still] *::before {animation:none!important;transition:none!important}
+[data-still] .return {opacity:0}
+@media (prefers-reduced-motion:reduce) { * {scroll-behavior:auto!important} }
+/* The destination preview stays in this document. */
+dialog {padding:0;border:1px solid #44444a;border-radius:16px;box-shadow:0 20px 90px #0009;background:#1c1c1f;color:var(--ink);width:min(440px,calc(100vw - 30px));max-width:none;max-height:calc(100dvh - 36px);overflow:auto}
+dialog::backdrop {background:#050508aa;backdrop-filter:blur(4px)}
+dialog[open] {animation:appear .21s var(--ease)}
+.d-top {padding:12px 14px 12px 20px}
+.d-top h2 {font-size:14px;font-weight:580;gap:9px}
+.d-top .waves {width:19px;color:var(--signal)}
+#endpoints {padding:0 14px;display:flex;gap:6px;margin:0 0 12px}
+#endpoints button {flex:1;background:#242427;padding:6px 12px;color:var(--dim);border-radius:6px;font:12px var(--mono)}
+#endpoints button[aria-pressed=true] {background:var(--tint);color:var(--signal)}
+.preview {margin:0 14px;border-radius:9px;border:1px solid #ffffff18;overflow:hidden}
+.browser-bar {height:40px;background:#2a2a2e;padding:0 4px 0 13px;font:12.5px var(--mono);gap:4px}
+.browser-bar>span {overflow:auto;white-space:nowrap;scrollbar-width:none;user-select:all}
+.browser-bar .tool {margin-left:auto}
+.weather {height:215px;color:#12243c;position:relative;isolation:isolate;background:linear-gradient(#92bcef,#f4e8ce);padding:19px 21px;overflow:hidden}
+.weather>svg {position:absolute;inset:auto -1% -1% auto;width:102%;height:auto;z-index:-1}
+.weather h3 {font-size:16px;font-weight:640}
+.weather h3 span {font-weight:490;font-size:12px}
+.weather strong {display:block;line-height:1.2;margin-top:12px;letter-spacing:-.07em;font-size:52px;font-weight:510}
+.weather p {font-size:13px}
+.d-bot {padding:14px 18px 16px;color:var(--dim);font-size:12px;text-align:center}
+.json {background:#16191d;font:13px/1.65 var(--mono);padding:20px;color:#bfcedf;min-height:215px;white-space:pre-wrap}
+.library {min-height:215px;background:#f6f9fc;color:#233e5e;padding:20px;font-size:14px}
+.samples {gap:8px;margin-top:20px}
+.samples div {text-align:center;flex:1;display:grid;place-items:center;gap:10px;padding:17px 4px;background:#e6effa;border-radius:8px;font-size:13px}
+.samples svg {height:42px;width:42px}
+@media (min-width:1240px) and (max-height:860px) {
+  .top {padding-block:12px}
+  .tools {padding-block:14px 9px}
+  #gallery {row-gap:13px}
+  .hints {padding-block:13px 10px}
+  .study .pane {height:clamp(266px,calc((100svh - 252px)/2),308px)}
+  #workspace {height:clamp(484px,calc(100svh - 236px),630px)}
+}
+@media (max-width:1239px) {
+  #gallery {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .study .pane {height:clamp(274px,33svh,350px)}
+}
+@media (max-width:900px) {
+  :root {--edge:22px}
+  .controls,.right-tools {gap:7px}
+  .tools {padding-block:15px 10px}
+  .hints {flex-wrap:wrap}
+  .tool,.quiet {font-size:12.5px}
+  .quiet {padding-inline:6px}
+  #original kbd {display:none}
+  .group.views button {font-size:12px}
+}
+@media (max-width:740px) {
+  :root {--edge:16px}
+  #gallery {grid-template-columns:minmax(0,1fr);gap:14px}
+  .study .pane {height:284px}
+  .top {flex-wrap:wrap;gap:12px;padding-block:14px}
+  .wordmark span,.slash {display:none}
+  h1 {font-size:17px;gap:9px}
+  .wordmark svg {width:25px;height:25px}
+  .views button {padding:0 9px}
+  .top .views button {height:26px}
+  .tools {gap:10px}
+  .controls,.right-tools {flex:1 1 100%;justify-content:space-between}
+  .right-tools {gap:8px}
+  .right-tools .sep {display:none}
+  .right-tools .pigments {margin-right:auto}
+  .right-tools #original kbd {display:none}
+  #ports button {min-width:0;padding-inline:10px}
+  .toggle,.quiet,.segment button {font-size:12px}
+  .controls .sep {display:none}
+  #workspace[data-count='9'] {min-height:560px}
+  .designbar {gap:10px}
+  .designbar>.group {flex:1 1 100%;justify-content:space-between}
+  .hints {font-size:12px;padding-block:16px 20px}
+  .hints span {align-items:flex-start}
+  .hints .icon {flex:none}
+}
+@media (max-width:510px) {
+  .views .icon {display:none}
+  .views button {padding-inline:8px}
+  .controls {gap:3px}
+  #ports button {padding:0 8px}
+  #replay span {display:none}
+  #replay {width:28px}
+  .toggle {padding-inline:5px;gap:7px}
+  #workspace[data-count='4'] {min-height:450px}
+  #workspace[data-count='9'] {min-height:450px}
+  .hints {display:grid;gap:8px}
+}
+@media (max-width:375px) {
+  .top {gap:8px}
+  .views button {padding-inline:6px;font-size:11.5px}
+  h1 {font-size:15px}.wordmark svg {width:22px;height:22px}
+  .toggle {font-size:11.5px}
+  #ports button {padding-inline:6px}
+}
+@container pane (width < 200px) {
+  .tab>.byte,.flag .waves,.fallback .icon,.fallback .waves {display:none}
+  .bar {padding-left:2px}
+  .tab {padding-inline:4px}
+  .bar .port {font-size:11px}
+  .flag {padding-inline:14px 5px;gap:2px;clip-path:polygon(10px 0,100% 0,100% 100%,0 100%)}
+  .fallback {padding-inline:5px;gap:2px}
+  .transcript {--mono-size:10.5px;--xp:7px}
+  .band {padding-inline:4px;justify-content:center;gap:3px}
+  .band-text,.band.many button:not(:first-child) {display:none}
+  .band .switchboard {margin-left:0}
+  .live .console {overflow:auto;scrollbar-width:none}
+}
+@container pane (width < 136px) {
+  .tab {font-size:10px;padding:0 2px}
+  .bar {padding:0 4px 0 1px}
+  .flag {margin-right:-4px}
+  .band.many .rack {display:none}
+  .bar .extra {font-size:9px}
+  .bar .port {font-size:10px}
+}
+</style>
+</head>
+<body>
+<svg aria-hidden="true" width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="s-gallery" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="s-split" viewBox="0 0 24 24"><rect x="2.5" y="3.5" width="19" height="17" rx="2.5"/><path d="M13 3.5v17m0-9h8.5"/></symbol>
+    <symbol id="s-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="s-replay" viewBox="0 0 24 24"><path d="M4.5 9a8 8 0 1 1 0 6M4 4v5.5h5.5"/></symbol>
+    <symbol id="s-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="3"/></symbol>
+    <symbol id="s-play" viewBox="0 0 24 24"><path d="M7 4.6v14.8L19 12z" fill="currentColor"/></symbol>
+    <symbol id="s-expand" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-6.5 6.5M10 20H4v-6M4 20l6.5-6.5"/></symbol>
+    <symbol id="s-out" viewBox="0 0 24 24"><path d="M6 18 18 6M6.5 6H18v11.5"/></symbol>
+    <symbol id="s-add" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="s-x" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></symbol>
+    <symbol id="s-prev" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+    <symbol id="s-next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+    <symbol id="s-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="s-check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol>
+    <symbol id="s-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="12" height="12" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9a1 1 0 0 0 1 1h1"/></symbol>
+    <symbol id="s-shuffle" viewBox="0 0 24 24"><path d="M3 6h2c6 0 7 12 13 12h3M17.5 14.5 21 18l-3.5 3.5M3 18h2c2 0 3-1.5 4.4-3.4M14 9c1-1.8 2.6-3 4-3h3m-3.5-3.5L21 6l-3.5 3.5"/></symbol>
+    <symbol id="s-pointer" viewBox="0 0 24 24"><path d="m4 3 16 8-7 2.1L10 20z"/></symbol>
+    <symbol id="s-radar" viewBox="0 0 24 24"><path d="M20 8a9 9 0 1 1-4-4M12 12l9-9"/><path d="M17 11a5 5 0 1 1-4-4"/><circle cx="12" cy="12" r="1" fill="currentColor"/></symbol>
+    <symbol id="s-stamp" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16" stroke-width="3.4" stroke-dasharray=".1 7.8"/></symbol>
+    <symbol id="s-cat" viewBox="0 0 24 24"><path d="M4 10 3 3l6 4q3-1 6 0l6-4-1 7c5 14-21 14-16 0Z"/><path d="m8 12 2 1.5L8 15m7-3v3"/></symbol>
+    <symbol id="s-byte" viewBox="0 0 64 64"><g fill="currentColor"><rect x="3" y="8" width="58" height="44" rx="8"/><rect x="12" y="48" width="10" height="10" rx="3"/><rect x="42" y="48" width="10" height="10" rx="3"/><rect x="9" y="15" width="46" height="30" rx="4" fill="#18161c"/><path d="M18 22 27 30 18 38" fill="none" stroke="currentColor" stroke-width="5.3" stroke-linecap="round" stroke-linejoin="round"/><rect x="32" y="35" width="14" height="4.8" rx="2"/></g></symbol>
+  </defs>
+</svg>
+<header>
+  <div class="wrap row top">
+    <h1><span class="wordmark group"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Geju">
+  <title>Geju · Wink in Cornflower</title>
+  <defs>
+    <clipPath id="tile"><rect width="128" height="128" rx="29"/></clipPath>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect fill="#cddff5" width="128" height="128"/>
+    <path fill="#102038" fill-rule="evenodd" d="M28 136V59Q70 52 104 92Q127 110 130 134Z"/>
+    <g transform="rotate(-10 78 66)">
+      <path fill="#102038" fill-rule="evenodd" d="M26 64Q28 54 39 44L40 14Q40 9 45 13L65 29Q77 27 89 30L110 16Q114 13 114 18L111 47Q124 63 117 81C102 112 17 112 26 64Z"/>
+      <g transform="translate(56 60) scale(0.89)">
+        <path d="M-6 -10L6 0 -6 10" stroke="#ffcf6c" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+      <rect fill="#ffcf6c" x="88.5" y="49" width="11" height="22" rx="5.5"/>
+      <rect fill="#fff4dd" x="67" y="75" width="17" height="6" rx="3"/>
+    </g>
+    <rect fill="#5281c8" width="41" height="128"/>
+    <rect x="12" y="91" width="45" height="25" rx="12.5" fill="#102038"/>
+    <path d="M11 99.5h10m-10 8h9" fill="none" stroke="#5281c8" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg><span>Geju</span></span><span class="slash" aria-hidden="true">/</span> Server overlays</h1>
+    <nav class="segment views" id="views" aria-label="View">
+      <button data-view="gallery" aria-pressed="true"><svg class="icon"><use href="#s-gallery"/></svg>Gallery</button>
+      <button data-view="workspace" aria-pressed="false"><svg class="icon"><use href="#s-split"/></svg>Workspace</button>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <div class="tools row">
+    <div class="group controls">
+      <div class="segment" id="ports" role="group" aria-label="Simulated server">
+        <button data-count="1" aria-pressed="true">1 port</button>
+        <button data-count="3" aria-pressed="false">3 ports</button>
+        <button data-count="0" aria-pressed="false">Stopped</button>
+      </div>
+      <button class="toggle" role="switch" aria-checked="false" id="busy"><span class="tick"></span>Busy logs</button>
+      <span class="sep"></span>
+      <button class="quiet" id="replay" aria-label="Replay server appearance" title="Replay server appearance (R)"><svg class="icon"><use href="#s-replay"/></svg><span>Replay</span></button>
+      <button class="tool" id="motion" title="Pause motion" aria-label="Pause motion"><svg class="icon"><use href="#s-pause"/></svg></button>
+    </div>
+    <div class="group right-tools">
+      <div class="pigments group" role="group" id="colors" aria-label="Server accent"></div>
+      <span class="sep"></span>
+      <button id="original" class="quiet" aria-pressed="false" title="Toggle the current tiny dot, or hold Space"><svg class="icon"><use href="#s-eye"/></svg><span>Show current</span><kbd>Space</kbd></button>
+    </div>
+  </div>
+  <section id="gallery" aria-label="Six active server designs"></section>
+  <section hidden id="detail" aria-label="Workspace simulator">
+    <div class="row designbar">
+      <div class="group move-design">
+        <button class="tool" id="previous" aria-label="Previous design" title="Previous design (←)"><svg class="icon"><use href="#s-prev"/></svg></button>
+        <div class="chooser">
+          <span class="num" id="index"></span><b id="name"></b>
+          <svg class="icon"><use href="#s-down"/></svg><select id="design" aria-label="Design"></select>
+        </div>
+        <button class="tool" id="next" aria-label="Next design" title="Next design (→)"><svg class="icon"><use href="#s-next"/></svg></button>
+      </div>
+      <div class="group">
+        <div class="segment" id="sizes" role="group" aria-label="Workspace layout">
+          <button data-size="1">1 pane</button><button data-size="4">4 panes</button><button data-size="9">9 panes</button>
+        </div>
+        <button class="quiet" id="shuffle" title="Move the server to another pane"><svg class="icon"><use href="#s-shuffle"/></svg>Shuffle</button>
+      </div>
+    </div>
+    <div id="workspace"></div>
+  </section>
+  <footer class="hints">
+    <span id="help"></span><span id="note"></span>
+  </footer>
+</main>
+<dialog id="destination" aria-labelledby="preview-heading">
+  <div class="d-top row">
+    <h2 class="group" id="preview-heading">Local preview</h2>
+    <button id="close" class="tool" aria-label="Close preview"><svg class="icon"><use href="#s-x"/></svg></button>
+  </div>
+  <div id="endpoints" role="group" aria-label="Port"></div>
+  <div class="preview">
+    <div class="browser-bar row"><span id="url"></span><button class="tool" id="copy" title="Copy URL" aria-label="Copy URL"></button></div>
+    <div id="site"></div>
+  </div>
+  <p id="message" role="status" class="d-bot">Simulated preview. No connection to localhost.</p>
+</dialog>
+<div class="sr" role="status" id="announcement"></div>
+<script>
+'use strict'
+const $ = id => document.getElementById(id)
+const icon = name => `<svg aria-hidden="true" class="icon${name==='out'?' out':''}"><use href="#s-${name}"/></svg>`
+const byte = '<svg class="byte" aria-hidden="true"><use href="#s-byte"/></svg>'
+const waves = `<svg class="waves" viewBox="0 0 24 24" aria-hidden="true">
+  <circle fill="currentColor" stroke="none" cx="12" cy="12" r="2.15"/>
+  <path class="wave1" d="M8 7.6a6 6 0 0 0 0 8.8m8-8.8a6 6 0 0 1 0 8.8"/>
+  <path class="wave2" d="M5.2 4.7a10 10 0 0 0 0 14.6M18.8 4.7a10 10 0 0 1 0 14.6"/>
+</svg>`
+const rack = `<svg class="icon rack" viewBox="0 0 24 24" aria-hidden="true">
+  <rect x="2.5" y="3.5" width="19" height="7" rx="1.8"/><rect x="2.5" y="13.5" width="19" height="7" rx="1.8"/>
+  <path d="M6 7h.5M6 17h.5"/><path class="slot" d="M15 7h3"/><path class="slot" d="M15 17h3"/>
+</svg>`
+const scope = `<svg class="scope" viewBox="0 0 286 286" fill="none" aria-hidden="true">
+  <g stroke="currentColor" stroke-width="1">
+    <circle cx="143" cy="143" r="62" opacity=".36"/>
+    <circle cx="143" cy="143" r="92" opacity=".23"/>
+    <circle cx="143" cy="143" r="126" opacity=".16"/>
+    <circle cx="143" cy="143" r="132" opacity=".35" stroke-dasharray="1 6.35" stroke-width="5"/>
+    <circle cx="143" cy="143" r="103" class="return"/>
+    <path d="M3 143H81M143 3V81M99 99 44 44M187 99 242 44M99 187 44 242" opacity=".21"/>
+  </g>
+  <g class="sweep" fill="currentColor">
+    <path d="M143 143 17 158Q11 108 38 73Z" opacity=".06"/>
+    <path d="M143 143 25 99Q31 82 38 73Z" opacity=".1"/>
+    <path d="M143 143 38 73" stroke="currentColor" stroke-width="1.4" opacity=".48"/>
+    <circle cx="66" cy="92" r="7" opacity=".17"/><circle cx="66" cy="92" r="3.25"/>
+  </g>
+  <circle cx="143" cy="143" r="60" fill="var(--tint)" opacity=".64"/>
+</svg>`
+const cat = `<svg class="cat" aria-hidden="true" viewBox="0 0 107 67">
+  <g fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round">
+    <path class="meow" d="M85 8q5 1 6 6"/>
+    <path class="meow meow2" d="M86 2q10 1 12 12"/>
+  </g>
+  <g class="head"><g transform="rotate(-8 55 40)">
+    <path d="M23 47Q17 36 27 25L27 8Q27 5 30 7L43 16Q53 14 64 17L78 9Q81 8 81 11L79 27Q89 38 82 49L78 55H25Z" stroke="currentColor" stroke-width="2" fill="#102038"/>
+    <path d="m40 28 5 5-5 5" stroke="#ffcf6c" stroke-width="4.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect class="eye" x="62" y="27" width="6" height="12" rx="3" fill="#ffcf6c"/>
+    <rect x="49" y="41" width="10" height="3.5" rx="1.75" fill="#fff4dd"/>
+  </g></g>
+  <path d="M15 53h77" stroke="currentColor" stroke-width="4"/>
+  <g fill="#102038" stroke="currentColor" stroke-width="2">
+    <rect x="19" y="46" width="16" height="14" rx="7"/><rect x="72" y="46" width="16" height="14" rx="7"/>
+    <path d="M25 56v4m4-4v4m49-4v4m4-4v4" stroke-width="1.4" stroke-linecap="round"/>
+  </g>
+</svg>`
+function dotMatrix() {
+  const glyphs = [[0,1,1,0,1,1,0],[31,16,16,30,1,1,30],[4,12,4,4,4,4,14],[31,1,2,4,8,8,8],[30,1,1,14,1,1,30]]
+  const dots = glyphs.map((rows,i)=>{
+    const width=i?5:1
+    let group=''
+    rows.forEach((bits,row)=>{
+      for(let col=0;col<width;col++) if (bits & 1<<(width-col-1)) {
+        group+=`<circle cx="${(i?3+(i-1)*6:0)*4+2+4*col}" cy="${row*4+2}" r="1.56"/>`
+      }
+    })
+    return `<g style="--digit:${i}">${group}</g>`
+  }).join('')
+  return `<svg class="digits" viewBox="0 0 104 28" aria-hidden="true">${dots}</svg>`
+}
+const digits=dotMatrix()
+const designs=[
+  {id:'address',name:'Address badge',note:'The full address is a single target. Busy logs tuck it into the tab.'},
+  {id:'flag',name:'Tab flag',note:'A high-contrast flag stays clear of every terminal row.'},
+  {id:'radar',name:'Radar',note:'Concentric rings mark a listening port. A sweep plays on arrival.'},
+  {id:'stamp',name:'Port stamp',note:'Large dot-matrix digits make the port readable at a distance.'},
+  {id:'shelf',name:'Port shelf',note:'Each port gets a separate target in a reserved bottom strip.'},
+  {id:'mascot',name:'Wink on duty',note:'Wink holds the port in view and shrinks to a tab icon when logs get busy.'}
+]
+const accents=[
+  ['Geju violet','#d074ff','#df9fff','#251332'],
+  ['Cornflower','#789ffd','#a6c2ff','#111f3b'],
+  ['Sea glass','#38d7b0','#83e9c6','#0c2924'],
+  ['Apricot','#ffa769','#ffc289','#361d0e']
+]
+const media=matchMedia('(prefers-reduced-motion: reduce)')
+const state={view:'gallery',count:1,busy:false,still:media.matches,accent:0,original:false,holding:false,
+  selected:0,size:4,server:0,focus:0,log:0}
+const mockPorts=[5173,3001,6006]
+const original=()=>state.original||state.holding
+const num=i=>String(i+1).padStart(2,'0')
+const port=n=>`<span class="port">:${n}</span>`
+const addCount=()=>state.count===3?'<span class="extra">+2</span>':''
+const attrs=(n=5173)=>`data-endpoint="${n}" aria-haspopup="dialog" aria-label="Preview localhost port ${n}${state.count===3?' and other ports':''}"`
+function mark(id) {
+  if(id==='flag') {
+    return `<button class="flag" ${attrs()}>${waves}<span class="flag-copy">Listening</span>${port(5173)}${addCount()}${icon('out')}</button>`
+  }
+  if(id==='shelf') {
+    return `<div class="band${state.count===3?' many':''}">${rack}<span class="band-text">Listening</span>
+      <div class="switchboard">${mockPorts.slice(0,state.count).map(n=>`<button ${attrs(n)}>${port(n)}${n===5173?addCount():''}${icon('out')}</button>`).join('')}</div></div>`
+  }
+  const label=port(5173)+addCount()+icon('out')
+  let content=''
+  switch(id) {
+    case 'address': content=waves+'<span><span class="host">localhost</span>'+port(5173)+'</span>'+addCount()+icon('out'); break
+    case 'radar': content=scope+'<span class="bulb"></span>'+label; break
+    case 'stamp': content=`<span class="stamp-label">LOCALHOST ${addCount()}${icon('out')}</span>${digits}`; break
+    case 'mascot': content=`<span class="sign">${label}</span>${cat}`; break
+  }
+  return `<button class="signal ${id}" ${attrs()}>${content}</button>`
+}
+function fallback(id) {
+  const badge = id==='mascot'?icon('cat'):id==='address'?waves:icon(id)
+  return `<button class="fallback" ${attrs()}>${badge}${port(5173)}${addCount()}${icon('out')}</button>`
+}
+
+const prompt=`<span class="prompt"><span class="tunnel">[TUN]</span><span class="long-host">davidjiang@David-J-Macbook </span><span class="short-host">david@mac </span>Weather % </span>`
+const boot=`${prompt}npm run dev
+
+&gt; daymark-weather@1.0.0 dev
+&gt; node scripts/dev.mjs
+
+Daymark · http://localhost:5173/
+<span class="long-hint">Refresh to see edits. Press Ctrl+C to stop.</span><span class="short-hint">Ctrl+C to stop.</span>`
+const curl='<span class="cursor"></span>'
+const samples=[
+  ['Weather',prompt+curl],
+  ['Tests',`${prompt}npm test
+
+<span class="ansi-ok">✓</span> WeatherCard renders a forecast
+<span class="ansi-ok">✓</span> Uses cached weather offline
+<span class="ansi-ok">✓</span> Converts Celsius to Fahrenheit
+
+<span class="ansi-ok">3 tests passed</span> <span class="ansi-dim">in 241ms</span>
+${prompt}${curl}`],
+  ['Weather',`${prompt}git status
+On branch main
+Your branch is up to date.
+
+nothing to commit, working tree clean
+${prompt}${curl}`],
+  ['Build',`${prompt}npm run build
+
+&gt; daymark-weather@1.0.0 build
+&gt; node scripts/build.mjs
+
+<span class="ansi-dim">dist/</span>index.html          1.22 kB
+<span class="ansi-dim">dist/</span>app.css             9.37 kB
+<span class="ansi-dim">dist/</span>app.js             67.13 kB
+<span class="ansi-ok">Built in 0.42s</span>
+${prompt}${curl}`],
+  ['Weather',`${prompt}ls
+app        icons       index.html
+README.md  scripts     tests
+${prompt}${curl}`],
+  ['History',`${prompt}git log --oneline -4
+
+<span class="ansi-hot">70bc21e</span> Align hourly temperatures
+<span class="ansi-hot">ab81e02</span> Restore saved locations
+<span class="ansi-hot">185d484</span> Add rain forecast
+<span class="ansi-hot">bb09322</span> Fix wind units
+${prompt}${curl}`],
+  ['Weather',`${prompt}npm run lint
+
+&gt; daymark-weather@1.0.0 lint
+
+<span class="ansi-ok">✓</span> No issues found
+${prompt}${curl}`],
+  ['Forecast',`${prompt}node scripts/update.mjs
+
+Fetching forecast for Shanghai…
+<span class="ansi-ok">✓</span> Updated 24 hourly readings
+${prompt}${curl}`]
+]
+const requests=['/','/assets/sun.svg','/api/forecast','/api/hourly','/icons/wind.svg','/assets/main.css','/app.js','/api/locations','/api/current','/api/forecast']
+function logOutput() {
+  const lines=[]
+  for(let n=state.log+10;n<state.log+90;n++) {
+    const t=n*3
+    const time='14:'+String(Math.floor(t/60)%60).padStart(2,'0')+':'+String(t%60).padStart(2,'0')
+    const route=requests[n%requests.length]
+    const result=n%5?'200':'304'
+    lines.push(`<span class="ansi-dim">${time}</span> <span class="ansi-ok">${result}</span> GET ${route.padEnd(19)} <span class="ansi-dim">${3+(n*23)%99}ms</span>`)
+  }
+  return lines.join('\n')
+}
+function pane(i,isServer,slot,logs) {
+  const id=designs[i].id
+  const live=isServer && state.count!==0
+  const styled=live && !original()
+  const useFlag=styled && id==='flag'
+  const floating=styled && !useFlag && id!=='shelf'
+  const shortTab=useFlag?mark(id):floating?fallback(id):live && original()?'<i class="today-dot"></i>':''
+  const [name,output]=isServer?['Weather',live?(state.busy?logs:boot):`${boot}\n^C\n${prompt}${curl}`]:samples[(slot===0?state.server:slot)-1]
+  const gallery=state.view==='gallery'
+  const focus=gallery || state.focus===slot
+  return `<div class="pane${focus?' focused':''}${live?' live':''}${live && state.busy?' compact-mark':''}"
+    data-slot="${slot}" data-id="${id}" ${gallery?'':'tabindex="0"'} role="group" aria-label="${name} terminal${live?', listening on '+mockPorts.slice(0,state.count).join(', '):''}">
+    <div class="bar${useFlag?' flag-bar':''}">
+      <span class="grip"></span><div class="tab">${byte}<span>${name}</span></div>
+      <span class="add" aria-hidden="true">${icon('add')}</span>${shortTab}
+    </div>
+    <div class="console${isServer && state.busy && live?' logs':''}"><pre class="transcript">${output}</pre></div>
+    ${styled && !useFlag?mark(id):''}
+  </div>`
+}
+
+// Dock a floating mark if the output would run under it, including after text wraps.
+const clearance={address:60,radar:93,stamp:89,mascot:95}
+const fit=new ResizeObserver(entries=>{
+  const changes=[]
+  for (const {target} of entries) {
+    if(!target.isConnected || !target.clientHeight) continue
+    const room=target.querySelector('.console').clientHeight-target.querySelector('.transcript').offsetHeight
+    changes.push([target,room])
+  }
+  for (const [el,room] of changes) {
+    el.classList.toggle('compact-mark', state.busy || room<clearance[el.dataset.id])
+    // Feather the outer rings away before they reach the last terminal row.
+    if (el.dataset.id==='radar') el.style.setProperty('--cut',Math.max(0,178-room)+'px')
+  }
+})
+const controls=(root,sel,value)=>$(root).querySelectorAll('button').forEach(el=>{
+  el.setAttribute('aria-pressed',String(el.dataset[sel]===String(value)))
+})
+$('colors').innerHTML=accents.map(([name,,color],i)=>`<button aria-label="${name}" title="${name}" data-color="${i}" style="--swatch:${color}">${icon('check')}</button>`).join('')
+$('design').innerHTML=designs.map((d,i)=>`<option value="${i}">${num(i)}  ${d.name}</option>`).join('')
+function palette(i) {
+  state.accent=i
+  const [,port,signal,deep]=accents[i]
+  for (const [key,val] of Object.entries({port,signal,deep})) document.documentElement.style.setProperty('--'+key,val)
+  controls('colors','color',i)
+}
+function paint() {
+  const gallery=state.view==='gallery'
+  const live=state.count!==0
+  const logs=state.busy && live ? logOutput():''
+  fit.disconnect()
+  controls('views','view',state.view)
+  controls('ports','count',state.count)
+  controls('sizes','size',state.size)
+  $('busy').setAttribute('aria-checked',state.busy)
+  $('busy').disabled=!live
+  $('motion').innerHTML=icon(state.still?'play':'pause')
+  $('motion').title=state.still?'Enable motion':'Pause motion'
+  $('motion').setAttribute('aria-label',$('motion').title)
+  $('replay').disabled=!live || state.still || original()
+  $('original').setAttribute('aria-pressed',original())
+  $('original').querySelector('span').textContent=original()?'Current dot':'Show current'
+  $('original').disabled=!live
+  $('shuffle').disabled=!live || state.size===1
+  document.body.toggleAttribute('data-still',state.still)
+  document.body.toggleAttribute('data-original',original())
+  $('gallery').hidden=!gallery
+  $('detail').hidden=gallery
+  $('gallery').innerHTML=gallery?designs.map((d,i)=>`<article class="study" data-study="${i}">
+      <h2><button class="choose" aria-label="Try ${d.name} in workspace"><span class="num">${num(i)}</span>${d.name}${icon('expand')}</button></h2>
+      ${pane(i,true,i,logs)}
+    </article>`).join(''):''
+  $('index').textContent=num(state.selected)
+  $('name').textContent=designs[state.selected].name
+  $('design').value=state.selected
+  $('workspace').style.setProperty('--columns',Math.sqrt(state.size))
+  $('workspace').dataset.count=state.size
+  $('workspace').innerHTML=gallery?'':Array.from({length:state.size},(_,i)=>pane(state.selected,i===state.server,i,logs)).join('')
+  for (const mark of document.querySelectorAll('.signal')) fit.observe(mark.closest('.pane'))
+  $('help').innerHTML=gallery?icon('pointer')+' Select a pane to try it in a workspace.':icon('split')+designs[state.selected].note
+  $('note').textContent=!live?'Server stopped. Choose a port count to restart.':gallery?'Click a server indicator for a simulated preview.':'←  →  Change design     ·     Esc  Gallery'
+  if (original()) $('note').textContent='Current design · a violet dot at the end of the tab bar'
+  stream()
+}
+let timer
+function stream() {
+  clearInterval(timer)
+  if(document.hidden || state.still || !state.busy || !state.count || $('destination').open) return
+  timer=setInterval(()=>{
+    state.log++
+    const output=logOutput()
+    for (const field of document.querySelectorAll('.logs .transcript')) field.innerHTML=output
+  },1250)
+}
+function setView(view,i=state.selected) {
+  Object.assign(state,{view,selected:i})
+  paint()
+  window.scrollTo({top:0})
+}
+function changeDesign(i) {
+  state.selected=(i+designs.length)%designs.length
+  paint()
+  $('announcement').textContent=designs[state.selected].name
+}
+function setFocus(slot) {
+  state.focus=slot
+  for(const p of $('workspace').children) p.classList.toggle('focused',Number(p.dataset.slot)===slot)
+}
+function replay() {
+  if ($('replay').disabled) return
+  for(const el of document.querySelectorAll('.pane')) {
+    for(const animation of el.getAnimations({subtree:true})) {
+      if (animation instanceof CSSAnimation) { animation.currentTime=0; animation.play() }
+    }
+  }
+}
+
+// Previews use only local mock data, even when a real process is bound to a matching port.
+const previewMessage='Simulated preview. No connection to localhost.'
+const cloud='<path fill="#fff" d="M9 33a7 7 0 0 1 0-14 10 10 0 0 1 19-2 8 8 0 1 1 3 16z"/>'
+const sun='<circle cx="21" cy="20" r="13" fill="#ffb755"/>'
+const sites={
+  5173:`<section class="weather">
+    <svg viewBox="0 0 400 218" aria-hidden="true">
+      <circle cx="299" cy="94" r="45" fill="#fff1b9"/>
+      <path d="M0 175 100 160 174 178 304 139 400 155V218H0" fill="#92acd2"/>
+      <path d="M0 177Q82 152 197 187T400 166V218H0" fill="#6287bb"/>
+      <path d="M0 201Q132 220 236 188T400 185V218H0" fill="#385e93"/>
+      <path d="M196 135h120a14 14 0 0 0-16-17 29 29 0 0 0-55-5 19 19 0 0 0-27 10 22 22 0 0 0-22 12" fill="#fff7ed" opacity=".92"/>
+    </svg>
+    <h3 class="row">Daymark <span>Shanghai</span></h3><strong>23°</strong><p>Partly cloudy</p>
+  </section>`,
+  3001:`<pre class="json"><span class="ansi-dim">GET /api/forecast</span>   <span class="ansi-ok">200 OK</span>
+
+{
+  "city": "Shanghai",
+  "temperature": 23,
+  "conditions": "Partly cloudy"
+}</pre>`,
+  6006:`<section class="library"><h3>Daymark icons</h3><div class="samples">
+    <div><svg viewBox="0 0 42 42">${sun}</svg>Clear</div>
+    <div><svg viewBox="0 0 42 42">${sun}${cloud}</svg>Cloudy</div>
+    <div><svg viewBox="0 0 42 42">${cloud}<path d="M13 31l-2 6m11-6-2 6m11-6-2 6" stroke="#739adc" stroke-linecap="round" stroke-width="3"/></svg>Rain</div>
+  </div></section>`
+}
+const dialog=$('destination')
+function preview(n) {
+  if (!state.count || !sites[n]) return
+  $('preview-heading').innerHTML=waves+'Local preview'
+  $('endpoints').hidden=state.count===1
+  $('endpoints').innerHTML=mockPorts.slice(0,state.count).map(k=>`<button data-port="${k}" aria-pressed="${n===k}">:${k}</button>`).join('')
+  $('url').textContent=`http://localhost:${n}/`+(n===3001?'api/forecast':'')
+  $('copy').innerHTML=icon('copy')
+  $('message').textContent=previewMessage
+  $('site').innerHTML=sites[n]
+  if (!dialog.open) dialog.showModal()
+  else $('endpoints').querySelector('[aria-pressed="true"]').focus()
+  stream()
+}
+$('copy').onclick=async()=>{
+  const address=$('url').textContent
+  try {
+    await navigator.clipboard.writeText(address)
+    if (address!==$('url').textContent) return
+    $('copy').innerHTML=icon('check')
+    $('message').textContent='Copied the sample URL.'
+  } catch {
+    const selection=window.getSelection()
+    selection.selectAllChildren($('url'))
+    $('message').textContent='URL selected. Use your copy shortcut.'
+  }
+}
+$('close').onclick=()=>dialog.close()
+dialog.addEventListener('close',stream)
+dialog.onclick=e=>{
+  if (e.target!==dialog) return
+  const r=dialog.getBoundingClientRect()
+  if(e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom) dialog.close()
+}
+$('endpoints').onclick=e=>{
+  const option=e.target.closest('button')
+  if (option) preview(+option.dataset.port)
+}
+$('motion').onclick=()=>{state.still=!state.still; paint()}
+$('replay').onclick=replay
+$('busy').onclick=()=>{state.busy=!state.busy;paint()}
+$('original').onclick=()=>{state.original=!state.original;paint()}
+$('previous').onclick=()=>changeDesign(state.selected-1)
+$('next').onclick=()=>changeDesign(state.selected+1)
+$('design').onchange=e=>changeDesign(+e.target.value)
+$('shuffle').onclick=()=>{
+  state.server=(state.server+1+Math.floor(Math.random()*(state.size-1)))%state.size
+  paint()
+}
+$('ports').onclick=e=>{
+  const b=e.target.closest('button')
+  if (!b) return
+  state.count=+b.dataset.count
+  state.original=state.holding=false
+  paint()
+}
+$('views').onclick=e=>{
+  const b=e.target.closest('button')
+  if (b) setView(b.dataset.view)
+}
+$('colors').onclick=e=>{
+  const b=e.target.closest('button')
+  if(b) palette(+b.dataset.color)
+}
+$('sizes').onclick=e=>{
+  const b=e.target.closest('button')
+  if (!b) return
+  state.size=+b.dataset.size
+  state.server=state.focus=0
+  paint()
+}
+$('gallery').onclick=e=>{
+  const target=e.target.closest('[data-endpoint]')
+  if (target) return preview(+target.dataset.endpoint)
+  const card=e.target.closest('[data-study]')
+  if (card) {
+    setView('workspace',+card.dataset.study)
+    if (e.detail===0) $('design').focus()
+  }
+}
+$('workspace').onclick=e=>{
+  const target=e.target.closest('[data-endpoint]')
+  if (target) return preview(+target.dataset.endpoint)
+  const pane=e.target.closest('.pane')
+  if (pane) setFocus(+pane.dataset.slot)
+}
+$('workspace').addEventListener('focusin',e=>{
+  if(e.target.matches('.pane')) setFocus(+e.target.dataset.slot)
+})
+let viaKeys=false
+document.addEventListener('pointerdown',()=>{viaKeys=false})
+document.addEventListener('keydown',e=>{
+  if (e.key==='Tab') viaKeys=true
+  if (dialog.open || e.metaKey || e.ctrlKey || e.altKey) return
+  if (e.key==='Escape' && state.view==='workspace') {
+    setView('gallery')
+    $('gallery').querySelectorAll('.choose')[state.selected].focus()
+    return
+  }
+  if(e.target.matches('select')) return
+  if(e.code==='Space' && !(viaKeys && e.target.closest('button'))) {
+    e.preventDefault()
+    if (e.repeat || state.original || !state.count) return
+    state.holding=true
+    paint()
+  }
+  if (e.key.toLowerCase()==='r' && !e.repeat) replay()
+  if (state.view==='workspace' && ['ArrowLeft','ArrowRight'].includes(e.key)) {
+    e.preventDefault()
+    changeDesign(state.selected+(e.key==='ArrowLeft'?-1:1))
+  }
+})
+function release() {
+  if (state.holding) { state.holding=false;paint() }
+}
+document.addEventListener('keyup',e=>{if(e.code==='Space') release()})
+window.addEventListener('blur',release)
+document.addEventListener('visibilitychange',stream)
+media.addEventListener('change',e=>{state.still=e.matches;paint()})
+palette(0)
+paint()
+</script>
+</body>
+</html>

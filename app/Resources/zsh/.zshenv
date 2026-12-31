@@ -4,7 +4,9 @@
 [[ -o interactive ]] || return 0
 typeset -g _geju_requested_agent=${GEJU_START_AGENT:-}
 typeset -g _geju_requested_resume=${GEJU_START_RESUME:-}
-unset GEJU_START_AGENT GEJU_START_RESUME
+typeset -g _geju_requested_command=${GEJU_START_COMMAND:-}
+typeset -g _geju_restore_scrollback=${GEJU_RESTORE_SCROLLBACK:-}
+unset GEJU_START_AGENT GEJU_START_RESUME GEJU_START_COMMAND GEJU_RESTORE_SCROLLBACK
 typeset -g _geju_rc_dir=$ZDOTDIR
 typeset -g _geju_original_rc=${GEJU_ORIGINAL_ZDOTDIR:-$HOME}
 unset GEJU_ORIGINAL_ZDOTDIR

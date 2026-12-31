@@ -221,6 +221,89 @@ extension NativeSmoke {
         print("Passed live sidebar resize into and out of compact tabs without losing focus or split ratios.")
     }
 
+    @MainActor static func petCursors(_ d: Desktop) async throws {
+        let active = d.layout.active
+        let panes = d.visible.compactMap { d.panes[$0] }
+        let others = panes.filter { $0.key != active }
+        guard others.count >= 2 else { throw HostError("Cursor fixture requires two background panes") }
+        // Give the invisible fixture a fresh cat and dog in real terminal
+        // frames. It is never key, so this cannot set the user's cursor.
+        d.petOverlay.setOccluded(false)
+        defer {
+            d.petOverlay.pointerLeft()
+            d.petOverlay.setOccluded(!d.window.occlusionState.contains(.visible))
+            if d.layout.active != active { d.reveal(active) }
+            d.syncPets()
+            d.petOverlay.retainWorkspaces(Set(d.layout.spaces.map(\.key)))
+        }
+        let inputs = panes.map { PetPaneInput(id:$0.key,rect:$0.view.frame,active:$0.key == active,status:.shell) }
+        d.petOverlay.updateLayout(workspaceKey:"cursor-fixture", in:d.stage.bounds, panes:inputs, dividers:[])
+        var previous: NSCursor?
+        for pet in others.prefix(2) {
+            let view = pet.view
+            let point = NSPoint(x:view.frame.midX, y:view.frame.maxY - 32)
+            let location = d.stage.convert(point, to:nil)
+            guard d.window.terminal(at:location) === view else { throw HostError("Pet intercepted terminal hit test") }
+            // A continuous visit keeps the first toy across panes. Start a
+            // fresh visit for each resident so both native images are tested.
+            d.petOverlay.pointerLeft()
+            d.window.onMouseMoved?(location)
+            try await wait("pixel cursor over background terminal") { view.petCursor != nil }
+            guard let cursor = view.petCursor, cursor !== previous, cursor.hotSpot == NSPoint(x:11,y:11),
+                  cursor.image.size == NSSize(width:23,height:23),
+                  panes.allSatisfy({ $0.key == pet.key || $0.view.petCursor == nil }) else {
+                throw HostError("Unexpected toy, hotspot or cursor on another pane")
+            }
+            previous = cursor
+        }
+        let view = others[1].view
+        let point = NSPoint(x:view.frame.midX,y:view.frame.maxY - 32)
+        // With one diner, each shake must spend exactly one portion.
+        d.petOverlay.updateLayout(workspaceKey:"feeding-fixture", in:d.stage.bounds,
+                                  panes:inputs.filter { $0.id == others[1].key }, dividers:[])
+        func stroke(_ dx: CGFloat) {
+            let shake = NSPoint(x:point.x + dx, y:point.y)
+            d.window.onMouseMoved?(d.stage.convert(shake,to:nil))
+        }
+        // Count the single gold highlight per piece on the actual NSCursor.
+        // Sample one pixel per point even when AppKit supplies a Retina image.
+        func checkJar(_ expected: Int) throws {
+            guard let cursor = view.petCursor, cursor !== previous, d.layout.active == active,
+                  cursor.hotSpot == NSPoint(x:11,y:11), cursor.image.size == NSSize(width:23,height:23),
+                  let tiff = cursor.image.tiffRepresentation, let bitmap = NSBitmapImageRep(data:tiff),
+                  bitmap.samplesPerPixel == 4, bitmap.bitsPerSample == 8 else {
+                throw HostError("Missing or incorrect native treat jar")
+            }
+            // Sample raw RGBA so NSColor conversion cannot shift the sRGB highlight.
+            var pixel = [Int](repeating: 0, count: 4)
+            var count = 0
+            for y in 0..<PetCursor.side {
+                for x in 0..<PetCursor.side {
+                    bitmap.getPixel(&pixel, atX: x * bitmap.pixelsWide / PetCursor.side,
+                                    y: y * bitmap.pixelsHigh / PetCursor.side)
+                    if pixel == [0xff, 0xd9, 0x85, 0xff] { count += 1 }
+                }
+            }
+            guard count == expected else { throw HostError("Expected \(expected) pieces in the jar, saw \(count)") }
+            previous = cursor
+        }
+        // All events can arrive in one render tick, before a pet takes a bite.
+        for remaining in [6, 3, 0, 0] {
+            stroke(-22); stroke(22); stroke(-22)
+            if remaining == 6 { try checkJar(9) }
+            stroke(22)
+            try checkJar(remaining) // A separate empty rattle must still show zero.
+        }
+        try mouse(d,.leftMouseDown,point,viaWindow:true)
+        guard view.petCursor == nil else { throw HostError("The press did not restore the work cursor") }
+        try mouse(d,.leftMouseUp,point,viaWindow:true)
+        d.reveal(others[1].key)
+        d.window.onMouseMoved?(d.stage.convert(point,to:nil))
+        try await Task.sleep(nanoseconds:120_000_000)
+        guard view.petCursor == nil else { throw HostError("A focused terminal reattached a toy") }
+        print("Passed native pet cursors, feeding gesture, click-through and immediate release on mouse-down.")
+    }
+
     @MainActor static func completionSignals(_ d:Desktop,_ first:Pane) async throws {
         guard let other=d.panes.values.first(where:{ $0.key != first.key && !$0.view.isHidden }) else {
             throw HostError("Missing second visible terminal")
@@ -239,8 +322,14 @@ extension NativeSmoke {
         let attention=first.state.attention
         func moving(_ p:Pane) -> Bool { (p.completionRing?.layer?.sublayers?.count ?? 0)>1 }
         guard moving(first)==motion else {throw HostError("Unexpected completion animation")}
-        d.perform("settings")
+        d.perform("openSettings",["text":"app"])
+        try await waitForElement(d,".settings-swatch")
+        guard try await d.web.evaluateJavaScript("""
+            document.querySelector('[aria-label="Workspace pets"]')?.closest('.setting')?.textContent.includes('kibble')
+            """) as? Bool == true else { throw HostError("Missing pet feeding hint in App settings") }
+        _=try await d.web.evaluateJavaScript("document.querySelector('.settings-swatch').click(); true")
         try await waitForElement(d,".completion-swatches button[aria-pressed=true]")
+        _=try await d.web.evaluateJavaScript("document.querySelector('.completion').scrollIntoView({block:'center'}); true")
         guard d.stage.subviews.allSatisfy({ !($0 is CompletionRing) }),
               d.layout.completion == .white, d.windowState(forCore:true)["completionColor"]==nil else {
             throw HostError("Completion signal leaked outside the terminal")
@@ -393,7 +482,21 @@ extension NativeSmoke {
             const $=s=>document.querySelector(s)
             const all=s=>Array.from(document.querySelectorAll(s))
             const geo=s=>$(s).getBoundingClientRect()
+            const count=$('.selected .project-name .badge.signal')
+            const motion=matchMedia('(prefers-reduced-motion:no-preference)').matches
+            const gestures={gemini:'mascot-flap',openai:'mascot-meter',claude:'mascot-pinch',shell:'mascot-return'}
+            const signature=Object.entries(gestures).every(([provider,gesture])=>{
+              const svg=$('.strip-body > .agent-sprite[data-state=running][data-provider='+provider+']')
+              if (!svg || svg.querySelector('circle[stroke-dasharray]')) return false
+              const animations=svg.getAnimations({subtree:true})
+              return motion ? animations.some(a=>a.animationName===gesture) : animations.length===0
+            })
             return all('.workspace').length===5 && all('.strip').length===28 &&
+              all('.badge.signal').length===3 && count?.getAttribute('aria-label')==='1 unread result' &&
+              count.offsetWidth===15 && count.offsetHeight===15 && count.querySelectorAll('svg path').length===1 &&
+              count.getBoundingClientRect().left-geo('.selected .project-name b').right===7 &&
+              getComputedStyle(count).backgroundImage==='none' &&
+              $('.badge.signal[data-signal=input]') && $('.badge.signal[data-signal=manual]') &&
               geo('.workspace').top>=geo('.rail-sep').bottom && geo('.chief-pin').top===39 && geo('.workspace').left===13 &&
               Math.abs(geo('.workspace').height-183)<6 &&
               all('.strip-body').every(el=>el.offsetHeight===20 && el.scrollWidth<=el.offsetWidth) &&
@@ -402,6 +505,9 @@ extension NativeSmoke {
                 const rect=el.getBoundingClientRect()
                 return rect.width===14 && rect.height===14 && el.getAttribute('aria-hidden')==='true'
               }) &&
+              signature && $('.strip-body > .agent-sprite.is-stale[data-state=ready]') &&
+              all('.strip-body > .agent-sprite[data-state=ready]').every(el=>!el.getAnimations({subtree:true}).length) &&
+              $('.strip.approve .mascot-badge') && $('.strip.done .mascot-badge') &&
               $('.strip.current .agent-sprite[data-provider=openai][data-state=running]') &&
               $('.strip.serving .agent-sprite[data-provider=shell][data-state=running]') &&
               $('.tab .agent-sprite[data-provider=shell]') &&
@@ -439,7 +545,7 @@ extension NativeSmoke {
           })()
           """)
         guard compatible as? Bool == true else {throw HostError("Legacy drag span does not abut the plus")}
-        print("Passed Flight Strip card bounds, mascot size and state, row density, focused title, ages and server ports.")
+        print("Passed Flight Strip card bounds, mascot size, gestures and state, row density, focused title, ages and server ports.")
     }
 }
 
@@ -743,7 +849,9 @@ extension NativeSmoke {
         // Two columns fit but a third would collapse them into compact
         // tabs. Repeat the resize to exercise WebKit's tab scroll timing.
         let originalSize=d.stage.bounds.size, beforeNarrow=d.layout
-        for width:CGFloat in [860,840,895,875,865,900,850,885] {
+        // At the default sidebar width, 448 + 2 + (3 × 146 + 2 × 2)
+        // already fits three panes at 892 pt. Exercise right up to that edge.
+        for width:CGFloat in [860,840,891,875,865,890,850,885] {
             d.window.setContentSize(NSSize(width:width,height:originalSize.height))
             try await wait("narrow two-column canvas") { d.panes[b]?.view.frame.maxX==width }
             // A native frame can arrive while the preceding WebKit resize

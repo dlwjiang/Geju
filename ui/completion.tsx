@@ -12,30 +12,15 @@ export function noticeInk(hex:string) {
   return `color-mix(in srgb,${hex},white ${Math.ceil(100*(150-level)/(255-level))}%)`
 }
 
-function effectiveRgb(hex:string, lifted:boolean):[number,number,number] {
+function relativeLuminance(hex:string) {
   const rgb=parseInt(hex.slice(1),16)
-  let r=rgb>>16 & 255, g=rgb>>8 & 255, b=rgb & 255
-  if (lifted) {
-    const level=r*.299 + g*.587 + b*.114
-    if (level<150) {
-      const t=Math.ceil(100*(150-level)/(255-level))/100
-      r+=(255-r)*t; g+=(255-g)*t; b+=(255-b)*t
-    }
-  }
-  return [r,g,b]
-}
-
-function relativeLuminance([r,g,b]:[number,number,number]) {
   const lin=(c:number)=>{ const s=c/255; return s<=.04045 ? s/12.92 : Math.pow((s+.055)/1.055,2.4) }
-  return .2126*lin(r) + .7152*lin(g) + .0722*lin(b)
+  return .2126*lin(rgb>>16 & 255) + .7152*lin(rgb>>8 & 255) + .0722*lin(rgb & 255)
 }
 
-// Auto-select white vs dark foreground ink for filled badges and swatches based
-// on perceptual relative luminance (keeps white on saturated warm/cool fills like
-// Sunset, Coral, Blue, and Nightfall; switches to dark ink on truly light fills
-// like White, Lime, Citrus, Aqua, and Apricot).
-export function contrastInk(start:string, end=start, lifted=true) {
-  const lum=(relativeLuminance(effectiveRgb(start,lifted)) + relativeLuminance(effectiveRgb(end,lifted)))/2
+// The check mark sits over the original swatch, including both gradient stops.
+function contrastInk(start:string, end:string) {
+  const lum=(relativeLuminance(start) + relativeLuminance(end))/2
   return lum>=.52 ? '#171513' : '#ffffff'
 }
 
@@ -118,7 +103,7 @@ export function CompletionSettings({selected,palette}:Props) {
         <div className="completion-swatches" role="group" aria-label="Completion colors"
           onPointerLeave={()=>setHover(undefined)}>
           {palette.map(color=><button key={color.key} type="button"
-            style={{background:`linear-gradient(125deg,${color.start} 12%,${color.end} 86%)`,color:contrastInk(color.start,color.end,false)}}
+            style={{background:`linear-gradient(125deg,${color.start} 12%,${color.end} 86%)`,color:contrastInk(color.start,color.end)}}
             title={color.name} aria-label={color.name} aria-pressed={selected.key===color.key}
             onPointerEnter={()=>setHover(color)}
             onClick={()=>{setHover(undefined);apply(color.key);setReplay(n=>n+1)}}>

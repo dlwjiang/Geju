@@ -37,6 +37,7 @@ extension Desktop:WKNavigationDelegate, WKScriptMessageHandler {
         guard !stopping else { return }
         missionControl.dismiss(restoreFocus:false)
         statusTooltip.dismiss()
+        turnPopover.dismiss()
         finishSplitAnimation()
         endPaneDrag()
         loadingAssets=nil
@@ -80,6 +81,7 @@ extension Desktop:WKNavigationDelegate, WKScriptMessageHandler {
         guard !stopping else { return }
         missionControl.dismiss(restoreFocus:false)
         statusTooltip.dismiss()
+        turnPopover.dismiss()
         finishSplitAnimation()
         endPaneDrag()
         webReady = false
@@ -216,6 +218,7 @@ extension Desktop:WKNavigationDelegate, WKScriptMessageHandler {
     private func show(_ pane:Pane, _ visible:Bool) {
         let isActive = mode == "chief" ? (pane.key == chiefKey) : (pane.key == layout.active)
         pane.view.show(visible,dim:!isActive)
+        if visible { queueTurnViewport(pane) }
         pane.updateCompletion(layout.completion)
     }
     func apply(_ frames:[PaneFrame]) {
@@ -232,7 +235,7 @@ extension Desktop:WKNavigationDelegate, WKScriptMessageHandler {
         for frame in frames {
             guard let p = panes[frame.key] else { continue }
             if frame.key != deferredParent, p.view.frame != frame.rect { p.view.frame = frame.rect }
-            if p.view.terminal == nil && !p.closed && pendingStart[frame.key] == nil { attach(p) }
+            if p.view.terminal == nil && !p.closed && pendingStart[frame.key] == nil && !pendingBootstrap.contains(frame.key) { attach(p) }
             if pendingStart[frame.key] != nil && webApplied && !web.isHidden {
                 // A human-launched agent starts only after React has mounted its strip.
                 attach(p)
@@ -241,6 +244,7 @@ extension Desktop:WKNavigationDelegate, WKScriptMessageHandler {
         }
         startSplitAnimation(preparedSplit)
         CATransaction.commit()
+        syncPets(frames:frames)
         if wantFocus { focusNative() }
     }
     func nativeFrames() {
@@ -267,6 +271,7 @@ extension Desktop:WKNavigationDelegate, WKScriptMessageHandler {
         if focus { wantFocus = true }
         if structural {
             statusTooltip.dismiss()
+            turnPopover.dismiss()
             finishSplitAnimation()
             endPaneDrag(restore:false)
             geometry += 1
@@ -284,8 +289,7 @@ extension Desktop:WKNavigationDelegate, WKScriptMessageHandler {
         if activeTerminalPane == nil && !missionControl.isOpen { window.makeFirstResponder(web) }
     }
 
-    func workspaceMemoryKey(for w: Workspace) -> String {
-        let paneRoots = w.tree.all.compactMap { panes[$0]?.repoRoot }
+    private func workspaceMemoryKey(for w: Workspace, paneRoots: [String]) -> String {
         let activeRoot = panes[w.active]?.repoRoot ?? ""
         let homeRoot = homeRepoRoots[w.home] ?? ""
         let root = RepoIdentity.workspaceRepoRoot(homeRoot: homeRoot, activePaneRoot: activeRoot, paneRoots: paneRoots)
@@ -294,10 +298,16 @@ extension Desktop:WKNavigationDelegate, WKScriptMessageHandler {
 
     func windowState(forCore:Bool = false) -> JSON {
         let windows:[JSON] = layout.spaces.map { w in
+            let rows = layout.panesWithBeacons(in: w)
+            let projections = rows.compactMap { row in
+                panes[row.id]?.projection(alias:layout.names[row.id],beacon:row.beacon,forCore:forCore,forUI:!forCore)
+            }
+            let grant = inboxGrants[w.key]
             var space:JSON = ["id":w.key,"name":w.name,"active":w.active,"tree":w.tree.asJSON,"home":(!forCore || relayWorkspace==w.key) ? w.home : "",
-                              "pinned":w.pinned,"cooperate":cooperate.contains(w.key),"cooperationId":cooperationIDs[w.key] ?? "","disclose":disclosures.contains(w.key),
-                              "panes":w.tree.all.compactMap { panes[$0]?.projection(alias:layout.names[$0],beacon:layout.beacon(for:$0),forCore:forCore) }]
-            let memKey = workspaceMemoryKey(for: w)
+                              "pinned":w.pinned,"cooperate":grant != nil,"cooperationId":grant?.policy ?? "","disclose":disclosures.contains(w.key),
+                              "panes":projections]
+            if !forCore { space["coordination"] = (grant?.mode ?? .off).rawValue }
+            let memKey = workspaceMemoryKey(for:w, paneRoots:rows.compactMap { panes[$0.id]?.repoRoot })
             if !memKey.isEmpty { space["memoryKey"] = memKey }
             return space
         }
@@ -320,8 +330,12 @@ extension Desktop:WKNavigationDelegate, WKScriptMessageHandler {
                 state["briefing"] = briefingState()
             }
             state["theme"] = layout.theme
+            state["shortcutLabels"] = shortcutLabels
             state["completionColor"] = layout.completion.display
+            state["petsEnabled"] = layout.resolvedPetsEnabled
             if mode == "settings" {
+                state["settingsDestination"] = settingsDestination
+                state["settingsVisit"] = String(settingsVisit)
                 state["setup"] = agentSetup.projection(preferred:layout.resolvedChiefCli,
                                                         running:chiefPane?.closed == false)
                 if !agentSetup.open {
@@ -332,14 +346,32 @@ extension Desktop:WKNavigationDelegate, WKScriptMessageHandler {
                         "permission": notifications.permission
                     ]
                     state["agyIntegration"] = AgySetup.inspect().asJSON
+                    let binaries = AgentBinaries(profile)
+                    let installed = [Agent.codex, .claude, .agy, .gemini].filter { binaries?.executable($0) != nil }.map(\.rawValue)
+                    var setup = state["setup"] as? JSON ?? [:]
+                    setup["installed"] = installed
+                    state["setup"] = setup
+                    let available = installed.filter { $0 == "codex" || $0 == "agy" }
+                    let target = layout.summaryTarget(available:available) ?? ""
                     var summaryState: JSON = [
                         "provider": layout.resolvedSummaryProvider,
-                        "model": layout.resolvedSummaryModel,
-                        "available": summarizer.availableProviders(profile: profile)
+                        "model": layout.model(for:target),
+                        "available": available,
+                        "target": target,
+                        "disabled": ProcessInfo.processInfo.environment["GEJU_SUMMARY_DISABLE"] == "1"
                     ]
-                    if let ap = summarizer.lastResolvedProvider { summaryState["activeProvider"] = ap }
-                    if let am = summarizer.lastResolvedModel { summaryState["activeModel"] = am }
+                    if let last = summarizer.latest, last.provider == target {
+                        summaryState["activeProvider"] = last.provider
+                        summaryState["activeModel"] = last.model
+                        summaryState["failure"] = last.failure
+                    }
                     state["summary"] = summaryState
+                    let configURL = configFile.url
+                    let homePrefix = NSHomeDirectory()
+                    let displayConfigPath = configURL.path.hasPrefix(homePrefix + "/")
+                        ? "~" + configURL.path.dropFirst(homePrefix.count)
+                        : configURL.path
+                    state["userConfig"] = configFile.projection(path: displayConfigPath)
                 }
             }
             state["zoomed"] = zoomed
@@ -357,7 +389,7 @@ extension Desktop:WKNavigationDelegate, WKScriptMessageHandler {
             state["toolReview"] = toolGrants[current.key] != nil
             let spaces = mode == "chief" ? layout.spaces.filter { chiefScope.isEmpty || chiefScope == $0.key } : [current]
             state["reviews"] = spaces.flatMap { reviews($0.key,includeArguments:false) }
-            state["relay"] = ["enabled":!relayWorkspace.isEmpty,"workspace":relayWorkspace,"running":relayRunning,
+            state["relay"] = ["enabled":!relayWorkspace.isEmpty,"workspace":relayWorkspace,"running":relayRunning,"revision":String(relayRevision),
                               "control":relayControl,"port":profile.port,"push":supervisor.relay["push"] as? Bool == true]
             state["toast"] = toast
             state["toastID"] = toastID
@@ -368,7 +400,7 @@ extension Desktop:WKNavigationDelegate, WKScriptMessageHandler {
                 "fullManifold": chiefFullManifold,
                 "scope": chiefScope,
                 "memoryWorkspace": effectiveMemoryWorkspace,
-                "pane": chiefPane?.projection(alias:"Chief",forCore:false) ?? NSNull(),
+                "pane": chiefPane?.projection(alias:"Chief",forCore:false,forUI:true) ?? NSNull(),
                 "peek": chiefPeek.map { pk -> JSON in [
                     "surface": pk.surface,
                     "workspace": pk.workspace,
@@ -425,7 +457,7 @@ extension Desktop:WKNavigationDelegate, WKScriptMessageHandler {
         var value:JSON
         if delta {
             let updates = keys.compactMap { key in
-                panes[key]?.projection(alias:layout.names[key],beacon:layout.beacon(for:key),forCore:false)
+                panes[key]?.projection(alias:layout.names[key],beacon:layout.beacon(for:key),forCore:false,forUI:true)
             }
             value = ["generation":gen,"epoch":journal.epoch,"base":String(base),"seq":String(journal.seq),
                      "layout":String(geometry),"panes":updates,"reviews":reviews(current.key,includeArguments:false)]

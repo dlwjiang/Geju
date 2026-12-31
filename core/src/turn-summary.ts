@@ -12,6 +12,7 @@ export type TurnSummaryRequest = {
   provider: SummaryProvider
   model?: string
   currentTitle: string
+  previousBrief?: string
   prompt: string
   reply: string
 }
@@ -30,6 +31,7 @@ export type SummaryPayload = {
   title: string
   topicShifted: boolean
   summary: string
+  brief: string
   memory: string
   model?: string
 }
@@ -62,11 +64,12 @@ function sanitizeLine(raw: unknown, max: number): string {
 export const SUMMARY_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['title', 'topicShifted', 'summary', 'memory'],
+  required: ['title', 'topicShifted', 'summary', 'brief', 'memory'],
   properties: {
     title: { type: 'string' },
     topicShifted: { type: 'boolean' },
     summary: { type: 'string' },
+    brief: { type: 'string' },
     memory: { type: 'string' }
   }
 } as const
@@ -88,7 +91,8 @@ const BASE_INSTRUCTIONS = [
   '- title: crisp 3-7 word task title (<= 64 chars) describing the current task. Keep current_title if still on the same task; write a fresh title if the topic shifted or current_title is empty/generic.',
   '- topicShifted: true if current_title is empty/generic or the conversation moved to a clearly different task; false otherwise.',
   '- summary: concise 1-line status (<= 96 chars) for a narrow header bar stating what was just done or is underway. No filler ("Sure!", "I checked...").',
-  '- memory: concise 1-line durable engineering fact (<= 200 chars) capturing decisions, root causes, files/APIs changed, or blockers.'
+  '- brief: 1-2 crisp sentences (<= 240 chars) summarizing what this pane is working on and where it currently stands after this turn so a reader can catch up at a glance without reading the transcript. If previous_brief is given and topicShifted is false, update it smoothly instead of repeating; if topicShifted is true or previous_brief is empty, write a fresh catch-up.',
+  '- memory: concise 1-line durable engineering fact (<= 200 chars) capturing architectural decisions, root causes, repo constraints, non-obvious fixes, or key file/API changes; return "" (empty string) for routine status updates, pure Q&A lookups, or trivial acknowledgments with nothing worth remembering.'
 ].join('\n')
 
 const ROLLUP_INSTRUCTIONS = [
@@ -118,6 +122,7 @@ export function buildUserMessage(req: TurnSummaryRequest): string {
   const parts = [
     '<turn>',
     `current_title: ${sanitizeLine(req.currentTitle, 120) || '(none)'}`,
+    `previous_brief: ${sanitizeLine(req.previousBrief, 280) || '(none)'}`,
     req.prompt.trim() ? `user_prompt: ${sanitizeLine(req.prompt, 600)}` : 'user_prompt: (not provided)',
     `assistant_reply: ${sanitizeHeadTail(req.reply, 2000, 4000)}`,
     '</turn>'
@@ -145,6 +150,7 @@ export function validRequest(x: unknown): x is SummaryRequest {
       isNonEmptyText(x.left) && isNonEmptyText(x.right)
   }
   if (x.mode !== undefined && x.mode !== 'turn') return false
+  if (x.previousBrief !== undefined && typeof x.previousBrief !== 'string') return false
   if (typeof x.currentTitle !== 'string' || typeof x.prompt !== 'string' || !isNonEmptyText(x.reply)) return false
   return true
 }
@@ -152,13 +158,16 @@ export function validRequest(x: unknown): x is SummaryRequest {
 export function normalizePayload(x: unknown, model?: string): SummaryPayload | null {
   if (!isObject(x)) return null
   if (typeof x.topicShifted !== 'boolean') return null
+  if (typeof x.memory !== 'string' && x.memory !== null) return null
+  if (x.brief !== undefined && typeof x.brief !== 'string') return null
   const title = sanitizeLine(x.title, 68)
   const summary = sanitizeLine(x.summary, 108)
-  const memory = sanitizeLine(x.memory, 220)
-  if (!title || !summary || !memory) return null
+  const brief = (typeof x.brief === 'string' ? sanitizeLine(x.brief, 260) : '') || summary
+  const memory = typeof x.memory === 'string' ? sanitizeLine(x.memory, 220) : ''
+  if (!title || !summary) return null
   const resolvedModel = typeof model === 'string' && model.trim() ? sanitizeLine(model, 80) : undefined
-  return resolvedModel ? { title, topicShifted: x.topicShifted, summary, memory, model: resolvedModel }
-    : { title, topicShifted: x.topicShifted, summary, memory }
+  return resolvedModel ? { title, topicShifted: x.topicShifted, summary, brief, memory, model: resolvedModel }
+    : { title, topicShifted: x.topicShifted, summary, brief, memory }
 }
 
 export function normalizeRollupPayload(x: unknown, model?: string): RollupPayload | null {

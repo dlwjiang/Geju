@@ -8,6 +8,8 @@ export function rejectReason(e:unknown):string {
   return e instanceof Rejected ? e.message : 'controller_error'
 }
 
+type QueuedRefresh = {cut:Promise<void>;deadline:number}
+
 export class Controller {
   private api:Transport
   private boot:Boot
@@ -17,7 +19,7 @@ export class Controller {
   private relay?:ReturnType<typeof gateway>
   private expiry?:NodeJS.Timeout
   private refreshTail=Promise.resolve()
-  private queuedRefresh?:Promise<void>
+  private queuedRefresh?:QueuedRefresh
   private retryPublish=false
   private projectRequested=false
   private sending=false
@@ -29,10 +31,10 @@ export class Controller {
     this.boot=boot
     this.api=api
     this.fail=fail
-    this.mirror=new Mirror(api,boot.epoch,(state,events)=>{
+    this.mirror=new Mirror(api,boot.epoch,(state,events,deadline)=>{
       requireFact(!this.closing,'controller_offline')
       this.store??=new Store(this.boot.database,this.boot.epoch,this.boot.gen)
-      if (this.store.fold(state,events)) this.changed()
+      if (this.store.fold(state,events,deadline)) this.changed()
       this.relay?.client.update(state)
     })
   }
@@ -69,17 +71,23 @@ export class Controller {
       if(!this.mirror.synced || seq!==this.mirror.value?.seq) await this.refresh()
     } catch(error) { if(!transient(error))throw error }
   }
-  refresh():Promise<void> {
+  refresh(deadline=Infinity):Promise<void> {
     // Join a cut only before its read begins. Invalidations arriving during
     // the read schedule ONE subsequent cut without prolonging this waiter.
-    if(this.queuedRefresh)return this.queuedRefresh
-    const cut=this.refreshTail.then(async()=>{
-      this.queuedRefresh=undefined
-      if(!this.closing)await this.mirror.refresh()
-    })
-    this.queuedRefresh=cut
-    this.refreshTail=cut.catch(()=>{})
-    return cut
+    if(this.queuedRefresh) {
+      this.queuedRefresh.deadline=Math.min(this.queuedRefresh.deadline,deadline)
+      return this.queuedRefresh.cut
+    }
+    const queued:QueuedRefresh={
+      deadline,
+      cut:this.refreshTail.then(async()=>{
+        this.queuedRefresh=undefined
+        if(!this.closing)await this.mirror.refresh(false,queued.deadline)
+      })
+    }
+    this.queuedRefresh=queued
+    this.refreshTail=queued.cut.catch(()=>{})
+    return queued.cut
   }
   private changed() {
     if(this.closing || !this.store) return
@@ -101,10 +109,11 @@ export class Controller {
         this.retryPublish=false
         let serialized=''
         const body=this.store!.project(this.mirror.value!.current,this.online,'desktop',text=>{serialized=text})
-        serialized=JSON.stringify([this.mirror.value!.current,this.mirror.value!.chiefScope])+serialized
+        const inboxes=this.store!.box.pendingByPane(this.mirror.value!.workspaces,Date.now())
+        serialized=JSON.stringify([this.mirror.value!.current,this.mirror.value!.chiefScope,inboxes])+serialized
         if(serialized===this.last)continue
         try {
-          const reply=await this.api.call('project',{body,seq:this.mirror.value?.seq,current:this.mirror.value?.current,
+          const reply=await this.api.call('project',{body,inboxes,seq:this.mirror.value?.seq,current:this.mirror.value?.current,
             chiefScope:this.mirror.value?.chiefScope})
           if(reply.applied===false) {
             this.last=''
@@ -135,7 +144,8 @@ export class Controller {
         requireFact(Date.now()<deadline,'expired')
         // Authority for mutations comes from a current host snapshot. Recheck
         // even on quiet workspaces to catch a lost invalidation or revocation.
-        await this.refresh()
+        await this.refresh(deadline)
+        requireFact(Date.now()<deadline,'expired')
         requireFact(this.mirror.synced && this.mirror.value && !this.closing,'resync_required')
         if (body.cut!==undefined) requireFact(u64(body.cut)<=u64(this.mirror.value.seq),'resync_required')
         const before=this.store.changes()
@@ -154,7 +164,14 @@ export class Controller {
       const body=await this.call(record(fields.body),typeof fields.deadline==='number'?fields.deadline:undefined)
       // A lost reply is recoverable by request ID. Never replay the write.
       try {await this.api.call('reply',{id:fields.id,body})}
-      catch(error) {if(!transient(error))throw error}
+      catch(error) {
+        if (error instanceof Rejected && error.message==='oversized_frame') {
+          try {await this.api.call('reply',{id:fields.id,body:{error:'oversized_reply'}})}
+          catch(fallbackError) {if(!transient(fallbackError))throw fallbackError}
+          return
+        }
+        if(!transient(error))throw error
+      }
     }
   }
   async stop() {

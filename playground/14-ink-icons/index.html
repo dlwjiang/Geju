@@ -1,0 +1,1403 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="Compare twenty-four app icon concepts for Geju, a macOS workspace for parallel agents.">
+<title>Geju · Ink studies</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='9' fill='%231d1d1d'/%3E%3Cpath fill='none' d='M17 10H11V30H17M23 10H29V30H23' stroke='%23fff5df' stroke-width='5'/%3E%3Cpath d='M16 20H24' stroke='%23feb979' stroke-width='5'/%3E%3C/svg%3E">
+<style>
+* { box-sizing:border-box }
+:root {
+  color-scheme:light;
+  --paper:#fdfcf9;
+  --side:#f4f2ec;
+  --ink:#232525;
+  --text:#484a45;
+  --mute:#71716a;
+  --muted:#83848c;
+  --rule:#e5e3dc;
+  --wash:#efeee8;
+  --hover:#e9e7df;
+  --solid:white;
+  --pick:#d14027;
+  --favorite:#cc3c27;
+  --dots:#d8d8dd;
+  --left:clamp(26px,3.4vw,66px);
+  --right:clamp(24px,2.25vw,42px);
+  --bar:76px;
+  --aside:clamp(350px,29.3vw,460px);
+  --mono:'SF Mono',SFMono-Regular,ui-monospace,Menlo,monospace;
+  --ease:cubic-bezier(.22,.77,.26,1);
+  font:15px/1.4 -apple-system,BlinkMacSystemFont,'SF Pro Display','Helvetica Neue',Arial,sans-serif;
+  font-synthesis:none;
+  -webkit-font-smoothing:antialiased;
+}
+:root[data-theme=dark] {
+  color-scheme:dark;
+  --paper:#1d1e1c;
+  --side:#242623;
+  --ink:#f6f6f7;
+  --text:#c2c2c9;
+  --mute:#acacb6;
+  --muted:#9999a5;
+  --rule:#3c3f39;
+  --wash:#30312c;
+  --hover:#37373d;
+  --solid:#222226;
+  --pick:#f7835b;
+  --favorite:#ff7a88;
+  --dots:#424248;
+}
+body,h1,h2,p { margin:0 }
+body { background:var(--paper); color:var(--ink); min-width:280px }
+button { color:inherit; font:inherit; background:none; border:0; padding:0; cursor:pointer; letter-spacing:inherit; -webkit-tap-highlight-color:transparent; touch-action:manipulation }
+button,.control,.thumb { transition:background .16s, border-color .16s, box-shadow .16s, color .16s,transform .2s var(--ease) }
+button:focus-visible, a:focus-visible { outline:3px solid var(--pick); outline-offset:3px }
+button:active:not(:disabled) { transform:scale(.97) }
+button:disabled { opacity:.36; cursor:default }
+[hidden] { display:none !important }
+img { -webkit-user-drag:none; user-select:none; display:block }
+svg { display:block; flex-shrink:0 }
+.i { width:19px; height:19px; fill:none; stroke:currentColor; stroke-linejoin:round; stroke-linecap:round; stroke-width:1.8 }
+.visually-hidden { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden; white-space:nowrap }
+.app-icon { display:block; flex:none; height:auto; width:100%; aspect-ratio:1; object-fit:fill; border-radius:22.66% }
+
+[data-theme=dark] .thumb { box-shadow:0 0 0 1px #ffffff1f }
+.current { display:block; flex:none; width:36px; height:36px; border-radius:23%; box-shadow:0 1px 2px #0003,0 2px 4px #0001 }
+.mainbar {
+  height:var(--bar); position:sticky; inset-block-start:0; z-index:3; padding:0 var(--right) 0 var(--left);
+  border-bottom:1px solid var(--rule); background:var(--paper); display:flex; gap:22px; align-items:center; justify-content:space-between;
+}
+.brand,.actions,.control,.family,.layouts,.subhead,.browse,.detail-name,.detail-buttons,.keyline,.wallpapers,.hint,.title-line,.empty,.favorite-count { display:flex; align-items:center }
+.brand { gap:12px; letter-spacing:-.8px; font-weight:650; font-size:22px; line-height:1; white-space:nowrap }
+.brand h1 { font-size:19px; color:var(--text); font-weight:500; letter-spacing:-.52px }
+.slash { height:20px; transform:rotate(19deg); width:1px; background:color-mix(in srgb,var(--rule) 85%,var(--ink)); margin-inline:5px }
+.actions { gap:10px }
+.control { height:38px; border-radius:10px; padding-inline:15px; gap:8px; justify-content:center; font-size:14px; font-weight:550; letter-spacing:-.18px; white-space:nowrap }
+.control .i { width:17px; height:17px }
+.outline { border:1px solid var(--rule); background:var(--paper); box-shadow:0 1px 2px #00000005 }
+.outline:hover { background:var(--wash) }
+.primary,.primary:disabled { color:var(--paper); background:var(--ink); border:1px solid transparent; box-shadow:0 2px 3px #0001 }
+.primary:hover:not(:disabled) { background:color-mix(in srgb,var(--ink) 84%,var(--paper)) }
+.round { border-radius:50%; display:inline-grid; place-items:center; width:36px; height:36px; color:var(--text); flex:none }
+.round:hover:not(:disabled) { color:var(--ink); background:var(--hover) }
+#theme { margin-right:5px }
+.favorite-count { background:var(--wash); color:var(--text); font-weight:600; min-width:20px; height:20px; justify-content:center; padding:0 5px; border-radius:6px; font-size:12px; font-variant-numeric:tabular-nums }
+#saved-toggle { padding:0 11px 0 14px; gap:8px }
+#saved-toggle[aria-pressed=true] { box-shadow:inset 0 0 0 1px var(--ink); border-color:var(--ink) }
+#saved-toggle.has-saved .i,[aria-pressed=true].save .i { fill:var(--favorite); color:var(--favorite) }
+#saved-toggle.has-saved .favorite-count { color:var(--favorite); background:color-mix(in srgb,var(--favorite) 10%,var(--solid)) }
+.workspace { display:grid; grid-template-columns:minmax(0,1fr) var(--aside) }
+.collection { min-width:0; display:flex; flex-direction:column; min-height:calc(100svh - var(--bar)); padding:0 var(--left) }
+.browse { position:sticky; top:var(--bar); background:var(--paper); z-index:2; padding:31px 0 25px; justify-content:space-between; gap:14px }
+.family { gap:4px; flex-wrap:wrap }
+.family button { flex:none; font-size:14px; line-height:34px; padding-inline:13px; color:var(--text); font-weight:500; letter-spacing:-.12px; border-radius:9px; white-space:nowrap }
+.family button span { margin-left:5px; font-size:12px; color:var(--mute); font-variant-numeric:tabular-nums }
+.family button:hover:not(:disabled) { background:var(--wash); color:var(--ink) }
+.family button[aria-pressed=true],.family button[aria-pressed=true]:hover:not(:disabled) { background:var(--ink); color:var(--paper) }
+.family button[aria-pressed=true] span { color:var(--paper); opacity:.7 }
+.layouts { border-radius:10px; padding:3px; background:var(--wash); gap:2px; flex:none }
+.layouts button { border-radius:7px; padding:7px 9px; color:var(--mute) }
+.layouts button:hover { color:var(--ink) }
+.layouts button[aria-pressed=true] { color:var(--ink); background:var(--solid); box-shadow:0 1px 3px #0002,0 0 0 1px #00000005 }
+.layouts .i { width:16px; height:16px; stroke-width:1.75 }
+.grid {
+  --cols:6;
+  --unit:min(11.35vw,calc((100svh - var(--bar) - 175px) / 4));
+  --size:clamp(80px,min(7.3vw,calc(var(--unit) - 57px)),148px);
+  --row:clamp(137px,var(--unit),220px);
+  width:100%; display:grid; grid-template-columns:repeat(var(--cols),minmax(0,1fr));
+  grid-auto-rows:var(--row); align-items:center; align-content:start;
+  padding:4px 0 18px; margin:0 auto; max-width:1340px;
+}
+.grid[data-view=large] { --cols:4; --size:clamp(122px,10.8vw,202px); --row:calc(var(--size) + 67px) }
+.item { min-width:0; position:relative; margin-inline:auto; display:flex; align-items:center; flex-direction:column; width:100%; scroll-margin-top:calc(var(--bar) + 104px); scroll-margin-bottom:16px }
+.select { max-width:100%; display:flex; align-items:center; flex-direction:column; gap:16px; border-radius:12px; font-size:14px; line-height:1.18; font-weight:500; letter-spacing:-.22px; color:var(--text) }
+.select:focus-visible { outline:none }
+.thumb { display:block; position:relative; width:min(var(--size),100%); flex-shrink:0; border-radius:22.66% }
+.thumb:before { content:''; position:absolute; inset:-7px; border:2px solid transparent; border-radius:calc(22.66% + 4px); transition:border-color .15s; pointer-events:none }
+.item[aria-current=true] .thumb:before { border-color:var(--pick) }
+.item[aria-current=true] .select { color:var(--ink); font-weight:620 }
+.select:focus-visible .thumb:before { border-color:var(--ink); outline-offset:2px; outline:2px solid var(--paper) }
+.item-label { display:block; max-width:100%; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; padding:0 2px 1px }
+.size-compare { display:none }
+.mini-save {
+  position:absolute; top:-9px; right:calc((100% - var(--size)) / 2 - 10px); z-index:1; height:27px; width:27px;
+  color:var(--mute); border-radius:50%; display:grid; place-items:center; opacity:0; background:var(--solid);
+  box-shadow:0 0 0 1px #00000009,0 1px 3px #0002,0 3px 7px #0001; transition:opacity .18s, transform .18s;
+}
+.mini-save .i { width:15px; height:15px }
+.mini-save[aria-pressed=true],.mini-save:focus-visible { opacity:1 }
+.mini-save[aria-pressed=true] .i { stroke-width:1 }
+.mini-save:hover,.save:hover:not(:disabled) .i { color:var(--favorite) }
+@media (hover:hover) and (pointer:fine) {
+  .item:hover .mini-save { opacity:1 }
+  .item:hover .thumb,.select:focus-visible .thumb { transform:translateY(-3px) }
+  .item:hover .select { color:var(--ink) }
+
+}
+.grid[data-view=sizes] { --cols:2; --size:64px; --row:100px; column-gap:24px; padding-top:0 }
+.grid[data-view=sizes] .item { border-bottom:1px solid var(--rule); padding:6px 0; height:100%; justify-content:center }
+.grid[data-view=sizes] .select { flex-direction:row; width:100%; padding-right:38px; gap:15px; font-size:14px }
+.grid[data-view=sizes] .thumb { margin:0 5px 0 7px }
+.grid[data-view=sizes] .item-label { flex:1; text-align:left }
+.grid[data-view=sizes] .size-compare { display:flex; gap:22px; align-items:center; justify-content:end }
+.grid[data-view=sizes] .mini-save { box-shadow:none; top:calc(50% - 14px); right:0; background:none; opacity:1 }
+.grid[data-view=sizes] .mini-save .i { width:17px; height:17px }
+.grid[data-view=sizes] .thumb:before { inset:-5px; border-radius:calc(22.66% + 3px) }
+.hint { padding:17px 0 22px; gap:18px; font-size:12px; color:var(--mute); margin-top:auto; justify-content:center; line-height:1.3 }
+.hint>span { display:inline-flex; gap:4px; align-items:center }
+kbd { border:1px solid var(--rule); background:var(--side); border-radius:5px; min-width:19px; height:19px; display:inline-grid; place-items:center; padding-inline:4px; font:11px var(--mono); color:var(--mute) }
+.hint kbd:last-of-type { margin-right:3px }
+.workspace:has(#empty:not([hidden])) { grid-template-columns:1fr }
+.workspace:has(#empty:not([hidden])) .inspector { display:none }
+.empty { flex-direction:column; gap:12px; align-self:center; margin:auto; text-align:center; color:var(--mute); font-size:14px; min-height:310px; justify-content:center }
+.empty .i { width:34px; height:34px; color:var(--favorite); stroke-width:1.4 }
+.empty h2 { color:var(--ink); font-size:23px; font-weight:600; letter-spacing:-.7px }
+.empty .control { margin-top:10px }
+
+/* The inspector stays in view as the collection scrolls. */
+.inspector {
+  position:sticky; top:var(--bar); height:calc(100svh - var(--bar)); align-self:start;
+  overflow-y:auto; overscroll-behavior:contain; background:var(--side);
+  border-left:1px solid var(--rule); scrollbar-width:thin; scrollbar-color:var(--rule) transparent;
+}
+.details {
+  --space:clamp(11px,3.55svh - 13px,26px);
+  --hero:clamp(126px,min(15.4vw,36svh - 122px),240px);
+  display:flex; flex-direction:column; padding:0 var(--right) clamp(12px,4.5svh - 17px,32px); min-height:100%;
+}
+.art {
+  position:relative; isolation:isolate; display:flex; flex-direction:column;
+  margin:0 calc(-1 * var(--right)); padding:0 var(--right); flex:auto;
+}
+.art:before {
+  content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:radial-gradient(ellipse at center,transparent 25%,var(--side) 74%),radial-gradient(circle at 8px 8px,var(--dots) .75px,transparent .9px) 0 0/16px 16px;
+  opacity:.62;
+}
+.subhead { position:relative; justify-content:space-between; margin-top:clamp(14px,2.2svh,26px); min-height:32px }
+.position { color:var(--mute); font:12px var(--mono); font-weight:450; letter-spacing:.4px; font-variant-numeric:tabular-nums }
+.position strong { color:var(--ink); font-weight:550 }
+.detail-buttons { margin-right:-5px; gap:6px }
+.detail-buttons .i { width:16px; height:16px }
+.detail-buttons button { width:32px; height:32px }
+.detail-buttons .round { background:var(--side); border:1px solid var(--rule); color:var(--text) }
+.detail-buttons .round:hover:not(:disabled) { background:var(--solid); border-color:var(--muted) }
+.detail-buttons .close { display:none }
+.presentation { display:flex; align-items:center; justify-content:center; flex:auto; padding:12px 0 clamp(17px,6svh - 26px,37px) }
+.hero { width:var(--hero); position:relative; cursor:zoom-in; border-radius:22.66%; transition:transform .32s var(--ease) }
+.hero:hover { transform:scale(1.028) }
+
+[data-theme=dark] .hero { outline:1px solid #ffffff19 }
+@keyframes rise { from { opacity:.55; transform:translateY(4px) scale(.96) } }
+#hero-img.enter { animation:rise .28s var(--ease) }
+.detail-name { justify-content:space-between; margin-right:-5px; gap:10px }
+.title-line { gap:11px; flex-wrap:wrap }
+.detail-name h2 { letter-spacing:-1.1px; line-height:1.17; font-weight:640; font-size:clamp(24px,1.92vw,30px) }
+#group { font-size:12px; font-weight:530; padding:3px 9px; border-radius:20px; background:var(--rule); color:var(--text) }
+#favorite .i { width:22px; height:22px; stroke-width:1.7 }
+#story { margin:9px 0 0; font-size:14px; line-height:1.5; letter-spacing:-.08px; color:var(--text); min-height:4.5em; text-wrap:pretty }
+.scale {
+  display:flex; align-items:flex-end; justify-content:space-between;
+  padding:var(--space) 3px; margin:var(--space) 0; border-block:1px solid var(--rule);
+}
+.sample { display:flex; flex-direction:column; align-items:center; justify-content:end; gap:9px; min-width:40px }
+.sample-image { height:64px; display:grid; place-items:center; width:auto }
+.sample-label { font:11px/1.2 var(--mono); white-space:nowrap; color:var(--mute) }
+button.sample { border-radius:6px; cursor:pointer }
+button.sample:hover .sample-label { color:var(--pick); text-decoration:underline; text-underline-offset:3px }
+.sample .current { width:48px; height:48px }
+.current-compare { border-left:1px solid var(--rule); padding:0 3px 0 clamp(18px,1.75vw,30px) }
+.current-compare .sample-label { font:12px/1.1 -apple-system,BlinkMacSystemFont,'Helvetica Neue',sans-serif }
+.keyline { justify-content:space-between; align-items:center; margin:0 0 11px; font-size:14px; font-weight:570; letter-spacing:-.14px }
+.wallpapers { gap:6px; margin-right:-2px }
+.wallpapers button { width:23px; height:23px; padding:3px; border-radius:50%; border:1.5px solid transparent }
+.wallpapers button:before { content:''; display:block; width:100%; height:100%; border-radius:50%; background:linear-gradient(145deg,var(--hi),var(--mid) 58%,var(--base)); box-shadow:inset 0 0 0 1px #00000012 }
+.wallpapers button[aria-pressed=true] { border-color:var(--ink) }
+.wallpapers button:hover { transform:scale(1.1) }
+[data-wall=dusk] { --hi:#ffdb93; --mid:#f57c69; --base:#8a5085; --ridge:#a1315d; --valley:#372057; --shadow:#180e3c; --wave:#f6b28d }
+[data-wall=tide] { --hi:#b0f1ff; --mid:#41aae0; --base:#2154a0; --ridge:#2550a9; --valley:#092870; --shadow:#041541; --wave:#5ae7e1 }
+[data-wall=slate] { --hi:#b3b4c7; --mid:#606375; --base:#2f3145; --ridge:#373948; --valley:#1a1c24; --shadow:#0f0e17; --wave:#9fa5b5 }
+.desktop {
+  position:relative; isolation:isolate; width:100%; display:grid; place-items:center;
+  background:linear-gradient(170deg,var(--hi),var(--mid) 38%,var(--base) 79%);
+  height:clamp(90px,13.1svh,144px); border-radius:16px; overflow:hidden;
+}
+.sky { position:absolute; width:100%; height:100%; inset:0; z-index:-1 }
+.dock {
+  display:flex; justify-content:space-between; align-items:center; position:relative; margin-top:3%;
+  width:90%; max-width:332px; padding:3% 3.6% 4.8%; border-radius:8% / 29%;
+  background:linear-gradient(105deg,#ffffff3f,#ffffff24); border:1px solid #ffffff4f;
+  backdrop-filter:blur(15px) saturate(1.35); -webkit-backdrop-filter:blur(15px) saturate(1.35);
+  box-shadow:0 0 0 .5px #17102433,0 7px 19px #150d2626,inset 0 0 1px #fff9;
+}
+.dock>* { width:16.55%; aspect-ratio:1; border-radius:22.66%; box-shadow:0 1px 1px #1112,0 2px 4px #1113 }
+.dock:after { position:absolute; content:''; background:#fff; width:4px; height:4px; bottom:6%; left:calc(50% - 2px); border-radius:50%; opacity:.95 }
+.exports { display:flex; align-items:center; gap:10px; margin-top:var(--space) }
+.exports .control { height:44px; gap:8px; border-radius:10px; font-weight:550 }
+#vector { width:33%; border-color:color-mix(in srgb,var(--ink) 13%,var(--paper)) }
+#download { flex:1; min-width:0; padding-inline:7px }
+#download .i { width:18px; height:18px }
+#download .resolution { opacity:.62; font-variant-numeric:tabular-nums; font-size:12px; font-weight:450; margin-left:3px }
+#toast { position:fixed; z-index:20; bottom:21px; left:50%; background:var(--ink); color:var(--paper); font-size:13px; border-radius:10px; padding:11px 17px; transform:translate(-50%,15px); opacity:0; visibility:hidden; pointer-events:none; transition:all .2s var(--ease) }
+#toast.visible { opacity:1; visibility:visible; transform:translate(-50%,0) }
+dialog { color:var(--ink); padding:0; border:none; background:none; overflow:visible; margin:auto }
+dialog::backdrop { background:#101117d9; -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px) }
+.zoom-inner { display:grid; grid-template-columns:44px min(74vw,61svh,424px) 44px; gap:clamp(7px,3vw,45px); align-items:center; color:#fff }
+#zoom-art { width:100%; display:block; box-shadow:0 25px 60px #0005; cursor:zoom-out; border-radius:22.66% }
+.zoom-inner .round,#zoom-close { color:white; background:#ffffff20; width:40px; height:40px }
+.zoom-inner .round:hover,#zoom-close:hover { background:#ffffff40 }
+#zoom-close { position:fixed; top:24px; right:24px }
+#zoom-caption { color:white; text-shadow:0 1px 5px #0007; text-align:center; margin-top:28px; font-size:19px; font-weight:550; letter-spacing:-.3px }
+#veil { display:none }
+
+/* Scale the grid down first. Below tablet width the same inspector opens as a sheet. */
+@media (min-width:1800px) {
+  :root { --aside:min(30vw,530px); --bar:84px; --right:44px; --left:max(66px,calc((100vw - 1900px)/2)) }
+  .collection { padding-right:66px }
+  .family button,.select { font-size:15px }
+  .details { padding-bottom:40px }
+  .browse,.grid { width:100%; max-width:1460px; margin-inline:auto }
+}
+@media (max-height:850px) and (min-width:901px) {
+  :root { --bar:66px; --right:clamp(23px,2.05vw,36px) }
+  .browse { padding:23px 0 18px }
+  .grid { --unit:min(11.2vw,calc((100svh - var(--bar) - 151px)/4)); --row:clamp(124px,var(--unit),201px); --size:clamp(76px,min(7.2vw,calc(var(--unit) - 49px)),120px) }
+  .hint { padding:10px 0 18px }
+  #story { margin-top:6px; line-height:1.43; min-height:4.29em }
+  .exports .control { height:40px }
+  .sample { gap:8px }
+}
+@media (max-width:1200px) and (min-width:901px) {
+  :root { --left:28px; --right:24px; --aside:335px }
+  .grid { --cols:5; --row:146px; --size:clamp(83px,7.95vw,98px) }
+  .grid[data-view=large] { --cols:3; --size:12vw }
+  .select { font-size:13px }
+  .family { gap:1px }
+  .family button { font-size:13px; padding-inline:9px }
+  .layouts button { padding-inline:8px }
+  .grid[data-view=sizes] { column-gap:14px }
+  .grid[data-view=sizes] .select { gap:10px; font-size:13px }
+  .grid[data-view=sizes] .size-compare { gap:13px }
+}
+@media (max-width:1060px) and (min-width:901px) {
+  :root { --left:24px; --right:21px; --aside:316px }
+  .grid { --cols:4; --row:146px; --size:90px }
+  .grid[data-view=sizes] { --cols:1 }
+  .grid[data-view=sizes] .select { gap:21px; padding-right:55px; font-size:14px }
+  .grid[data-view=sizes] .size-compare { gap:30px }
+  .family button { padding-inline:7px; font-size:12.5px }
+  .hint { gap:12px }
+  #story { font-size:13px }
+}
+@media (max-width:900px) {
+  :root { --bar:68px; --right:25px; --left:25px }
+  .workspace { display:block }
+  .mainbar { padding:0 var(--left); gap:12px }
+  .browse { padding:22px 0 20px }
+  .grid { --cols:5; --row:17.5vw; --size:11vw }
+  .grid[data-view=large] { --cols:3; --size:17vw; --row:calc(17vw + 58px) }
+  .item[aria-current=true] .thumb:before { border-color:transparent }
+  .item[aria-current=true] .select { font-weight:500; color:var(--text) }
+  .item .select:focus-visible .thumb:before { border-color:var(--pick) }
+  .hint { display:none }
+  .inspector { display:none; position:fixed; z-index:6; inset:0 0 0 auto; height:100dvh; width:min(100%,398px); box-shadow:-10px 0 68px #0002 }
+  .details { --hero:clamp(134px,22svh,200px); --space:18px; padding-bottom:max(22px,env(safe-area-inset-bottom)) }
+  .detail-buttons .close { display:inline-grid; margin-left:11px; background:var(--wash) }
+  .subhead { margin-top:16px }
+  .presentation { padding:10px 0 25px }
+  body.inspecting { overflow:hidden }
+  .inspecting .inspector { display:block; animation:open-panel .23s var(--ease) }
+  .inspecting #veil { display:block; position:fixed; inset:0; z-index:5; background:#1011166b; backdrop-filter:blur(3px) }
+  @keyframes open-panel { from { transform:translateX(25px); opacity:.65 } }
+  .grid[data-view=sizes] .size-compare { gap:16px }
+  .grid[data-view=sizes] .select { font-size:13px; gap:10px }
+  .mini-save:not([aria-pressed=true]) { visibility:hidden }
+  .grid[data-view=sizes] .mini-save { visibility:visible }
+  .layouts { margin-left:auto }
+}
+@media (max-width:740px) {
+  :root { --bar:64px; --left:18px; --right:23px }
+  .brand { font-size:20px; gap:8px }
+  .brand h1 { font-size:16px }
+  .brand .current { width:32px; height:32px }
+  .actions { gap:7px }
+  #theme { margin:0; width:32px }
+  #sheet { width:36px; padding-inline:0 }
+  #sheet span,#saved-toggle .button-label { display:none }
+  #saved-toggle { padding-inline:10px; gap:5px }
+  .control { height:36px }
+  .family { gap:1px }
+  .family button { font-size:13px; padding-inline:11px }
+  .grid { --cols:4; --row:calc(15vw + 57px); --size:15vw }
+  .grid[data-view=large] { --size:20vw; --row:calc(20vw + 57px) }
+  .grid[data-view=sizes] { --cols:1; --row:92px }
+  .grid[data-view=sizes] .size-compare { gap:22px }
+  .grid[data-view=sizes] .select { padding-right:52px; font-size:14px; gap:17px }
+  .select { font-size:13px }
+}
+@media (max-width:555px) {
+  :root { --left:15px }
+  .brand { gap:7px; font-size:19px }
+  .brand h1 { font-size:15px }
+  .slash { margin:0 2px; height:16px }
+  .browse { gap:0; margin-inline:-4px; padding:17px 0 20px }
+  .layouts { display:none }
+  .family { width:100%; justify-content:space-between; gap:0; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; padding:2px 1px }
+  .family button { padding-inline:clamp(7px,1.9vw,11px); font-size:clamp(12px,3.2vw,14px); line-height:32px }
+  .family button span { margin-left:3px; font-size:11px }
+  .grid,.grid[data-view=large] { --cols:3; --row:calc(19vw + 60px); --size:19vw }
+  .grid[data-view=sizes] .select { padding-right:38px }
+  .select { gap:12px; font-size:13px }
+  .zoom-inner { grid-template-columns:34px 68vw 34px; gap:10px }
+  .zoom-inner .round { width:34px; height:34px }
+  .zoom-inner .i { width:17px }
+  #story { min-height:0 }
+  .sample { gap:8px }
+  #toast { white-space:nowrap }
+}
+@media (max-width:374px) {
+  .brand h1 { font-size:14px }
+  .brand .current { width:26px; height:26px }
+  .brand { gap:5px; font-size:16px }
+  .actions { gap:4px }
+  .family button { font-size:11.5px; padding-inline:5px }
+  .family button span { display:none }
+  #saved-toggle { padding-inline:6px; gap:4px }
+
+  .select { font-size:12px }
+  .grid[data-view=sizes] .size-compare { gap:14px }
+  .grid[data-view=sizes] .select { gap:9px; font-size:13px }
+}
+@media (max-width:344px) {
+  :root { --left:10px; --right:16px }
+  .mainbar { gap:6px }
+  .brand h1 { font-size:13px }
+  .brand { gap:4px }
+  .control,#sheet { height:33px }
+  #sheet { width:33px }
+  #theme { width:27px }
+}
+@media (max-height:700px) and (min-width:901px) {
+  .details { --space:11px; --hero:124px; padding-bottom:14px }
+  .presentation { padding:3px 0 15px }
+  .subhead { margin-top:10px }
+  .keyline { margin-bottom:6px }
+  .scale { padding-block:10px }
+  .desktop { height:91px }
+}
+#press { gap:7px; padding:0 13px; }
+#press[aria-pressed=true] { background:var(--wash); box-shadow:inset 0 0 0 1px var(--ink); border-color:var(--ink) }
+#press+.round { margin:0 4px }
+#press svg { width:20px }
+@media (max-width:1170px) and (min-width:901px) {
+  .family { flex-wrap:nowrap }
+  .family button { padding-inline:7px; font-size:12.5px }
+  .layouts button { padding-inline:6px }
+  .browse { gap:6px }
+}
+@media (max-width:1050px) and (min-width:901px) {
+  .family button { font-size:12px; padding-inline:6px }
+  .family button span { margin-left:3px; font-size:11px }
+  .layouts button { padding-inline:4px }
+}
+@media (max-width:899px) {
+  #press span { display:none }
+  #press { width:35px; padding:0; }
+  .family button { padding-inline:9px }
+}
+@media (max-width:800px) {
+  .family button { padding-inline:7px; font-size:13px }
+}
+@media (max-width:633px) {
+  .layouts { display:none }
+  .family { width:100%; justify-content:space-between; }
+}
+@media (max-width:555px) {
+  .mainbar { gap:5px }
+  .actions { gap:5px }
+  #press+.round { margin:0 }
+  #press { border:none; box-shadow:none; width:30px; background:transparent }
+  .family button { padding-inline:clamp(5px,1.5vw,8px); font-size:clamp(11px,2.9vw,13px) }
+  .family button span { display:none }
+  .family { margin:0 1px }
+  .family button:focus-visible { outline-offset:-2px }
+}
+@media (max-width:394px) {
+  .brand { gap:5px; font-size:17px }
+  .brand .current { width:28px; height:28px }
+  .brand h1 { font-size:14px }
+  .actions { gap:3px }
+  #saved-toggle { padding-inline:6px }
+}
+@media (max-width:355px) {
+  .brand .current { display:none }
+  .brand h1 { font-size:13px }
+  .family button { letter-spacing:-.3px; font-size:11px; padding-inline:4px }
+  .family { gap:0 }
+  .mainbar { gap:4px }
+}
+@media (prefers-reduced-motion:reduce) {
+  *,*:before,*:after { transition-duration:0s!important; animation:none!important; scroll-behavior:auto!important }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" class="visually-hidden" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15.5V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3.5"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20.5s-9.5-5.8-9.5-12A5.1 5.1 0 0 1 12 6a5.1 5.1 0 0 1 9.5 2.5c0 6.2-9.5 12-9.5 12Z"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.7 14.2a9.2 9.2 0 0 1-11-11 9.1 9.1 0 1 0 11 11Z"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-prev" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><g fill="currentColor" stroke="none">
+      <rect x="2" y="2" width="5" height="5" rx="1.3"/><rect x="9.5" y="2" width="5" height="5" rx="1.3"/><rect x="17" y="2" width="5" height="5" rx="1.3"/>
+      <rect x="2" y="9.5" width="5" height="5" rx="1.3"/><rect x="9.5" y="9.5" width="5" height="5" rx="1.3"/><rect x="17" y="9.5" width="5" height="5" rx="1.3"/>
+      <rect x="2" y="17" width="5" height="5" rx="1.3"/><rect x="9.5" y="17" width="5" height="5" rx="1.3"/><rect x="17" y="17" width="5" height="5" rx="1.3"/>
+    </g></symbol>
+    <symbol id="i-large" viewBox="0 0 24 24"><rect x="2.5" y="2.5" width="7.5" height="7.5" rx="1.8"/><rect x="14" y="2.5" width="7.5" height="7.5" rx="1.8"/><rect x="2.5" y="14" width="7.5" height="7.5" rx="1.8"/><rect x="14" y="14" width="7.5" height="7.5" rx="1.8"/></symbol>
+    <symbol id="i-sizes" viewBox="0 0 24 24"><rect x="2" y="3" width="12.5" height="12.5" rx="2.5"/><rect x="14.5" y="14.5" width="7.5" height="7.5" rx="1.8" fill="currentColor"/></symbol>
+    <!-- The shipping bracket mark, based on scripts/Icon.swift. -->
+    <linearGradient id="charcoal" x2="0" y2="1"><stop stop-color="#363531"/><stop offset="1" stop-color="#111211"/></linearGradient>
+    <symbol id="geju" viewBox="0 0 850 850">
+      <rect x="3" y="3" width="844" height="844" rx="192" fill="url(#charcoal)" stroke="#484641" stroke-width="9"/>
+      <g fill="#ece8dc">
+        <rect x="179" y="167" width="105" height="516" rx="23"/><rect x="179" y="167" width="193" height="99" rx="23"/><rect x="179" y="584" width="193" height="99" rx="23"/>
+        <rect x="566" y="167" width="105" height="516" rx="23"/><rect x="478" y="167" width="193" height="99" rx="23"/><rect x="478" y="584" width="193" height="99" rx="23"/>
+      </g><rect x="341" y="375" width="168" height="100" rx="18" fill="#e6b57d"/>
+    </symbol>
+  </defs>
+</svg>
+<header class="mainbar">
+  <div class="brand"><svg class="current" aria-hidden="true"><use href="#geju"/></svg>Geju<span class="slash" aria-hidden="true"></span><h1>Ink studies</h1></div>
+  <div class="actions">
+    <button id="press" aria-label="Two inks" aria-pressed="false" class="control outline" title="Print all the marks in black and vermilion">
+      <svg width="22" height="18" viewBox="0 0 22 18" aria-hidden="true"><circle cx="8" cy="9" r="7" fill="currentColor"/><circle cx="14" cy="9" r="7" fill="#d64028" fill-opacity=".92"/></svg>
+      <span>Two inks</span></button>
+    <button class="round" id="theme" aria-label="Switch to dark mode" title="Switch to dark mode"><svg class="i" aria-hidden="true"><use href="#i-moon"/></svg></button>
+    <button class="control outline" id="saved-toggle" aria-label="Show shortlist" aria-pressed="false" title="Show shortlist"><svg class="i" aria-hidden="true"><use href="#i-heart"/></svg><span class="button-label">Shortlist</span><span class="favorite-count" id="saved-count">0</span></button>
+    <button class="control primary" id="sheet" aria-label="Export visible icons as a PNG sheet" title="Export visible icons as a PNG sheet"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg><span>Export sheet</span></button>
+  </div>
+</header>
+<main class="workspace">
+  <section class="collection" aria-label="Icon collection">
+    <div class="browse">
+      <nav class="family" aria-label="Icon families">
+        <button data-filter="all" aria-pressed="true">All<span id="all-count">24</span></button>
+        <button data-filter="ink" aria-pressed="false">Ink</button>
+        <button data-filter="cats" aria-pressed="false">Cats</button>
+        <button data-filter="joints" aria-pressed="false">Joinery</button>
+        <button data-filter="seals" aria-pressed="false">Seals</button>
+        <button data-filter="shell" aria-pressed="false">Terminal</button>
+        <button data-filter="cranes" aria-pressed="false">Cranes</button>
+      </nav>
+      <div class="layouts" role="group" aria-label="View">
+        <button data-view="grid" aria-pressed="true" aria-label="Grid" title="Grid"><svg class="i" aria-hidden="true"><use href="#i-grid"/></svg></button>
+        <button data-view="large" aria-pressed="false" aria-label="Large grid" title="Large grid"><svg class="i" aria-hidden="true"><use href="#i-large"/></svg></button>
+        <button data-view="sizes" aria-pressed="false" aria-label="Compare 64, 32 and 16 px" title="Compare 64, 32 and 16 px"><svg class="i" aria-hidden="true"><use href="#i-sizes"/></svg></button>
+      </div>
+    </div>
+    <div class="grid" data-view="grid" id="grid"></div>
+    <div class="empty" id="empty" hidden>
+      <svg class="i" aria-hidden="true"><use href="#i-heart"/></svg>
+      <h2>Your shortlist is empty</h2>
+      <p>Use the heart on an icon to keep it here.</p>
+      <button id="reset" class="control outline">Browse all icons</button>
+    </div>
+    <div class="hint" aria-hidden="true">
+      <span><kbd>←</kbd><kbd>→</kbd> Browse</span>
+      <span><kbd>F</kbd> Shortlist</span>
+      <span><kbd>Space</kbd> Enlarge</span>
+    </div>
+    <noscript>Enable JavaScript to browse this offline gallery.</noscript>
+  </section>
+  <div id="veil" aria-hidden="true"></div>
+  <aside class="inspector" id="inspector" aria-label="Icon preview">
+    <div class="details" id="details">
+      <div class="art">
+        <div class="subhead">
+          <div class="position"><strong id="index">01</strong> / <span id="total">24</span></div>
+          <div class="detail-buttons">
+            <button class="round" data-step="-1" title="Previous icon" aria-label="Previous icon"><svg class="i" aria-hidden="true"><use href="#i-prev"/></svg></button>
+            <button class="round" data-step="1" title="Next icon" aria-label="Next icon"><svg class="i" aria-hidden="true"><use href="#i-next"/></svg></button>
+            <button class="round close" id="close-panel" aria-label="Close preview"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button>
+          </div>
+        </div>
+        <div class="presentation">
+          <button class="hero" id="zoom" title="Enlarge" aria-label="Enlarge preview"><img id="hero-img" class="app-icon" alt=""></button>
+        </div>
+      </div>
+      <div class="detail-name">
+        <div class="title-line" aria-live="polite" aria-atomic="true"><h2 id="name"></h2><span id="group"></span></div>
+        <button id="favorite" class="save round" aria-label="Add to shortlist" aria-pressed="false" title="Add to shortlist"><svg class="i" aria-hidden="true"><use href="#i-heart"/></svg></button>
+      </div>
+      <p id="story"></p>
+      <div class="scale" role="group" aria-label="Size comparison with the current Geju icon">
+        <button class="sample" data-small="16" title="Download 16 px PNG" aria-label="Download 16 pixel PNG"><span class="sample-image"><img class="app-icon" data-px="16" style="width:16px" alt=""></span><span class="sample-label">16 px</span></button>
+        <button class="sample" data-small="32" title="Download 32 px PNG" aria-label="Download 32 pixel PNG"><span class="sample-image"><img class="app-icon" data-px="32" style="width:32px" alt=""></span><span class="sample-label">32 px</span></button>
+        <button class="sample" data-small="64" title="Download 64 px PNG" aria-label="Download 64 pixel PNG"><span class="sample-image"><img class="app-icon" data-px="64" style="width:64px" alt=""></span><span class="sample-label">64 px</span></button>
+        <div class="sample current-compare"><div class="sample-image"><svg class="current" role="img" aria-label="Current Geju icon"><use href="#geju"/></svg></div><span class="sample-label">Current</span></div>
+      </div>
+      <div class="keyline">
+        <span>Dock preview</span>
+        <div class="wallpapers" role="group" aria-label="Wallpaper">
+          <button data-wall="dusk" aria-pressed="true" title="Sunset wallpaper" aria-label="Sunset wallpaper"></button>
+          <button data-wall="tide" aria-pressed="false" title="Ocean wallpaper" aria-label="Ocean wallpaper"></button>
+          <button data-wall="slate" aria-pressed="false" title="Graphite wallpaper" aria-label="Graphite wallpaper"></button>
+        </div>
+      </div>
+      <div id="desktop" class="desktop" data-wall="dusk" aria-label="Geju between four neighboring apps in a simulated Dock" role="img">
+  <svg class="sky" viewBox="0 0 400 160" aria-hidden="true" preserveAspectRatio="none">
+    <defs>
+      <linearGradient id="ridge" x1="0" y1="0" x2=".85" y2=".52"><stop stop-color="var(--wave)"/><stop offset=".55" stop-color="var(--mid)"/><stop offset="1" stop-color="var(--ridge)"/></linearGradient>
+      <linearGradient id="hill" x1=".82" y1="0" x2=".28" y2=".78"><stop stop-color="var(--wave)"/><stop offset=".48" stop-color="var(--ridge)"/><stop offset="1" stop-color="var(--valley)"/></linearGradient>
+      <linearGradient id="night" x1="0" y1="1" x2=".2" y2="0"><stop stop-color="var(--shadow)"/><stop offset=".68" stop-color="var(--valley)"/><stop offset="1" stop-color="var(--base)"/></linearGradient>
+    </defs>
+    <path d="M-6 41C105 123 245 40 299-5H410V170H-6Z" fill="url(#ridge)"/>
+    <path d="M-6 13C79 21 118 99 194 97S334 16 414 1V169H-6Z" fill="url(#hill)"/>
+    <path d="M-5 83C154 151 261 36 416 54L416 165H-8Z" fill="url(#night)"/>
+    <path d="M70 169C190 139 359 140 406 74V165Z" fill="var(--shadow)" opacity=".62"/>
+  </svg>
+  <div class="dock" aria-hidden="true">
+    <svg viewBox="0 0 64 64">
+      <defs><linearGradient id="mail" x2=".15" y2="1"><stop stop-color="#2766ec"/><stop offset="1" stop-color="#36d9fb"/></linearGradient></defs>
+      <rect width="64" height="64" fill="url(#mail)"/>
+      <rect x="8" y="14" width="48" height="36" rx="6" fill="#fff"/>
+      <path d="M8 17l22 17q2 1.6 4 0l22-17M8 48l17-16m31 16L39 32" fill="none" stroke="#5aacf3" stroke-width="2.2"/>
+    </svg>
+    <svg viewBox="0 0 64 64">
+      <defs><linearGradient id="notes" x2="0" y2="1"><stop stop-color="#ffdf4c"/><stop offset="1" stop-color="#ffb50e"/></linearGradient></defs>
+      <rect width="64" height="64" fill="#fffdf9"/><path d="M0 0h64v18H0z" fill="url(#notes)"/>
+      <path d="M1 23h62" stroke="#aaa4a2" stroke-width=".7" stroke-dasharray="1.8 1.5"/>
+      <path d="M0 31h64M0 41h64M0 51h64" stroke="#ccc8c3" stroke-width="1"/>
+    </svg>
+    <img class="app-icon" id="dock-icon" alt="">
+    <svg viewBox="0 0 64 64">
+      <defs><linearGradient id="console" x2="0" y2="1"><stop stop-color="#545764"/><stop offset="1" stop-color="#19191d"/></linearGradient></defs>
+      <rect width="64" height="64" fill="#bcbfc7"/><rect x="2.5" y="2.5" width="59" height="59" rx="13" fill="url(#console)" stroke="#202129"/>
+      <path d="m14 17 11 10-11 10m15 1h14" stroke="#fff" stroke-width="4.2" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+    </svg>
+    <svg viewBox="0 0 64 64">
+      <defs><linearGradient id="chat" x2="0" y2="1"><stop stop-color="#6def78"/><stop offset="1" stop-color="#0bb33b"/></linearGradient></defs>
+      <rect width="64" height="64" fill="url(#chat)"/><ellipse fill="white" cx="32" cy="30" rx="23.5" ry="19"/><path d="M19 41q2 7-4 12 9-1 16-7" fill="white"/>
+    </svg>
+  </div>
+</div>
+      <div class="exports">
+        <button class="control outline" id="vector" title="Download editable SVG"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg> SVG</button>
+        <button class="control primary" id="download" title="Download 1024 × 1024 PNG"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg> PNG <span class="resolution">1024 × 1024</span></button>
+      </div>
+    </div>
+  </aside>
+</main>
+<dialog id="lightbox" aria-labelledby="zoom-caption">
+  <button id="zoom-close" class="round" aria-label="Close enlarged preview"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button>
+  <div class="zoom-inner">
+    <button class="round" data-step="-1" aria-label="Previous icon"><svg class="i" aria-hidden="true"><use href="#i-prev"/></svg></button>
+    <button id="zoom-art" aria-label="Close enlarged preview"><img class="app-icon" alt="" id="zoom-img"></button>
+    <button class="round" data-step="1" aria-label="Next icon"><svg class="i" aria-hidden="true"><use href="#i-next"/></svg></button>
+  </div>
+  <p id="zoom-caption"></p>
+</dialog>
+<div id="toast" role="status"></div>
+<script>
+// Artwork is grouped by motif, in reading order. Coordinates use a 128-unit tile.
+const concepts = [
+  {
+    "key": "ridge",
+    "group": "ink",
+    "name": "Ridgeline",
+    "alt": "A vermilion sun rising behind two sweeping ink ridges",
+    "story": "格局 can mean the big picture. The gap between two ink strokes is both a valley and a split in the workspace.",
+    "base": "#f5edda",
+    "art": "<circle fill=\"#e54328\" cx=\"75\" cy=\"40\" r=\"28\"/><path fill=\"#172f49\" d=\"M-3 88.3 -2.1 88.3 -0.5 87.7 0.9 88.3 2 87.7 3.3 86.1 4.3 86.5 5.8 86.5 6.5 84.4 7.9 84.6 9.5 84.5 10.7 84.1 11.9 82.5 13.4 81.5 14.4 82.6 16 80.9 17.3 79.6 18.1 80 19.8 78.2 21.2 77.5 22.3 78.5 23.5 76.5 24.4 76.7 25.2 76.2 26.9 74.4 28 75 29.7 72.9 30.9 71.7 32 71.7 33.3 71.3 34.7 70.1 35.9 68.8 37.6 68.6 38.9 67.4 40.4 66.3 41.6 65.3 43.1 64.9 43.9 63.5 44.8 62.6 46.3 61.7 48 59.6 49.1 58.9 49.9 59 51.2 57.1 52.6 56.7 53.7 54.8 55.2 54.2 56.8 52.1 57.9 52.2 58.8 50.9 59.7 50.2 61.2 49.2 62.4 48.3 63 47.7 64 47.4 65.6 47 67.3 45.3 68.8 44.5 69.6 44 71 43.2 72.2 42.3 73.9 42.3 74.7 41.8 76.3 41.6 77.2 41.6 78.7 41.4 79.8 41.7 80.9 42.4 81.7 42.8 83.2 43.6 84.7 44 85.7 44.7 86.5 45.6 87.6 46 88.3 46.5 89.1 47.4 90.4 48.6 91.4 48.7 92.3 50.3 94 51.1 95.7 52.4 97.3 53.1 98.2 53.1 99 54.3 100.2 55.2 101.3 55.6 102.9 56.2 104.4 57.8 106.1 58.7 106.9 59.5 108.3 60.4 109 60 110.3 62 111.1 61.6 112.4 63.3 113.3 63 114.3 64.2 116.1 65.1 117.7 64.4 118.6 66.3 119.9 65.7 121.1 66.7 122.6 67.1 123.6 68.1 124.5 67.5 125.6 68.7 126.8 68.5 128.5 68.3 130.1 69.8 131 69.5L131.2 83 130 81.7 128.5 83.2 127.7 82.1 126.5 81.6 125.2 81.5 124 81.5 123 82.2 122.3 81.4 121.2 80.9 120.3 81.7 119.4 81.5 118.1 81.2 117.1 81.7 115.7 80.1 114.8 80.4 113.6 80 112.3 80.6 110.7 80.5 109.5 79.5 107.7 79.6 106.6 79.6 105.3 79.1 104.3 78.6 102.9 78.6 102 78.4 101.1 78.5 100 78.3 98.6 77.6 97.6 77.4 96.4 77.3 95.4 76 94.5 76.2 93.8 76.2 92.3 75.1 91.2 75 89.6 74.3 88.7 73.5 87.8 74.1 87.1 73.8 86.2 73.1 84.6 73.3 83.7 72.5 82.1 72.6 80.5 72.8 79.3 72.1 78.2 72.8 77.3 73 76.3 72.9 75.6 73.1 73.9 73.7 73.2 74.1 71.5 74.5 70.3 74.8 69 75.1 68 75.2 66.8 76.1 65.4 77.3 63.6 78 62.2 78.3 60.8 79.1 60 79.1 58.6 80.4 57.4 80.9 56.4 81.8 55 82.4 54 82.8 52.4 83.3 51.3 83.4 49.6 84.6 48.3 85.1 46.9 86.6 45.6 86.7 43.8 87.6 42.3 89.5 41.1 90 40.3 90.6 38.8 90.3 37.7 91.8 36.5 91.6 35.3 92.4 34 93.2 32.5 94.8 30.7 95.9 29.9 95.1 28.9 95.4 27.2 97.7 25.5 98.1 24.7 97.8 23.3 98.1 22 100 20.8 99.4 19.7 101.2 18.8 100.9 17.9 100.4 16.4 101.1 15.6 102.8 14.3 103.1 13.4 103.2 12.6 104.2 10.9 105 9.2 105.9 7.5 107.2 6.1 107.8 4.3 106.9 3.3 109.3 1.6 108.5 0.7 108.8 -0.4 110.9 -1.7 109.9 -3 110.6ZM102.4 56.3L105.8 58.7 112.3 62.1ZM34.5 69.5L39.2 67.7 48.1 59.3ZM40.7 65.8L42 65.2 44.4 62.6ZM76.8 41.2L78.7 42.2 82.4 43.1ZM71 42.3L72.3 42.7 74.9 40.6ZM78.1 39.4L81.1 40.5 86.8 43.9ZM4.6 85.1L5.1 85.4 6 84.4ZM3.4 87.2L4.6 87 7 85.7ZM5.7 87.6L10.8 85.8 20.7 80.7ZM70.5 44.5L71.4 45.2 73.2 43.4ZM75.3 42.2L79.5 42.8 87.7 46.8ZM50.2 58L51 57.8 52.6 55.7ZM41.5 64.1L42.9 64.3 45.5 61.2ZM47.4 61.1L48.8 60.4 51.6 57.6ZM109 59.2L110.5 60.3 113.3 61.8ZM80.2 39.3L81.5 40.2 84 41.3ZM49.1 59.2L50.6 58.4 53.5 55.6ZM41.7 64.5L43 64.7 45.5 61.1ZM28.4 76.1L30.4 75.1 34.5 72.7ZM7.9 82.6L8.7 82.6 10.4 81.2ZM34.9 67.9L35.9 68.3 38 65.4ZM26.8 75.6L27.4 75.7 28.7 74.2ZM45.7 61.3L46.5 60.9 48.1 59.2ZM13 80.4L16.7 79.6 23.7 74.4ZM73.4 43.1L77.8 42.6 86.2 46.5ZM114.1 64.8L114.9 65.7 116.4 66.4ZM1 86.5L4.7 85.7 11.7 82.6ZM126.8 68L128.2 68.8 130.8 68.9ZM92.9 47.5L97.4 50.7 106.2 56ZM34.1 69.6L35.5 69.9 38.2 66.8ZM114.6 63.2L117.4 64.9 122.9 67ZM5.7 85.6L7.3 85.4 10.4 83.4ZM121.9 66.9L125.9 68.4 133.5 70.7ZM112.2 62.6L113.3 64.3 115.3 64.5ZM113.2 61.9L116.7 64 123.6 66.5ZM5.7 86.2L7.4 85.7 10.7 83.8ZM74.2 40.2L77.9 40.4 85.1 42.6ZM82.6 41.7L84.1 43.5 87.1 44.6ZM12.6 80.6L13.7 80.7 15.8 78.7ZM115.4 62.6L116.6 63.6 119 64.1ZM7.1 85.1L9.3 84.8 13.7 82.2ZM113.1 62.6L116.6 64.8 123.3 67ZM105.1 57.9L110.7 62.5 121.5 66.6ZM21.4 76.8L24.5 75.3 30.5 71.3ZM126.1 64.8L129.9 67.3 137.2 67ZM57.9 50L60.8 48.2 66.3 43.9ZM93 48.2L93.7 49.6 95.1 49.3ZM74.3 42.1L75.8 42 78.7 41.3ZM97.4 53.8L99.4 55.3 103.3 57.5ZM64.8 48.9L68.9 47.1 76.9 43.2ZM93.2 49L97.9 53.2 107.1 57.7ZM74.6 40.9L77 41.5 81.8 41.9ZM17.7 80.6L21.7 79.5 29.4 74.2ZM61.7 49.2L65.5 47.3 72.9 42.3ZM111.4 60.5L114.1 62.3 119.6 64.9ZM36.6 66.9L38.3 66 41.6 63.6ZM49.3 86.2L52.7 85.1 59.4 80.8ZM3.5 108.5L4.7 108.1 6.9 106.5ZM122.8 83L125.5 83.9 130.7 84.1ZM45.3 86.9L47.9 85.9 52.9 83.1ZM86.9 74.3L89.2 75.5 93.7 77ZM43 89.5L43.7 90.3 45 88.8ZM43.2 89.6L45.3 88.6 49.4 86.1ZM23.4 98.3L26.3 97.7 31.8 94ZM68.2 79.3L69.7 78.9 72.7 77.5ZM81.7 76.4L82 76.9 82.6 76.7ZM89.1 73.4L90.7 75.3 93.9 75.4ZM126.8 83.4L129.1 83.9 133.5 83.8ZM130.9 80.7L133.1 81.7 137.3 80.9ZM27 96.9L32 95 41.8 89.2ZM90.9 77L96 79.7 106 81.8ZM31 95.9L31.8 95.8 33.2 94.4ZM115.8 83.6L117.1 84 119.8 84.3ZM15.1 104.2L16 104.1 17.7 103.5ZM26.4 95.4L29.5 94.2 35.4 91ZM119 81.4L123.9 82.3 133.6 83ZM42.4 90.9L46.5 89.6 54.6 84.3ZM25.1 100.1L27.1 99.5 30.8 97.5ZM10.9 104.3L14.4 103.1 21.3 99.6ZM16.4 102.2L17.4 102 19.3 100.9ZM74 73.8L77 74 82.7 73.2ZM45.1 87.5L45.6 88 46.6 86.7ZM111 79.3L115.3 80.6 123.6 80.9ZM40 90.2L40.8 91 42.4 89.1ZM92.2 76.8L95.3 79.1 101.3 79.5ZM18.1 101.1L20.6 101.2 25.5 97.7ZM119.5 83.6L122.5 84.4 128.2 84.8ZM21.7 99.8L24 98.9 28.4 96.9ZM82 73.9L86 74.9 93.7 76.7ZM8.4 104.7L9.6 104.5 11.9 102.6ZM115.4 80.5L119.3 81.9 126.7 82.3ZM91.5 75.1L93.5 77.1 97.4 77.5ZM74.7 74.8L79.9 74.2 90 76ZM12.8 103.8L15.1 103.8 19.6 100.9ZM47.4 86L50.6 84.6 56.8 81.1ZM44.9 88L46.9 87.1 50.9 84.2ZM127 84.6L130.1 85.2 136.3 85.6ZM53.6 81.8L57.7 80 65.8 75.5ZM17.1 100L20.7 98.6 27.6 95.5ZM107.5 80.7L109.2 82 112.7 81.5ZM65.9 79.6L67.5 79.2 70.4 77.5ZM42.8 91L46.4 89.9 53.5 85.3ZM88.9 75.7L93.9 77.9 103.7 80.1ZM50.3 84.9L55.4 82.5 65.3 76.8ZM69.8 76L71.9 76.1 76.1 74.1ZM121.2 81.7L123.1 83.2 126.8 82ZM58.5 82.3L62 81.5 68.9 77.2ZM59.7 81.2L62.3 80.4 67.3 77.7ZM43.5 87.1L44.3 87.1 45.9 86.1ZM109.8 78.9L112.2 79.8 116.9 79.7ZM38.1 91.1L41.3 89.6 47.4 85.5ZM117 82.4L121.4 83.2 130.1 83.8Z\"/><path fill=\"#466679\" d=\"M-3 140.7 -1.6 138.5 -0.9 138.9 -0.2 137.8 0.7 138.6 2.3 136.3 3.4 136.7 4.7 136.9 6 134.7 7.5 133.5 9.1 132.6 10.1 133.8 10.9 132.6 11.9 131.8 12.7 131.6 13.8 130.2 14.6 129.6 15.4 130.9 16.7 130.3 18.2 128.4 19 128.1 20.4 127.9 21.7 126.5 22.6 126.1 24.2 126.2 25.5 124.7 26.8 123.5 27.9 123.6 28.7 122.9 30.4 122.2 31.4 121.5 32.2 120.7 33.8 119.2 34.8 118.8 36.5 117.4 37.3 117.3 38.2 117 38.9 116.7 40.2 115.5 41.2 115 41.9 114.6 43.3 114.6 44.5 112.5 45.7 111.7 47.3 111 49 110.3 50.6 109.5 51.5 109 53 107.5 54.6 106.9 56.2 106.1 56.9 105.4 58 104.6 59.2 103.8 60.6 103.1 62.1 103.1 62.9 101.9 63.6 102.1 65 100.7 65.7 100.4 66.9 100.3 67.9 99.4 69.6 98.7 70.6 97.3 71.9 96.5 73.2 96.5 74.5 95.3 76.1 94.7 77.2 94.3 78.5 93.2 79.6 92.3 81 91.8 82.6 91 84.1 90.5 84.9 89.7 86.4 89.3 87.7 88.8 88.8 87.4 90.2 86.9 91 86.8 91.8 87.3 92.7 87 93.4 86.9 94.2 86.9 95.7 86.1 97.4 87 98.4 87.2 99.8 86.7 101.4 86.8 102.8 88.4 103.7 88.1 105 87.8 106.3 88.2 108 89 109.4 90 111.1 90.3 112.7 89.5 114 89.9 115.4 90.6 116.9 91 117.6 90.1 118.7 90.5 119.6 90.9 120.6 90.2 122 91.2 122.8 90.4 123.5 90.7 124.9 90 126.1 91.3 127.4 91.5 128.5 90.6 130.1 90.2 131.2 91.8V134H-4ZM64.3 100.4L67.3 99.5 73.1 95.3ZM28.1 123.7L28.6 123.9 29.6 123ZM19.5 127.9L20.7 128.1 23.1 125.9ZM105.1 88.5L109.1 90.4 116.9 90.5ZM122.9 89.3L125.5 89.6 130.4 89.4ZM103.3 88.6L106.8 90.3 113.7 91.1ZM43.2 113.8L47.3 111.6 55.4 106ZM19.6 127.8L22.2 126.9 27.4 123.4ZM21.1 125.8L26.5 123.7 36.9 117ZM83.5 90L85.4 89.5 89.2 87.4ZM127.7 90.2L130.4 91 135.5 90.2ZM80.4 92.6L81.8 92.3 84.5 90.1ZM99.3 86.8L101.9 87.7 107.1 89ZM95.4 85.4L98.8 86.7 105.2 87.2ZM21.3 127.2L22.2 126.9 24 125.6ZM48.1 111.6L52.4 109.5 60.7 104ZM115.1 92.5L118.7 93 125.8 93.1ZM78.8 92.2L81.9 91 87.8 87.7ZM72.4 97.6L74.1 96.9 77.4 94.3ZM51.5 109.4L53 108.7 56 107.1ZM89 86.9L90.8 86.7 94.3 85.5ZM82.1 89.5L83.5 89.9 86.2 87.5ZM130.3 90.3L133.2 91.3 139 90.7ZM41.7 115.4L44.6 114.2 50.4 109.8ZM44.8 111.6L45.7 111.4 47.4 110.4ZM73.8 94.9L78.5 93.1 87.5 87.5ZM40.5 112.3L41.7 112.3 44.1 109.7ZM119.1 93.5L120.3 93.8 122.7 93.8ZM94.5 87.3L98.8 88 107.1 89.4ZM85.4 91.3L86.4 92.1 88.5 90ZM101.5 86.7L105.8 89 113.9 89.4ZM20.8 127.8L23.9 127.3 29.9 123ZM74 94.3L74.7 94.5 76 93.2ZM126.1 90.5L127.6 91.6 130.6 90.3ZM106.7 84.9L109.5 86.5 114.7 86.7ZM26.3 123.8L29.3 123.3 35 118.8ZM87.5 88.2L88.7 87.9 91.2 86.6ZM99.4 86.3L104.5 88 114.4 89.7ZM17.2 127.8L17.9 127.7 19.2 126.4ZM24.3 123.2L24.6 123.3 25.3 122.3ZM103.5 87.4L105.2 88.2 108.5 88.6ZM124.5 91.5L126.9 91.8 131.4 92ZM84.5 90L85.2 90.4 86.6 88.8ZM111.2 89.4L113.9 90 119.2 90.5ZM42.4 113.5L45.5 111.8 51.6 107.7ZM112.4 88.6L114.8 89 119.3 89Z\"/><path fill=\"#f5edda\" d=\"M5.8 102.9L6.6 102.9 8.1 102.2ZM65.9 75L67.3 75.5 69.9 73.7ZM114.2 78.5L116.6 79.2 121.1 79.2ZM116.2 79.7L119.9 80.6 127 80.9ZM127 80.6L130.1 81.4 136 81.8ZM50.5 82.7L51.6 82.6 53.7 80.7ZM3.7 107.4L6.9 106.9 13 102.5ZM3.4 103.7L4 104.2 5.1 102.5ZM74.1 71.7L76.1 71.4 80.2 71ZM94.1 71.3L98 72.8 105.5 74ZM6.2 105.3L8.5 105.2 13.1 101.6ZM120 79.6L120.8 80 122.4 80ZM123.9 78.5L126.5 79 131.5 79.6ZM81 69.4L82.9 69.8 86.5 70.3ZM98.1 73.7L99.6 74.7 102.6 75ZM114.2 78.9L115.9 79.4 119.2 80.1ZM120.6 80.7L122.8 81.3 127.3 81.3ZM98.1 74.3L99.4 75.8 102 75.5ZM82.9 69.5L85.1 70.2 89.2 70.8ZM21 99.7L22.8 99.5 26.3 97.4ZM107.2 90.4L108.4 91.5 110.7 91.1ZM52.7 112.1L54.7 111.1 58.7 108.2ZM114 89.5L117.3 90.4 123.7 90.5ZM60.7 103.2L63.9 101.7 69.9 97.6ZM122.3 93.7L126.9 94.1 135.9 93.9ZM117.7 92.3L119.1 92.6 121.8 92.5ZM53.5 109.3L56 108.6 60.9 104.8ZM114.1 92.9L116.6 93.7 121.4 93ZM118.6 93L120.4 94 123.9 93.4ZM37.8 119.2L39.6 118.8 43.1 116.1ZM81.1 93L83.6 92.1 88.4 89.4ZM99.5 88.4L100.8 89.4 103.2 89.5ZM99.6 88.1L102.1 88.9 107 89.4ZM42.8 117.9L44.2 117.7 47 115.1ZM94.5 89.6L98.4 90.2 106 91.2Z\"/>",
+    "tiny": "<circle fill=\"#e54328\" cx=\"75\" cy=\"40\" r=\"28\"/><path fill=\"#172f49\" d=\"M-4 87 Q9 85 34 70 Q55 58 73 42 C77 39 81 41 88 47 Q104 60 133 69 V82 C107 79 98 77 88 74 Q81 72 76 74 C54 83 40 94 19 103 L-4 110Z\"/><path fill=\"#466679\" d=\"M17 130 C44 116 61 96 89 86 Q96 83 105 86 Q125 92 135 91 V135Z\"/>",
+    "print": {
+      "#f5edda": "#f8efda",
+      "#e54328": "#ce3823",
+      "#172f49": "#212320",
+      "#466679": "#60615a"
+    }
+  },
+  {
+    "key": "wink",
+    "group": "cats",
+    "name": "Wink",
+    "alt": "A black kitten with a chevron for a winking eye",
+    "story": "A chevron for a wink and a short cursor for a mouth. The whole prompt fits into a cat’s expression.",
+    "base": "#f5b33d",
+    "art": "<path fill=\"#191b1a\" d=\"M-5 135V94 Q-4 78 10 62L13 24 Q13 16 20 21L45 43Q63 38 81 42L109 20Q115 16 115 24 L118 62Q133 76 133 98V135Z\"/><path fill=\"none\" stroke=\"#f5b33d\" stroke-width=\"8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M32 69L44 79 32 89\"/><rect fill=\"#f5b33d\" x=\"83\" y=\"66\" width=\"11\" height=\"26\" rx=\"5.5\"/><rect fill=\"#f87554\" x=\"54\" y=\"94\" width=\"18\" height=\"6\" rx=\"3\"/>",
+    "tiny": "<path fill=\"#191b1a\" d=\"M-5 135V94 Q-4 78 10 62L13 24 Q13 16 20 21L45 43Q63 38 81 42L109 20Q115 16 115 24 L118 62Q133 76 133 98V135Z\"/><path fill=\"none\" stroke=\"#f5b33d\" stroke-width=\"10\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M31 67L44 78 31 89\"/><rect fill=\"#f5b33d\" x=\"82\" y=\"64\" width=\"13\" height=\"28\" rx=\"6.5\"/><rect fill=\"#ff8c65\" x=\"53\" y=\"95\" width=\"21\" height=\"8\" rx=\"3\"/>",
+    "print": {
+      "#f5b33d": "#f8efda",
+      "#191b1a": "#212320",
+      "#f87554": "#ce3823",
+      "#ff8c65": "#ce3823"
+    }
+  },
+  {
+    "key": "crosslap",
+    "group": "joints",
+    "name": "Crosslap",
+    "alt": "A red post locking two crossing dark blue and ochre beams",
+    "story": "The red post holds two crossing rails together. It gives Geju’s shared workspace a shape you could build in wood.",
+    "base": "#f5e6c8",
+    "art": "<g transform=\"translate(0 -2)\">\n   <path fill=\"#b53223\" d=\"M43 64H85V106L64 118 43 106Z\"/>\n   <path fill=\"#f05b35\" d=\"M43 64L64 76V118L43 106Z\"/>\n   <path fill=\"#d09047\" d=\"M13 43L64 72V95L13 66Z\"/>\n   <path fill=\"#efb264\" d=\"M13 43L34 31 85 60 64 72Z\"/>\n   <path fill=\"#102936\" d=\"M115 43L64 72V95L115 66Z\"/>\n   <path fill=\"#446772\" d=\"M115 43L94 31 43 60 64 72Z\"/>\n   <path fill=\"#b53223\" d=\"M43 21H85V67L64 79 43 67Z\"/>\n   <path fill=\"#f05b35\" d=\"M43 21L64 33V79L43 67Z\"/>\n   <path fill=\"#ffa96a\" d=\"M43 21L64 9 85 21 64 33Z\"/>\n   <path fill=\"#102936\" d=\"M13 78L43 61V84L13 101Z\"/>\n   <path fill=\"#203c4a\" d=\"M13 78L34 90V113L13 101Z\"/>\n   <path fill=\"#446772\" d=\"M13 78L43 61 64 73 34 90Z\"/>\n   <path fill=\"#102936\" d=\"M34 90L64 73V96L34 113Z\"/>\n   <path fill=\"#d68b3e\" d=\"M64 73L94 90V113L64 96Z\"/>\n   <path fill=\"#9c5027\" d=\"M94 90L115 78V101L94 113Z\"/>\n   <path fill=\"#fbca76\" d=\"M64 73L85 61 115 78 94 90Z\"/></g>",
+    "print": {
+      "#f5e6c8": "#f8efda",
+      "#b53223": "#963c2d",
+      "#f05b35": "#ce3823",
+      "#d09047": "#838279",
+      "#efb264": "#60615a",
+      "#102936": "#212320",
+      "#446772": "#60615a",
+      "#ffa96a": "#e89173",
+      "#203c4a": "#3c3d3a",
+      "#d68b3e": "#60615a",
+      "#9c5027": "#963c2d",
+      "#fbca76": "#f5c6a5"
+    }
+  },
+  {
+    "key": "wood",
+    "group": "seals",
+    "name": "格 · Gé",
+    "alt": "The character 格 carved in ivory against a square red field",
+    "story": "In 格, the upright of 木 divides the character into a slim rail and a broad pane, just like the app.",
+    "base": "#cf3827",
+    "art": "<path fill=\"#fff0d2\" d=\"M27 14L38 13 39 111 28 114Z\n   M12 35L48 34 48 45 12 46Z\n   M27 43L35 45Q31 75 11 93L11 76Q22 62 27 43Z\n   M36 50Q46 57 50 65L46 75Q43 69 33 62Z\n   M74 13L86 14Q76 39 58 49L54 40Q65 29 72 13Z\n   M72 22L111 21L110 31Q96 57 57 72L52 62Q84 50 97 32H69Z\n   M68 33Q83 51 117 60L114 71Q78 60 61 41Z\"/><path fill=\"#fff0d2\" d=\"M62 74L108 73 109 111 62 112Z M73 84V101L98 100 97 84Z\" fill-rule=\"evenodd\"/>",
+    "print": {
+      "#cf3827": "#ce3823",
+      "#fff0d2": "#f8efda"
+    }
+  },
+  {
+    "key": "inside",
+    "group": "shell",
+    "name": "Inside",
+    "alt": "A small terminal prompt set in Geju’s brackets",
+    "story": "I kept Geju’s brackets and tucked a shell prompt inside. The amber dash doubles as the cursor.",
+    "base": "#202225",
+    "art": "<path fill=\"none\" stroke=\"#f6edda\" stroke-width=\"14\" stroke-linecap=\"butt\" stroke-linejoin=\"round\" d=\"M46 28H21V100H46 M82 28H107V100H82\"/><path fill=\"none\" stroke=\"#f6edda\" stroke-width=\"10\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\" d=\"M42 49L57 64 42 79\"/><rect fill=\"#f5aa4f\" x=\"66\" y=\"73\" width=\"22\" height=\"9\" rx=\"1\"/>",
+    "tiny": "<path fill=\"none\" stroke=\"#f6edda\" stroke-width=\"15\" stroke-linecap=\"butt\" stroke-linejoin=\"round\" d=\"M46 28H21V100H46 M82 28H107V100H82\"/><path fill=\"none\" stroke=\"#f6edda\" stroke-width=\"12\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\" d=\"M40 49L55 64 40 79\"/><rect fill=\"#f5aa4f\" x=\"67\" y=\"70\" width=\"22\" height=\"13\"/>",
+    "print": {
+      "#202225": "#212320",
+      "#f6edda": "#f8efda",
+      "#f5aa4f": "#ce3823"
+    }
+  },
+  {
+    "key": "flight",
+    "group": "cranes",
+    "name": "Flight",
+    "alt": "An ivory origami crane with a vermilion beak",
+    "story": "A folded note in flight. The wing points back to the sender and the red beak points to the recipient.",
+    "base": "#183149",
+    "art": "<path fill=\"#9badac\" d=\"M9 52L65 68 65 88Z\"/><path fill=\"#e5c493\" d=\"M56 69L67 20 84 77Z\"/><path fill=\"#fff3d7\" d=\"M23 21L77 68 55 83Z\"/><path fill=\"#94aead\" d=\"M23 21L55 83 42 69Z\"/><path fill=\"#e5c493\" d=\"M55 83L64 93 87 77 76 61Z\"/><path fill=\"#fff3d7\" d=\"M71 74L102 41 96 56 85 80 64 93Z\"/><path fill=\"#ec5032\" d=\"M102 41L119 56 96 56Z\"/><path fill=\"#fff3d7\" d=\"M60 64L86 80 15 105Z\"/><path fill=\"#94aead\" d=\"M15 105L60 64 69 70Z\"/>",
+    "print": {
+      "#183149": "#212320",
+      "#9badac": "#838279",
+      "#e5c493": "#e89173",
+      "#fff3d7": "#f8efda",
+      "#94aead": "#60615a",
+      "#ec5032": "#ce3823"
+    }
+  },
+  {
+    "key": "gate",
+    "group": "ink",
+    "name": "Moon Gate",
+    "alt": "A circular garden doorway framing two hills and a sun",
+    "story": "A moon gate in a Chinese garden frames one view of a wider landscape. Here it takes the place of a pane.",
+    "base": "#103c36",
+    "art": "<defs><clipPath id=\"roundGate\"><circle fill=\"#000\" cx=\"64\" cy=\"63\" r=\"48\"/></clipPath></defs><g clip-path=\"url(#roundGate)\"><rect fill=\"#fff7e5\" x=\"0\" y=\"0\" width=\"128\" height=\"128\"/><circle fill=\"#e3452d\" cx=\"80\" cy=\"44\" r=\"12\"/><path fill=\"#83a79a\" d=\"M5 47C30 42 55 80 118 69V123H5Z\"/><path fill=\"#175c51\" d=\"M5 87 Q54 89 80 68 T133 58 V124H5Z\"/><path fill=\"#fff7e5\" d=\"M14 76Q38 80 61 78Q39 84 14 80Z\"/></g><path fill=\"none\" stroke=\"#6a9782\" stroke-width=\"3\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\" d=\"M64 15a48 48 0 0 1 0 96 48 48 0 0 1 0-96\"/>",
+    "tiny": "<defs><clipPath id=\"roundGate\"><circle fill=\"#000\" cx=\"64\" cy=\"63\" r=\"48\"/></clipPath></defs><g clip-path=\"url(#roundGate)\"><rect fill=\"#fff7e5\" x=\"0\" y=\"0\" width=\"128\" height=\"128\"/><circle fill=\"#e3452d\" cx=\"80\" cy=\"44\" r=\"12\"/><path fill=\"#83a79a\" d=\"M5 47C30 42 55 80 118 69V123H5Z\"/><path fill=\"#175c51\" d=\"M5 87 Q54 89 80 68 T133 58 V124H5Z\"/><path fill=\"#fff7e5\" d=\"M14 76Q38 80 61 78Q39 84 14 80Z\"/></g>",
+    "print": {
+      "#103c36": "#212320",
+      "#fff7e5": "#f8efda",
+      "#e3452d": "#ce3823",
+      "#83a79a": "#60615a",
+      "#175c51": "#838279",
+      "#6a9782": "#d6d0bf"
+    }
+  },
+  {
+    "key": "tandem",
+    "group": "cats",
+    "name": "Tandem",
+    "alt": "Two cats peering over the edges of stacked panes",
+    "story": "Two cats share a desk. The one with the lit cursor overlaps its neighbor like a window coming to the front.",
+    "base": "#db563b",
+    "art": "<path fill=\"#fff2d6\" d=\"M-6 54 Q-3 45 8 37L15 13Q16 10 19 12L35 23Q46 21 53 23L72 11 Q75 9 75 14 L78 42 87 79H-6Z\"/><rect fill=\"#191b1a\" x=\"24\" y=\"34\" width=\"7\" height=\"13\" rx=\"3.5\"/><rect fill=\"#191b1a\" x=\"50\" y=\"34\" width=\"7\" height=\"13\" rx=\"3.5\"/><path fill=\"#db563b\" d=\"M-4 72H130V131H-4Z\"/><path fill=\"#191b1a\" d=\"M132 94L112 68 109 44 Q109 40 105 42L86 58Q67 55 56 61L36 51 Q32 49 32 54 L33 78 Q15 95 16 113 L16 139H132Z\"/><rect fill=\"#fff7e5\" x=\"49\" y=\"81\" width=\"8\" height=\"19\" rx=\"4\"/><rect fill=\"#fff7e5\" x=\"89\" y=\"81\" width=\"8\" height=\"19\" rx=\"4\"/><rect fill=\"#f26c4c\" x=\"62\" y=\"106\" width=\"16\" height=\"5\" rx=\"2.5\"/>",
+    "tiny": "<path fill=\"#fff2d6\" d=\"M-6 54 Q-3 45 8 37L15 13Q16 10 19 12L35 23Q46 21 53 23L72 11 Q75 9 75 14 L78 42 87 79H-6Z\"/><rect fill=\"#191b1a\" x=\"24\" y=\"34\" width=\"7\" height=\"13\" rx=\"3.5\"/><rect fill=\"#191b1a\" x=\"50\" y=\"34\" width=\"7\" height=\"13\" rx=\"3.5\"/><path fill=\"#db563b\" d=\"M-4 72H130V131H-4Z\"/><path fill=\"#191b1a\" d=\"M132 94L112 68 109 44 Q109 40 105 42L86 58Q67 55 56 61L36 51 Q32 49 32 54 L33 78 Q15 95 16 113 L16 139H132Z\"/><rect fill=\"#fff7e5\" x=\"49\" y=\"81\" width=\"10\" height=\"19\" rx=\"4\"/><rect fill=\"#fff7e5\" x=\"89\" y=\"81\" width=\"10\" height=\"19\" rx=\"4\"/><rect fill=\"#f26c4c\" x=\"62\" y=\"106\" width=\"16\" height=\"7\" rx=\"2.5\"/>",
+    "print": {
+      "#db563b": "#ce3823",
+      "#fff2d6": "#f8efda",
+      "#191b1a": "#212320",
+      "#fff7e5": "#f8efda",
+      "#f26c4c": "#ce3823"
+    }
+  },
+  {
+    "key": "dovetail",
+    "group": "joints",
+    "name": "Dovetail",
+    "alt": "Two flat shapes meeting at a single dovetail joint",
+    "story": "The cut between two panes draws a > prompt. The red tail fits the green socket like a sliding dovetail.",
+    "base": "#f7edda",
+    "art": "<path fill=\"#24483f\" d=\"M17 16H57V48L35 39V89L57 80V112H17Z\"/><path fill=\"#cf472b\" d=\"M65 16H111V112H65V69L43 78V50L65 59Z\"/>",
+    "print": {
+      "#f7edda": "#f8efda",
+      "#24483f": "#212320",
+      "#cf472b": "#ce3823"
+    }
+  },
+  {
+    "key": "office",
+    "group": "seals",
+    "name": "局 · Jú",
+    "alt": "A carved character 局 with a red inset in its lower opening",
+    "story": "The upper strokes of 局 already suggest a window bar. The small box below holds the red cursor.",
+    "base": "#f3e7ca",
+    "art": "<path fill=\"#1e2324\" d=\"M23 16H108V50H34Q34 94 17 111L9 102Q23 82 23 49Z M35 27V39H96V27Z\" fill-rule=\"evenodd\"/><path fill=\"#1e2324\" d=\"M31 57H112V99Q112 113 100 113H87V102H96Q100 102 100 97V68H31Z\"/><path fill=\"#1e2324\" d=\"M42 75H91V105H42Z M53 85V95H80V85Z\" fill-rule=\"evenodd\"/><rect fill=\"#d6371f\" x=\"53\" y=\"85\" width=\"27\" height=\"10\"/>",
+    "print": {
+      "#f3e7ca": "#f8efda",
+      "#1e2324": "#212320",
+      "#d6371f": "#ce3823"
+    }
+  },
+  {
+    "key": "split",
+    "group": "shell",
+    "name": "Split Shell",
+    "alt": "A command prompt shared between green and orange panes",
+    "story": "The two halves of a shell prompt live in separate panes. The orange pane has the cursor.",
+    "base": "#f4eeda",
+    "art": "<rect fill=\"#173c39\" x=\"14\" y=\"17\" width=\"53\" height=\"94\" rx=\"5\"/><rect fill=\"#89ab98\" x=\"74\" y=\"17\" width=\"40\" height=\"43\" rx=\"5\"/><rect fill=\"#f05b36\" x=\"74\" y=\"67\" width=\"40\" height=\"44\" rx=\"5\"/><path fill=\"none\" stroke=\"#fff7e5\" stroke-width=\"9\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\" d=\"M31 48L48 65 31 82\"/><rect fill=\"#fff7e5\" x=\"82\" y=\"91\" width=\"24\" height=\"8\" rx=\"1\"/>",
+    "tiny": "<rect fill=\"#173c39\" x=\"14\" y=\"17\" width=\"53\" height=\"94\" rx=\"5\"/><rect fill=\"#89ab98\" x=\"74\" y=\"17\" width=\"40\" height=\"43\" rx=\"5\"/><rect fill=\"#f05b36\" x=\"74\" y=\"67\" width=\"40\" height=\"44\" rx=\"5\"/><path fill=\"none\" stroke=\"#fff7e5\" stroke-width=\"12\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\" d=\"M29 47L47 65 29 83\"/><rect fill=\"#fff7e5\" x=\"81\" y=\"88\" width=\"26\" height=\"10\"/>",
+    "print": {
+      "#f4eeda": "#f8efda",
+      "#173c39": "#212320",
+      "#89ab98": "#60615a",
+      "#f05b36": "#ce3823",
+      "#fff7e5": "#f8efda"
+    }
+  },
+  {
+    "key": "crown",
+    "group": "cranes",
+    "name": "Red Crown",
+    "alt": "The black neck and red cap of a crane in profile",
+    "story": "The black neck, white cheek and red cap of a red-crowned crane use just three colors against jade.",
+    "base": "#92baab",
+    "art": "<path fill=\"#171c1e\" d=\"M65 34L121 51 65 48Z\"/><path fill=\"#fff7e5\" d=\"M-4 138L0 119Q10 92 42 96C28 73 14 51 27 32Q34 20 52 21Q68 21 77 37L69 49C52 45 42 49 50 62C68 90 89 113 63 136Z\"/><path fill=\"#171c1e\" d=\"M30 38Q46 29 65 34L77 37 77 49C54 46 49 51 56 63C77 88 93 116 65 135L47 134Q63 117 53 94C42 71 19 64 30 38Z\"/><path fill=\"#d94426\" d=\"M25 35C35 12 64 13 76 35Q51 26 25 35Z\"/><circle fill=\"#fff7e5\" cx=\"57\" cy=\"40\" r=\"4\"/>",
+    "print": {
+      "#92baab": "#d6d0bf",
+      "#171c1e": "#212320",
+      "#fff7e5": "#f8efda",
+      "#d94426": "#ce3823"
+    }
+  },
+  {
+    "key": "tilde",
+    "group": "ink",
+    "name": "Home",
+    "alt": "A single black tilde painted above a red cursor",
+    "story": "A single stroke writes the shell’s home directory, ~. The red cursor sits where a painter might stamp a seal.",
+    "base": "#f6efde",
+    "art": "<path fill=\"#1e2324\" d=\"M9 74 C16 52 33 38 52 43 C64 46 77 61 89 59 C99 58 108 50 116 39 C109 68 96 84 74 78 C63 75 52 63 39 63 Q25 63 11 82 L16 71 Z\"/><path fill=\"#1e2324\" d=\"M10 70Q20 43 40 42Q18 51 10 70Z M11 79L9 86 18 73Z M11 76L16 79 23 69Z M68 78Q97 91 111 59Q100 88 74 81Z M97 55Q110 46 118 34L109 52Z M111 56L118 40Q114 53 112 56Z M59 46Q76 58 88 56Q79 57 59 46Z\"/><path fill=\"#f6efde\" d=\"M74 77Q103 86 116 40Q108 83 81 79Z M11 77L26 59 18 72Z\"/><rect fill=\"#ce3422\" x=\"89\" y=\"90\" width=\"22\" height=\"14\" rx=\"1\"/>",
+    "tiny": "<path fill=\"#1e2324\" d=\"M9 74 C16 52 33 38 52 43 C64 46 77 61 89 59 C99 58 108 50 116 39 C109 68 96 84 74 78 C63 75 52 63 39 63 Q25 63 11 82 L16 71 Z\"/><rect fill=\"#ce3422\" x=\"85\" y=\"92\" width=\"27\" height=\"13\"/>",
+    "print": {
+      "#f6efde": "#f8efda",
+      "#1e2324": "#212320",
+      "#ce3422": "#ce3823"
+    }
+  },
+  {
+    "key": "nap",
+    "group": "cats",
+    "name": "Catnap",
+    "alt": "A curled black cat whose tail ends in a cursor",
+    "story": "The sleeping cat’s tail curls around to become a command line. The red block waits for input.",
+    "base": "#bcd3c0",
+    "art": "<path fill=\"#191b1a\" d=\"M35 40C47 18 78 14 97 31 C118 50 114 77 95 94 Q82 107 64 107 H22C11 107 11 93 22 93H60 C82 93 99 75 90 56C87 51 84 49 80 47L80 38Q80 34 77 36L60 47Q52 44 43 47Z\"/><path fill=\"#191b1a\" d=\"M20 71L20 41Q20 38 24 40L41 53Q52 50 62 53L73 44Q76 42 76 47L78 67Q79 86 57 87H36Q20 86 20 71Z\"/><path fill=\"none\" stroke=\"#f1e5c8\" stroke-width=\"4.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M32 69q5 6 10 0 M55 69q5 6 10 0\"/><rect fill=\"#ce3422\" x=\"90\" y=\"99\" width=\"20\" height=\"11\" rx=\"1\"/>",
+    "tiny": "<path fill=\"#191b1a\" d=\"M35 40C47 18 78 14 97 31 C118 50 114 77 95 94 Q82 107 64 107 H22C11 107 11 93 22 93H60 C82 93 99 75 90 56C87 51 84 49 80 47L80 38Q80 34 77 36L60 47Q52 44 43 47Z\"/><path fill=\"#191b1a\" d=\"M20 71L20 41Q20 38 24 40L41 53Q52 50 62 53L73 44Q76 42 76 47L78 67Q79 86 57 87H36Q20 86 20 71Z\"/><path fill=\"none\" stroke=\"#f9efd8\" stroke-width=\"6\" stroke-linecap=\"round\" stroke-linejoin=\"miter\" d=\"M32 71h10m13 0h10\"/><rect fill=\"#ce3422\" x=\"90\" y=\"98\" width=\"23\" height=\"13\"/>",
+    "print": {
+      "#bcd3c0": "#f8efda",
+      "#191b1a": "#212320",
+      "#f1e5c8": "#f8efda",
+      "#ce3422": "#ce3823",
+      "#f9efd8": "#f8efda"
+    }
+  },
+  {
+    "key": "dougong",
+    "group": "joints",
+    "name": "Dougong",
+    "alt": "A tiered timber bracket supporting one long beam",
+    "story": "A timber bracket, 斗拱, spreads the weight of a roof across several pieces. One beam ties them together.",
+    "base": "#e6e0c9",
+    "art": "<path fill=\"#192d34\" d=\"M12 27H116V40H108V46H91V40H72V50H56V40H37V46H20V40H12Z\"/><path fill=\"#ce4324\" d=\"M24 51H40V58H56V49H72V58H88V51H104V65L89 77H72V110H56V77H39L24 65Z\"/><path fill=\"#192d34\" d=\"M40 82H88V91H78V99H50V91H40Z\"/><rect fill=\"#e6924f\" x=\"56\" y=\"58\" width=\"16\" height=\"19\"/>",
+    "print": {
+      "#e6e0c9": "#f8efda",
+      "#192d34": "#212320",
+      "#ce4324": "#ce3823",
+      "#e6924f": "#963c2d"
+    }
+  },
+  {
+    "key": "lattice",
+    "group": "seals",
+    "name": "Window",
+    "alt": "A pale carved lattice on jade green around one amber square",
+    "story": "The corners of a Chinese window lattice repeat Geju’s brackets. A lamp in the middle marks the active pane.",
+    "base": "#0c443e",
+    "art": "<path fill=\"none\" stroke=\"#d7e7c4\" stroke-width=\"7.5\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\" d=\"M18 18H110V110H18Z M48 18V48H18 M80 18V48H110 M18 80H48V110 M80 110V80H110\n   M48 33H33V48 M80 33H95V48 M48 95H33V80 M80 95H95V80\"/><rect fill=\"#ffc066\" x=\"53\" y=\"53\" width=\"22\" height=\"22\" rx=\"1\"/>",
+    "tiny": "<path fill=\"none\" stroke=\"#accfb9\" stroke-width=\"10\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\" d=\"M18 18H110V110H18Z M47 18V47H18 M81 18V47H110 M18 81H47V110 M81 110V81H110\"/><rect fill=\"#ffc066\" x=\"52\" y=\"52\" width=\"24\" height=\"24\"/>",
+    "print": {
+      "#0c443e": "#212320",
+      "#d7e7c4": "#f8efda",
+      "#ffc066": "#ce3823",
+      "#accfb9": "#f8efda"
+    }
+  },
+  {
+    "key": "rail",
+    "group": "shell",
+    "name": "Side Rail",
+    "alt": "A three-row status rail and a black terminal prompt",
+    "story": "Three workspace strips line up beside a shell. The amber strip points to the session in focus.",
+    "base": "#e8e1ce",
+    "art": "<rect fill=\"#202225\" x=\"0\" y=\"0\" width=\"42\" height=\"128\"/><rect fill=\"#f1a448\" x=\"10\" y=\"58\" width=\"20\" height=\"12\" rx=\"1\"/><rect fill=\"#f9edcf\" x=\"10\" y=\"33\" width=\"20\" height=\"6\" rx=\"1\"/><rect fill=\"#f9edcf\" x=\"10\" y=\"89\" width=\"20\" height=\"6\" rx=\"1\"/><path fill=\"none\" stroke=\"#202225\" stroke-width=\"12\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\" d=\"M57 46L75 64 57 82\"/><rect fill=\"#202225\" x=\"84\" y=\"77\" width=\"28\" height=\"11\" rx=\"1\"/>",
+    "print": {
+      "#e8e1ce": "#f8efda",
+      "#202225": "#212320",
+      "#f1a448": "#ce3823",
+      "#f9edcf": "#f8efda"
+    }
+  },
+  {
+    "key": "letter",
+    "group": "cranes",
+    "name": "Letter",
+    "alt": "Two black paper wings rising from a red envelope",
+    "story": "The flap of a red envelope opens into two wings. A message is leaving one agent’s inbox for another.",
+    "base": "#f6efde",
+    "art": "<path fill=\"#df482f\" d=\"M14 36L64 61 114 36V98H14Z\"/><path fill=\"#f1754d\" d=\"M14 98L40 69 64 84 90 68 114 98Z\"/><path fill=\"#faac76\" d=\"M14 36L64 69 114 36 64 86Z\"/><path fill=\"#183044\" d=\"M14 36L53 42 64 69 14 36ZM114 36L75 42 64 69Z\"/><path fill=\"#183044\" d=\"M52 50L72 19 83 27 73 27 69 61 64 72Z\"/>",
+    "print": {
+      "#f6efde": "#f8efda",
+      "#df482f": "#ce3823",
+      "#f1754d": "#e89173",
+      "#faac76": "#f5c6a5",
+      "#183044": "#212320"
+    }
+  },
+  {
+    "key": "sky",
+    "group": "ink",
+    "name": "One Sky",
+    "alt": "A single mountain scene split between three windows",
+    "story": "One landscape continues across three windows. The divided sun makes it clear that the panes share a view.",
+    "base": "#f5e7cf",
+    "art": "<defs><clipPath id=\"split\"><rect fill=\"#000\" x=\"14\" y=\"15\" width=\"51\" height=\"99\" rx=\"6\"/><rect fill=\"#000\" x=\"71\" y=\"15\" width=\"43\" height=\"41\" rx=\"6\"/><rect fill=\"#000\" x=\"71\" y=\"62\" width=\"43\" height=\"52\" rx=\"6\"/></clipPath></defs><g clip-path=\"url(#split)\"><rect fill=\"#edbc83\" x=\"0\" y=\"0\" width=\"128\" height=\"128\"/><circle fill=\"#ce3422\" cx=\"68\" cy=\"41\" r=\"21\"/><path fill=\"#32595b\" d=\"M0 62 L22 48 61 79 103 39 128 61 V128H0Z\"/><path fill=\"#132f39\" d=\"M0 92L29 77 47 83 92 66 130 98 V128H0Z\"/></g>",
+    "tiny": "<defs><clipPath id=\"split\"><rect fill=\"#000\" x=\"14\" y=\"15\" width=\"51\" height=\"99\" rx=\"6\"/><rect fill=\"#000\" x=\"74\" y=\"15\" width=\"40\" height=\"41\" rx=\"6\"/><rect fill=\"#000\" x=\"74\" y=\"65\" width=\"40\" height=\"49\" rx=\"6\"/></clipPath></defs><g clip-path=\"url(#split)\"><rect fill=\"#edbc83\" x=\"0\" y=\"0\" width=\"128\" height=\"128\"/><circle fill=\"#ce3422\" cx=\"68\" cy=\"41\" r=\"21\"/><path fill=\"#32595b\" d=\"M0 62 L22 48 61 79 103 39 128 61 V128H0Z\"/><path fill=\"#132f39\" d=\"M0 92L29 77 47 83 92 66 130 98 V128H0Z\"/></g>",
+    "print": {
+      "#f5e7cf": "#f8efda",
+      "#edbc83": "#d6d0bf",
+      "#ce3422": "#ce3823",
+      "#32595b": "#60615a",
+      "#132f39": "#212320"
+    }
+  },
+  {
+    "key": "resident",
+    "group": "cats",
+    "name": "Resident",
+    "alt": "A little black cat peeking into a shell window",
+    "story": "A cat peeks into the empty space under the prompt. The frame crops its face like the edge of a terminal.",
+    "base": "#154b43",
+    "art": "<defs><clipPath id=\"catframe\"><rect fill=\"#000\" x=\"14\" y=\"15\" width=\"100\" height=\"98\" rx=\"8\"/></clipPath></defs><g clip-path=\"url(#catframe)\"><rect fill=\"#f5e5c5\" x=\"14\" y=\"15\" width=\"100\" height=\"98\" rx=\"8\"/><path fill=\"#162d30\" d=\"M14 111V81Q22 75 34 73 L35 49Q35 46 38 48L55 65 Q71 62 79 66 L94 52 Q98 49 98 54 L100 78Q110 83 114 95 V115H14Z\"/><rect fill=\"#fff7e5\" x=\"47\" y=\"81\" width=\"8\" height=\"16\" rx=\"4\"/><rect fill=\"#fff7e5\" x=\"78\" y=\"81\" width=\"8\" height=\"16\" rx=\"4\"/></g><path fill=\"none\" stroke=\"#154b43\" stroke-width=\"5.5\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\" d=\"M26 25L34 33 26 41\"/><rect fill=\"#e3452d\" x=\"39\" y=\"38\" width=\"15\" height=\"5\"/>",
+    "tiny": "<defs><clipPath id=\"catframe\"><rect fill=\"#000\" x=\"14\" y=\"15\" width=\"100\" height=\"98\" rx=\"8\"/></clipPath></defs><g clip-path=\"url(#catframe)\"><rect fill=\"#f5e5c5\" x=\"14\" y=\"15\" width=\"100\" height=\"98\" rx=\"8\"/><path fill=\"#162d30\" d=\"M14 111V81Q22 75 34 73 L35 49Q35 46 38 48L55 65 Q71 62 79 66 L94 52 Q98 49 98 54 L100 78Q110 83 114 95 V115H14Z\"/><rect fill=\"#fff7e5\" x=\"47\" y=\"81\" width=\"8\" height=\"16\" rx=\"4\"/><rect fill=\"#fff7e5\" x=\"78\" y=\"81\" width=\"8\" height=\"16\" rx=\"4\"/></g><path fill=\"none\" stroke=\"#154b43\" stroke-width=\"7\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\" d=\"M26 25L35 33 26 41\"/><rect fill=\"#e3452d\" x=\"41\" y=\"37\" width=\"17\" height=\"7\"/>",
+    "print": {
+      "#154b43": "#212320",
+      "#f5e5c5": "#f8efda",
+      "#162d30": "#212320",
+      "#fff7e5": "#f8efda",
+      "#e3452d": "#ce3823"
+    }
+  },
+  {
+    "key": "clasp",
+    "group": "joints",
+    "name": "Clasp",
+    "alt": "Two squared-off hooks interlocking like a pair of code brackets",
+    "story": "Two identical brackets face each other, each with a short hook that catches the other.",
+    "base": "#203c4a",
+    "art": "<path fill=\"#fff7e5\" d=\"M16 23H61V69H45V40H33V88H55V105H16Z\"/><g transform=\"rotate(180 64 64)\"><path fill=\"#f27b45\" d=\"M16 23H61V69H45V40H33V88H55V105H16Z\"/></g>",
+    "print": {
+      "#203c4a": "#212320",
+      "#fff7e5": "#f8efda",
+      "#f27b45": "#ce3823"
+    }
+  },
+  {
+    "key": "chop",
+    "group": "seals",
+    "name": "Name Seal",
+    "alt": "The characters 格局 stacked in a narrow red seal",
+    "story": "Geju’s full name fills a narrow red chop. At 16 px the silhouette carries the mark. At 64 px you can read 格局.",
+    "base": "#f6efde",
+    "art": "<path fill=\"#cf3827\" d=\"M29 11L96 13 98 115 31 117Z\"/><g transform=\"translate(35 12) scale(.45 .393)\"><path fill=\"#fff0d2\" d=\"M27 14L38 13 39 111 28 114Z\n   M12 35L48 34 48 45 12 46Z\n   M27 43L35 45Q31 75 11 93L11 76Q22 62 27 43Z\n   M36 50Q46 57 50 65L46 75Q43 69 33 62Z\n   M74 13L86 14Q76 39 58 49L54 40Q65 29 72 13Z\n   M72 22L111 21L110 31Q96 57 57 72L52 62Q84 50 97 32H69Z\n   M68 33Q83 51 117 60L114 71Q78 60 61 41Z\"/><path fill=\"#fff0d2\" d=\"M62 74L108 73 109 111 62 112Z M73 84V101L98 100 97 84Z\" fill-rule=\"evenodd\"/></g><g transform=\"translate(36 62) scale(.448 .394)\"><path fill=\"#fff0d2\" d=\"M23 16H108V50H34Q34 94 17 111L9 102Q23 82 23 49Z M35 27V39H96V27Z\" fill-rule=\"evenodd\"/><path fill=\"#fff0d2\" d=\"M31 57H112V99Q112 113 100 113H87V102H96Q100 102 100 97V68H31Z\"/><path fill=\"#fff0d2\" d=\"M42 75H91V105H42Z M53 85V95H80V85Z\" fill-rule=\"evenodd\"/></g>",
+    "tiny": "<path fill=\"#cf3827\" d=\"M26 10H102V118H26Z\"/><g transform=\"translate(30 9) scale(.51 .422)\"><path fill=\"#fff0d2\" d=\"M27 14L38 13 39 111 28 114Z\n   M12 35L48 34 48 45 12 46Z\n   M27 43L35 45Q31 75 11 93L11 76Q22 62 27 43Z\n   M36 50Q46 57 50 65L46 75Q43 69 33 62Z\n   M74 13L86 14Q76 39 58 49L54 40Q65 29 72 13Z\n   M72 22L111 21L110 31Q96 57 57 72L52 62Q84 50 97 32H69Z\n   M68 33Q83 51 117 60L114 71Q78 60 61 41Z\"/><path fill=\"#fff0d2\" d=\"M62 74L108 73 109 111 62 112Z M73 84V101L98 100 97 84Z\" fill-rule=\"evenodd\"/></g><g transform=\"translate(31 62) scale(.515 .422)\"><path fill=\"#fff0d2\" d=\"M23 16H108V50H34Q34 94 17 111L9 102Q23 82 23 49Z M35 27V39H96V27Z\" fill-rule=\"evenodd\"/><path fill=\"#fff0d2\" d=\"M31 57H112V99Q112 113 100 113H87V102H96Q100 102 100 97V68H31Z\"/><path fill=\"#fff0d2\" d=\"M42 75H91V105H42Z M53 85V95H80V85Z\" fill-rule=\"evenodd\"/></g>",
+    "print": {
+      "#f6efde": "#f8efda",
+      "#cf3827": "#ce3823",
+      "#fff0d2": "#f8efda"
+    }
+  },
+  {
+    "key": "g-shell",
+    "group": "shell",
+    "name": "G Shell",
+    "alt": "A chevron tucked inside a squared capital G",
+    "story": "The crossbar of the G doubles as a cursor. A chevron in the opening turns the letter into a shell.",
+    "base": "#254f74",
+    "art": "<path fill=\"#fff7dc\" d=\"M25 16H103Q112 16 112 25V46H94V34H34V94H93V79H73V63H112V103Q112 112 103 112H25Q16 112 16 103V25Q16 16 25 16Z\"/><path fill=\"#ffbc5c\" d=\"M40 51L49 42 68 62 49 82 40 73 51 62Z\"/>",
+    "print": {
+      "#254f74": "#212320",
+      "#fff7dc": "#f8efda",
+      "#ffbc5c": "#ce3823"
+    }
+  },
+  {
+    "key": "flock",
+    "group": "cranes",
+    "name": "Flock",
+    "alt": "Three paper birds in the shape of a terminal chevron",
+    "story": "Each paper bird is a chevron. Pull back and the three agents in formation make a single larger prompt.",
+    "base": "#df482d",
+    "art": "<g transform=\"translate(59 39) rotate(3) scale(1.06)\"><path fill=\"#fff3de\" d=\"M0 -2L54 16 30 24Z M30 17L54 16 0 46Z\"/><path fill=\"#e5b57c\" d=\"M0 -2L32 21 1 30 19 16Z\"/><path fill=\"#1e2324\" d=\"M32 21L54 16 44 28Z\"/></g><g transform=\"translate(17 15) rotate(3) scale(0.76)\"><path fill=\"#fff3de\" d=\"M0 -2L54 16 30 24Z M30 17L54 16 0 46Z\"/><path fill=\"#e5b57c\" d=\"M0 -2L32 21 1 30 19 16Z\"/><path fill=\"#1e2324\" d=\"M32 21L54 16 44 28Z\"/></g><g transform=\"translate(17 79) rotate(3) scale(0.78)\"><path fill=\"#fff3de\" d=\"M0 -2L54 16 30 24Z M30 17L54 16 0 46Z\"/><path fill=\"#e5b57c\" d=\"M0 -2L32 21 1 30 19 16Z\"/><path fill=\"#1e2324\" d=\"M32 21L54 16 44 28Z\"/></g>",
+    "tiny": "<g transform=\"translate(59 39) rotate(3) scale(1.06)\"><path fill=\"#fff3de\" d=\"M0 -2L54 16 30 24Z M30 17L54 16 0 46Z\"/><path fill=\"#1e2324\" d=\"M26 15L54 16 33 28Z\"/></g><g transform=\"translate(17 15) rotate(3) scale(0.76)\"><path fill=\"#fff3de\" d=\"M0 -2L54 16 30 24Z M30 17L54 16 0 46Z\"/><path fill=\"#1e2324\" d=\"M26 15L54 16 33 28Z\"/></g><g transform=\"translate(17 79) rotate(3) scale(0.78)\"><path fill=\"#fff3de\" d=\"M0 -2L54 16 30 24Z M30 17L54 16 0 46Z\"/><path fill=\"#1e2324\" d=\"M26 15L54 16 33 28Z\"/></g>",
+    "print": {
+      "#df482d": "#ce3823",
+      "#fff3de": "#f8efda",
+      "#e5b57c": "#e89173",
+      "#1e2324": "#212320"
+    }
+  }
+]
+function makeSVG(icon,size,proof=false,padded=false){
+    const bounds=padded?'-13.1 -13.1 154.2 154.2':'0 0 128 128'
+    // Small variants trade the finest cuts for bigger counters or wider gaps.
+    const paths=(size<=32 && icon.tiny) || icon.art
+    const drawing=`<rect width="128" height="128" fill="${icon.base}"/>\n${paths}`
+    const ink=proof ? drawing.replace(/#[a-f0-9]{6}/gi, color=>icon.print[color] || color) : drawing
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="${bounds}" role="img" aria-label="${icon.alt}">
+<title>Geju · ${icon.name}</title>
+<defs><clipPath id="tile"><rect width="128" height="128" rx="29"/></clipPath></defs>
+<g clip-path="url(#tile)">
+${ink}
+</g>
+</svg>`
+}
+function init() {
+  'use strict'
+  const $ = selector => document.querySelector(selector)
+  const $$ = selector => Array.from(document.querySelectorAll(selector))
+  const groupNames = {"ink":"Ink","cats":"Cats","joints":"Joinery","seals":"Seals","shell":"Terminal","cranes":"Cranes"}
+  const narrow = matchMedia('(max-width: 900px)')
+  const storageKey = 'geju.ink-studies.14'
+  const grid = $('#grid')
+  const modal = $('#lightbox')
+  const page = document.documentElement
+  const gallery = $('.collection')
+  const inspector = $('#inspector')
+  const items = new Map()
+  const all = concepts.map(d => d.key)
+  const art = new Map(concepts.map(icon => [icon.key,icon]))
+  const pad = n => String(n).padStart(2,'0')
+  let prefs = {}
+  try { prefs = JSON.parse(localStorage.getItem(storageKey)) || {} } catch {}
+  let twoInks = prefs.twoInks===true
+  let dark = prefs.theme==='dark'
+  let wallpaper = ['dusk','tide','slate'].includes(prefs.wallpaper) ? prefs.wallpaper : 'dusk'
+  let layout = ['large','sizes'].includes(prefs.layout) && !matchMedia('(max-width:555px)').matches ? prefs.layout : 'grid'
+  const saved = new Set((Array.isArray(prefs.saved) ? prefs.saved : []).filter(id => art.has(id)))
+  let selected = all[0], family = 'all', onlySaved = false, visible = all
+  let toastTimer, returnTo
+  function toast(text) {
+    clearTimeout(toastTimer)
+    $('#toast').textContent = text
+    $('#toast').classList.add('visible')
+    toastTimer = setTimeout(() => $('#toast').classList.remove('visible'),2300)
+  }
+  function persist() {
+    try {
+      localStorage.setItem(storageKey,JSON.stringify({saved:[...saved],theme:page.dataset.theme,twoInks,layout,wallpaper}))
+    } catch { toast('Preferences will last for this tab only') }
+  }
+  function press(btn, value) { btn.setAttribute('aria-pressed',String(value)) }
+  function label(btn, value) { btn.title = value; btn.setAttribute('aria-label',value) }
+  function iconSrc(d, size=256) {
+    return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(makeSVG(d,size,twoInks))
+  }
+  function drawImages() {
+    press($('#press'),twoInks)
+    $('#press').title = twoInks ? 'Restore original colors' : 'Print all the marks in black and vermilion'
+    for (const [id,card] of items) {
+      const d = art.get(id)
+      for (const img of card.querySelectorAll('img')) {
+        img.src = iconSrc(d, Number(img.dataset.px)||256)
+      }
+    }
+    if (selected) previewImages(art.get(selected))
+  }
+  function previewImages(d) {
+    for (const img of $$('#details img, #zoom-img')) {
+      img.src = iconSrc(d,Number(img.dataset.px) || (img.id==='dock-icon' ? 96 : 640))
+    }
+  }
+  function setTheme() {
+    page.dataset.theme = dark ? 'dark' : 'light'
+    $('#theme use').setAttribute('href', dark ? '#i-sun' : '#i-moon')
+    label($('#theme'),dark ? 'Switch to light mode' : 'Switch to dark mode')
+  }
+  function setWallpaper() {
+    $('#desktop').dataset.wall = wallpaper
+    for (const b of $$('.wallpapers button')) press(b, b.dataset.wall===wallpaper)
+  }
+  function setView() {
+    grid.dataset.view = layout
+    for (const b of $$('.layouts button')) press(b, b.dataset.view===layout)
+  }
+
+  function createCard(d) {
+    const el = document.createElement('div')
+    el.className = 'item'
+    el.dataset.key = d.key
+    el.innerHTML = `<button class="select" aria-label="Preview ${d.name}">
+      <span class="thumb"><img class="app-icon" alt=""></span>
+      <span class="item-label"></span>
+      <span class="size-compare" aria-hidden="true"></span>
+    </button>
+    <button class="mini-save save" aria-pressed="false">
+      <svg aria-hidden="true" class="i"><use href="#i-heart"/></svg>
+    </button>`
+    el.querySelector('.item-label').textContent = d.name
+    const pic = el.querySelector('img')
+    for (const size of [32,16]) {
+      const img = pic.cloneNode()
+      img.dataset.px = size
+      img.style.width = size+'px'
+      img.title = size+' px'
+      el.querySelector('.size-compare').append(img)
+    }
+    const select = el.querySelector('.select')
+    select.addEventListener('click',event => {
+      if (event.detail===2 && selected===d.key && !narrow.matches) return openZoom()
+      choose(d.key)
+      if (narrow.matches) togglePanel(true,select)
+    })
+    el.querySelector('.mini-save').addEventListener('click',() => toggleSaved(d.key))
+    items.set(d.key,el)
+    return el
+  }
+
+  function togglePanel(open,target) {
+    const showing = narrow.matches && open
+    if (document.body.classList.contains('inspecting')===showing) return
+    document.body.classList.toggle('inspecting',showing)
+    $('.mainbar').inert = gallery.inert = showing
+    if (showing) {
+      returnTo = target
+      inspector.setAttribute('role','dialog')
+      inspector.setAttribute('aria-modal','true')
+      inspector.scrollTop = 0
+      $('#close-panel').focus({preventScroll:true})
+    } else {
+      inspector.removeAttribute('role')
+      inspector.removeAttribute('aria-modal')
+      if (returnTo?.isConnected && !returnTo.closest('[hidden]')) returnTo.focus({preventScroll:true})
+      else $('#saved-toggle').focus({preventScroll:true})
+    }
+  }
+
+  function updateSave(button,id) {
+    press(button,saved.has(id))
+    label(button,saved.has(id) ? `Remove ${art.get(id).name} from shortlist` : `Add ${art.get(id).name} to shortlist`)
+  }
+  function updateSavedCount() {
+    const b = $('#saved-toggle')
+    $('#saved-count').textContent = saved.size
+    b.classList.toggle('has-saved',saved.size>0)
+    label(b,onlySaved ? 'Show all icons' : `Show shortlist (${saved.size})`)
+    press(b,onlySaved)
+  }
+  function toggleSaved(id) {
+    const focusWasHere = items.get(id).contains(document.activeElement)
+    if (saved.has(id)) saved.delete(id)
+    else saved.add(id)
+    updateSave(items.get(id).querySelector('.mini-save'),id)
+    if (onlySaved) {
+      filterCards()
+      if (focusWasHere && selected) items.get(selected).querySelector('.mini-save').focus({preventScroll:true})
+    } else {
+      updateSavedCount()
+      if (id===selected) updateSave($('#favorite'),id)
+    }
+    persist()
+  }
+
+  function filterCards(fallbackIndex = Math.max(0,visible.indexOf(selected))) {
+    const pool = onlySaved ? all.filter(k => saved.has(k)) : all
+    if (!pool.some(k => art.get(k).group===family)) family = 'all'
+    visible = family==='all' ? pool : pool.filter(k => art.get(k).group===family)
+    for (const [key,el] of items) el.hidden = !visible.includes(key)
+    for (const b of $$('.family button')) {
+      const id = b.dataset.filter
+      press(b,id===family)
+      b.disabled = id!=='all' && !pool.some(k => art.get(k).group===id)
+    }
+    $('#all-count').textContent = pool.length
+    updateSavedCount()
+    const empty = !visible.length
+    $('#empty').hidden = !empty
+    grid.hidden = $('.hint').hidden = $('#details').hidden = empty
+    $('#sheet').disabled = empty
+    if (empty) {
+      if (modal.open) modal.close()
+      togglePanel(false)
+      if (selected) items.get(selected).removeAttribute('aria-current')
+      selected = null
+      return
+    }
+    const next = visible.includes(selected) ? selected : visible[Math.min(fallbackIndex,visible.length-1)]
+    choose(next)
+  }
+
+  function choose(id) {
+    if (!art.has(id)) return
+    const changed = id!==selected
+    if (selected) items.get(selected).removeAttribute('aria-current')
+    selected = id
+    const d = art.get(id)
+    items.get(id).setAttribute('aria-current','true')
+    $('#index').textContent = pad(visible.indexOf(id)+1)
+    $('#total').textContent = pad(visible.length)
+    for (const b of $$('[data-step]')) b.disabled = visible.length===1
+    $('#name').textContent = d.name
+    $('#group').textContent = groupNames[d.group]
+    $('#story').textContent = d.story
+    updateSave($('#favorite'),id)
+    const hero = $('#hero-img')
+    if (changed || !hero.hasAttribute('src')) previewImages(d)
+    hero.alt = $('#zoom-img').alt = d.alt
+    $('#zoom-caption').textContent = d.name
+    if (changed) {
+      hero.classList.remove('enter')
+      requestAnimationFrame(() => hero.classList.add('enter'))
+    }
+  }
+
+  function step(delta,focus=false) {
+    if (visible.length<2) return
+    const i = visible.indexOf(selected)
+    const next = visible[(i+delta+visible.length)%visible.length]
+    choose(next)
+    const current = items.get(next)
+    if (focus) current.querySelector('.select').focus({preventScroll:true})
+    if (!narrow.matches || !document.body.classList.contains('inspecting')) {
+      current.scrollIntoView({block:'nearest',inline:'nearest'})
+    }
+  }
+  function openZoom() {
+    if (selected && !modal.open) modal.showModal()
+  }
+  function changeScope(shortlist,group='all') {
+    family = group
+    onlySaved = shortlist
+    filterCards(0)
+    window.scrollTo({top:0})
+  }
+
+  for (const id of all) {
+    const card = createCard(art.get(id))
+    updateSave(card.querySelector('.mini-save'),id)
+    grid.append(card)
+  }
+  $('#press').onclick = () => { twoInks = !twoInks; drawImages(); persist() }
+  $('#theme').onclick = () => { dark = !dark; setTheme(); persist() }
+  $('#favorite').onclick = () => toggleSaved(selected)
+  $('#saved-toggle').onclick = () => changeScope(!onlySaved)
+  $('#reset').onclick = () => changeScope(false)
+  for (const b of $$('.family button')) b.onclick = () => changeScope(onlySaved,b.dataset.filter)
+  for (const b of $$('.layouts button')) b.onclick = () => {
+    layout = b.dataset.view
+    setView()
+    if (selected && !narrow.matches) items.get(selected).scrollIntoView({block:'nearest'})
+    persist()
+  }
+  for (const b of $$('.wallpapers button')) b.onclick = () => { wallpaper = b.dataset.wall; setWallpaper(); persist() }
+  for (const b of $$('[data-step]')) b.onclick = () => step(Number(b.dataset.step))
+  $('#zoom').onclick = openZoom
+  $('#zoom-art').onclick = $('#zoom-close').onclick = () => modal.close()
+  modal.onclick = event => { if (event.target===modal) modal.close() }
+  $('#veil').onclick = $('#close-panel').onclick = () => togglePanel(false)
+  narrow.addEventListener('change',() => togglePanel(false))
+
+  document.addEventListener('keydown', event => {
+    if (event.metaKey || event.ctrlKey || event.altKey || !selected || event.defaultPrevented) return
+    const key = event.key
+    const gridFocused = grid.contains(document.activeElement)
+    const panelOpen = document.body.classList.contains('inspecting')
+    if (key==='Escape') {
+      if (modal.open) return
+      if (panelOpen) togglePanel(false)
+      else if (family!=='all' || onlySaved) changeScope(false)
+      return
+    }
+    if (key==='ArrowLeft'||key==='ArrowRight') {
+      event.preventDefault()
+      step(key==='ArrowLeft' ? -1 : 1,gridFocused)
+    } else if ((key==='ArrowUp'||key==='ArrowDown') && !modal.open && !panelOpen) {
+      const cols = parseInt(getComputedStyle(grid).getPropertyValue('--cols'),10)
+      if (visible.length>cols) {
+        event.preventDefault()
+        const rowIndex = visible.indexOf(selected)
+        step(key==='ArrowUp' ? (rowIndex>=cols ? -cols : Math.floor((visible.length-1-rowIndex)/cols)*cols)
+          : (rowIndex+cols<visible.length ? cols : -Math.floor(rowIndex/cols)*cols),gridFocused)
+      }
+    } else if (key.toLowerCase()==='f' && !event.repeat) {
+      event.preventDefault()
+      toggleSaved(selected)
+    } else if (key===' ' && !event.repeat && (document.activeElement===document.body || document.activeElement.matches('.select, #zoom') || modal.open)) {
+      event.preventDefault()
+      if (modal.open) modal.close()
+      else openZoom()
+    }
+  })
+  drawImages()
+  setTheme()
+  setWallpaper()
+  setView()
+  filterCards()
+  function offerFile(blob,name) {
+    const link = document.createElement('a')
+    const url = URL.createObjectURL(blob)
+    link.download = name
+    link.href = url
+    document.body.append(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(url),60000)
+  }
+
+  function savePng(canvas,filename) {
+    return new Promise((resolve,reject) => {
+      canvas.toBlob(blob => {
+        if (!blob) return reject(new Error('PNG encoding failed'))
+        offerFile(blob,filename+'.png')
+        resolve()
+      },'image/png')
+    })
+  }
+  function canvasFor(w,h) {
+    const canvas = document.createElement('canvas')
+    canvas.width = w
+    canvas.height = h
+    const ctx = canvas.getContext('2d',{willReadFrequently:true})
+    ctx.imageSmoothingQuality = 'high'
+    return ctx
+  }
+  async function loadOriginal(key,size,proof) {
+    const image = new Image()
+    image.src = 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(makeSVG(art.get(key),size,proof))
+    await image.decode()
+    return image
+  }
+  const fileName = (key,proof) => {
+    const slug = {wood:'ge',office:'ju',gate:'moon-gate',tilde:'home',chop:'name-seal',rail:'side-rail',lattice:'window',split:'split-shell',crown:'red-crown',sky:'one-sky',ridge:'ridgeline'}
+    return 'geju-'+(slug[key] || key)+(proof ? '-two-inks' : '')
+  }
+  async function exportIcon(key,size=1024,proof=twoInks) {
+    const image = await loadOriginal(key,size,proof)
+    const ctx = canvasFor(size,size)
+    // The native mark occupies 850 of 1024 pixels. Small files match the size samples exactly.
+    const pad = size===1024 ? 87 : 0
+    ctx.drawImage(image,pad,pad,size-2*pad,size-2*pad)
+    if (!ctx.getImageData(size/2,size/2,1,1).data[3]) throw new Error('Empty export')
+    await savePng(ctx.canvas,fileName(key,proof)+'-'+size)
+  }
+  async function exportSheet(keys,scope,isShortlist,isDark,proof=twoInks) {
+    const images = await Promise.all(keys.map(key=>loadOriginal(key,512,proof)))
+    const columns = Math.min(keys.length,keys.length<=4 ? keys.length : keys.length<=6 ? 3 : keys.length<=12 ? 4 : 6)
+    const rows = Math.ceil(keys.length/columns)
+    const col = keys.length<3 ? 500 : 344
+    const cell = col+45, header = 164, gap = 48
+    const w = columns*col+gap*2, h = header+rows*cell+gap
+    const ctx = canvasFor(w,h)
+    const fg = isDark ? '#fafafa' : '#222225'
+    const bg = isDark ? '#171719' : '#fafaf9'
+    const dim = isDark ? '#afafb7' : '#6c6d76'
+    const title = isShortlist ? 'Shortlist' : proof ? 'Two inks' : 'Ink studies'
+    const filter = scope==='all' ? 'All' : groupNames[scope]
+    ctx.fillStyle = bg
+    ctx.fillRect(0,0,w,h)
+    ctx.fillStyle = fg
+    ctx.font = '600 42px -apple-system, Helvetica, sans-serif'
+    ctx.fillText('Geju',gap+16,86)
+    ctx.fillStyle = dim
+    ctx.font = '400 36px -apple-system, Helvetica, sans-serif'
+    ctx.fillText('/  '+title,gap+134,85)
+    ctx.textAlign = 'right'
+    ctx.font = '500 26px -apple-system, Helvetica, sans-serif'
+    ctx.fillText(filter+' · '+pad(keys.length),w-gap-16,83)
+    ctx.fillStyle = isDark ? '#38383b' : '#dedee2'
+    ctx.fillRect(gap+16,125,w-gap*2-32,2)
+    ctx.textAlign = 'center'
+    for (const [i,id] of keys.entries()) {
+      const d = art.get(id)
+      const cx = gap+(i%columns+.5)*col
+      const y = header+Math.floor(i/columns)*cell+18
+      const size = col-94
+      ctx.drawImage(images[i],cx-size/2,y,size,size)
+      ctx.fillStyle = fg
+      ctx.font = '500 29px -apple-system, Helvetica, sans-serif'
+      ctx.fillText(d.name,cx,y+size+54)
+      ctx.fillStyle = dim
+      ctx.font = '400 22px -apple-system, Helvetica, sans-serif'
+      ctx.fillText(groupNames[d.group],cx,y+size+87)
+    }
+    await savePng(ctx.canvas,fileName((isShortlist ? 'shortlist' : 'studies')+(scope==='all' ? '' : '-'+scope),proof))
+  }
+  async function download(button,job) {
+    if (button.dataset.busy) return
+    button.dataset.busy = 'true'
+    button.setAttribute('aria-busy','true')
+    try { await job() }
+    catch { toast('Couldn’t create the PNG. Please try again.') }
+    finally {
+      button.removeAttribute('aria-busy')
+      delete button.dataset.busy
+    }
+  }
+  $('#vector').onclick = () => {
+    const svg = makeSVG(art.get(selected),1024,twoInks,true)
+    offerFile(new Blob([svg],{type:'image/svg+xml'}),fileName(selected,twoInks)+'.svg')
+  }
+  for (const button of $$('button[data-small]')) {
+    button.onclick = () => download(button,() => exportIcon(selected,Number(button.dataset.small)))
+  }
+  $('#download').onclick = () => download($('#download'),() => exportIcon(selected))
+  $('#sheet').onclick = () => download($('#sheet'),() => exportSheet([...visible],family,onlySaved,dark))
+}
+init()
+</script>
+</body>
+</html>
+

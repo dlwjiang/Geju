@@ -22,6 +22,7 @@ enum MemoryCapture {
     static let maxReplyTailChars = 4000
     static let maxReplyExcerptChars = maxReplyHeadChars + maxReplyTailChars + 16
     static let maxPromptChars = 500
+    static let maxRawPromptChars = 600
     static let maxTranscriptTailBytes = 256 * 1024
 
     private static let trivialPrompts: Set<String> = [
@@ -30,22 +31,82 @@ enum MemoryCapture {
         "bro", "wtf", "continue", "proceed", "do it", "looks good", "sounds good"
     ]
 
-    static func extractPrompt(_ raw: JSON, mode: String) -> String? {
+    static func isSubstantivePrompt(_ text: String) -> Bool {
+        let low = collapseWhitespace(text)
+            .lowercased()
+            .trimmingCharacters(in: CharacterSet.punctuationCharacters.union(.whitespacesAndNewlines))
+        return low.count >= 4 && !trivialPrompts.contains(low)
+    }
+
+    static func extractRawPrompt(
+        _ raw: JSON,
+        mode: String,
+        agyMode: Bool = false,
+        env: [String: String] = [:],
+        home: URL? = nil
+    ) -> (prompt: String, substantive: Bool)? {
         let norm = mode.lowercased().filter { !"_ -".contains($0) }
         guard ["userpromptsubmit", "promptsubmit", "beforeagent", "preinvocation", "turnstart"].contains(norm) else {
             return nil
         }
+        var found: String?
         for key in ["prompt", "user_prompt", "userPrompt", "message", "input"] {
             if let s = raw[key] as? String {
-                let cleaned = collapseWhitespace(stripBidiAndControl(s))
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !cleaned.isEmpty else { continue }
-                let low = cleaned.lowercased().trimmingCharacters(in: CharacterSet.punctuationCharacters.union(.whitespaces))
-                if low.count < 4 || trivialPrompts.contains(low) { return nil }
-                return clipWordBoundary(cleaned, limit: maxPromptChars)
+                let cleaned = sanitizePromptLines(s, limit: maxRawPromptChars)
+                if !cleaned.isEmpty {
+                    found = cleaned
+                    break
+                }
             }
         }
+        if found == nil {
+            found = readTranscriptLatestUserPrompt(raw, agyMode: agyMode, env: env, home: home)
+        }
+        guard let prompt = found, !prompt.isEmpty else { return nil }
+        return (prompt, isSubstantivePrompt(prompt))
+    }
+
+    static func readTranscriptLatestUserPrompt(
+        _ raw: JSON,
+        agyMode: Bool,
+        env: [String: String] = [:],
+        home: URL? = nil
+    ) -> String? {
+        if agyMode, let path = (raw["transcriptPath"] as? String) ?? (raw["transcript_path"] as? String) {
+            let baseHome = home ?? URL(fileURLWithPath: env["HOME"] ?? NSHomeDirectory(), isDirectory: true)
+            guard let text = readAgyLatestUserInput(path: path, home: baseHome) else { return nil }
+            let cleaned = sanitizePromptLines(text, limit: maxRawPromptChars)
+            return cleaned.isEmpty ? nil : cleaned
+        }
+        if !agyMode, let path = raw["transcript_path"] as? String {
+            let codexHome = CodexTelemetry.codexHome(env: env, home: home)
+            guard let url = CodexTelemetry.validatedCodexTranscriptURL(path, codexHome: codexHome) else { return nil }
+            guard let text = readCodexLatestUserInput(url: url) else { return nil }
+            let cleaned = sanitizePromptLines(text, limit: maxRawPromptChars)
+            return cleaned.isEmpty ? nil : cleaned
+        }
         return nil
+    }
+
+    static func unwrapUserRequestTags(_ raw: String) -> String {
+        Session.unwrapUserRequestTags(raw)
+    }
+
+    private static func sanitizePromptLines(_ raw: String, limit: Int) -> String {
+        let stripped = stripBidiAndControl(unwrapUserRequestTags(raw))
+        let lines = stripped.components(separatedBy: .newlines)
+            .map { collapseWhitespace($0).trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        guard !lines.isEmpty else { return "" }
+        let joined = lines.joined(separator: "\n")
+        return joined.count <= limit ? joined : clipWordBoundary(joined, limit: limit)
+    }
+
+    static func extractPrompt(_ raw: JSON, mode: String) -> String? {
+        guard let extracted = extractRawPrompt(raw, mode: mode), extracted.substantive else {
+            return nil
+        }
+        return clipWordBoundary(collapseWhitespace(extracted.prompt), limit: maxPromptChars)
     }
 
     static func extract(
@@ -79,8 +140,7 @@ enum MemoryCapture {
             }
         } else if !agyMode, mode == "Stop", let path = raw["transcript_path"] as? String {
             let codexHome = CodexTelemetry.codexHome(env: env, home: home)
-            if CodexTelemetry.isCodexTranscriptPath(path, codexHome: codexHome) {
-                let url = URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath()
+            if let url = CodexTelemetry.validatedCodexTranscriptURL(path, codexHome: codexHome) {
                 replyText = readCodexTranscriptReply(url: url)
             }
         }
@@ -140,16 +200,21 @@ enum MemoryCapture {
             !rejectedReason(event.reason)
     }
 
-    static func isAgyTranscriptPath(_ rawPath: String, home: URL) -> Bool {
+    static func validatedAgyTranscriptURL(_ rawPath: String, home: URL) -> URL? {
         let trimmed = rawPath.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, trimmed.hasPrefix("/") else { return false }
+        guard !trimmed.isEmpty, trimmed.hasPrefix("/") else { return nil }
         let fileURL = URL(fileURLWithPath: trimmed).standardizedFileURL.resolvingSymlinksInPath()
-        guard fileURL.pathExtension.lowercased() == "jsonl" else { return false }
+        guard fileURL.pathExtension.lowercased() == "jsonl" else { return nil }
         let geminiRoot = home.appendingPathComponent(".gemini", isDirectory: true)
             .standardizedFileURL.resolvingSymlinksInPath()
         let rootPrefix = geminiRoot.path.hasSuffix("/") ? geminiRoot.path : geminiRoot.path + "/"
-        guard fileURL.path.hasPrefix(rootPrefix) else { return false }
-        return isRegularFile(fileURL.path)
+        guard fileURL.path.hasPrefix(rootPrefix) else { return nil }
+        guard isRegularFile(fileURL.path) else { return nil }
+        return fileURL
+    }
+
+    static func isAgyTranscriptPath(_ rawPath: String, home: URL) -> Bool {
+        validatedAgyTranscriptURL(rawPath, home: home) != nil
     }
 
     private static func isRegularFile(_ path: String) -> Bool {
@@ -176,8 +241,7 @@ enum MemoryCapture {
     }
 
     static func readAgyTranscriptReply(path: String, home: URL) -> (reply: String, stepIndex: Int?)? {
-        guard isAgyTranscriptPath(path, home: home) else { return nil }
-        let url = URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath()
+        guard let url = validatedAgyTranscriptURL(path, home: home) else { return nil }
         guard let lines = readTailLines(url: url) else { return nil }
 
         for line in lines.reversed() {
@@ -197,6 +261,63 @@ enum MemoryCapture {
             else if let n = obj["step_index"] as? NSNumber { stepIdx = n.intValue }
             else { stepIdx = nil }
             return (trimmed, stepIdx)
+        }
+        return nil
+    }
+
+    static func readAgyLatestUserInput(path: String, home: URL) -> String? {
+        guard let url = validatedAgyTranscriptURL(path, home: home) else { return nil }
+        guard let lines = readTailLines(url: url) else { return nil }
+        for line in lines.reversed() {
+            guard line.contains("USER_INPUT") else { continue }
+            guard let obj = parseJSONLine(line),
+                  (obj["type"] as? String) == "USER_INPUT" else { continue }
+            if let content = obj["content"] as? String {
+                let cleaned = unwrapUserRequestTags(content)
+                if !cleaned.isEmpty { return cleaned }
+            }
+            if let text = (obj["text"] ?? obj["message"]) as? String {
+                let cleaned = unwrapUserRequestTags(text)
+                if !cleaned.isEmpty { return cleaned }
+            }
+            if let parts = obj["content"] as? [JSON] {
+                let joined = parts.compactMap { $0["text"] as? String }
+                    .joined(separator: "\n")
+                let cleaned = unwrapUserRequestTags(joined)
+                if !cleaned.isEmpty { return cleaned }
+            }
+        }
+        return nil
+    }
+
+    static func readCodexLatestUserInput(url: URL) -> String? {
+        guard let lines = readTailLines(url: url) else { return nil }
+        for line in lines.reversed() {
+            if line.contains("\"user_message\"") {
+                if let obj = parseJSONLine(line),
+                   (obj["type"] as? String) == "event_msg",
+                   let payload = obj["payload"] as? JSON,
+                   (payload["type"] as? String) == "user_message",
+                   let msg = payload["message"] as? String {
+                    let trimmed = msg.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !trimmed.isEmpty { return trimmed }
+                }
+            }
+            if line.contains("\"response_item\"") && line.contains("\"user\"") {
+                if let obj = parseJSONLine(line),
+                   (obj["type"] as? String) == "response_item",
+                   let payload = obj["payload"] as? JSON,
+                   (payload["type"] as? String) == "message",
+                   (payload["role"] as? String) == "user",
+                   let parts = payload["content"] as? [JSON] {
+                    let joined = parts.compactMap { part -> String? in
+                        let kind = part["type"] as? String ?? ""
+                        guard kind == "input_text" || kind == "text" else { return nil }
+                        return part["text"] as? String
+                    }.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !joined.isEmpty { return joined }
+                }
+            }
         }
         return nil
     }

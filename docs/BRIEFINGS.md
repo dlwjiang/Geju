@@ -11,7 +11,7 @@
 
 The live dashboard, history and OptMem remain usable without Codex. The feature is off by default. Geju keeps up to 32 new final replies per enabled workspace, 8 KiB each, with a window-wide limit of 128. A reply needs an explicit final field and a settled top-level completion. Older conversations, child completions, cancelled turns and terminal scrollback are not imported. Coverage depends on the agent and hook version.
 
-Captured replies and the latest report stay in the native window's memory through UI and controller reloads. Geju excludes these copies from its database, activity logs, hook traces and Relay. **⌘, → Workspace → Brief me with Codex → Turn off & clear** cancels an active request and clears the local copies. Closing the workspace or quitting Geju also clears them. Existing OptMem entries and the agent's own history are independent.
+Captured replies and the latest report stay in the native window's memory through UI and controller reloads. Geju excludes these copies from its database, activity logs, hook traces and Relay. **⌘, → This workspace → Codex briefings → Turn off & clear** cancels an active request and clears the local copies. Closing the workspace or quitting Geju also clears them. Existing OptMem entries and the agent's own history are independent.
 
 ## What goes to Codex
 

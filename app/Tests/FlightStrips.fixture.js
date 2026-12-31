@@ -54,7 +54,14 @@
       ['npm run dev','serving',1,'',[5173,52143]],
     ]),
   ]
+  Object.assign(workspaces[0].panes[3],{agent:'gemini',status:'running',changedAt:Date.now()-90_000})
+  Object.assign(workspaces[1].panes[0],{agent:'claude',status:'swarm',workers:2,changedAt:Date.now()-150_000})
+  Object.assign(workspaces[3].panes[2],{status:'running',stale:true})
+  Object.assign(workspaces[0].panes[1],{unread:true,attentionReason:'input',status:'approve'})
+  Object.assign(workspaces[1].panes[1],{unread:true,attentionReason:'manual'})
+  Object.assign(workspaces[2].panes[1],{unread:true,attentionReason:'result',status:'done'})
   window.gejuReceive({generation:window.gejuDocument,layout:'1',profile:'geju DEV',mode:'terminal',
+    completionColor:{key:'solar',name:'Sunset',start:'#ffcd67',end:'#ff546e'},
     sidebar:448,sidebarVisible:true,theme:'luminance',workspaces,current:'geju',active:workspaces[2].active,
     navigation:{back:true,forward:false},controller:{status:'ready'},reviews:[],relay:{},board:{}})
 })()

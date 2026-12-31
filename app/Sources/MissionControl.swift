@@ -116,7 +116,7 @@ final class MissionControlOverlay: NSView, NSTextFieldDelegate {
         inputField.delegate = self
         inputBar.addSubview(inputField)
 
-        countLabel.font = .monospacedSystemFont(ofSize: 10, weight: .regular)
+        countLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         countLabel.textColor = Self.subtleInk
         countLabel.alignment = .right
         inputBar.addSubview(countLabel)
@@ -126,7 +126,7 @@ final class MissionControlOverlay: NSView, NSTextFieldDelegate {
         escCap.layer?.backgroundColor = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.06).cgColor
         escCap.layer?.borderWidth = 0.5
         escCap.layer?.borderColor = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.12).cgColor
-        escCapLabel.font = .monospacedSystemFont(ofSize: 9.5, weight: .medium)
+        escCapLabel.font = .monospacedSystemFont(ofSize: 10.5, weight: .medium)
         escCapLabel.textColor = Self.subtleInk
         escCapLabel.alignment = .center
         escCap.addSubview(escCapLabel)
@@ -176,7 +176,7 @@ final class MissionControlOverlay: NSView, NSTextFieldDelegate {
         inspectorTitle.usesSingleLineMode = true
         inspector.addSubview(inspectorTitle)
 
-        inspectorMeta.font = .monospacedSystemFont(ofSize: 10.5, weight: .regular)
+        inspectorMeta.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
         inspectorMeta.textColor = Self.mutedInk
         inspectorMeta.maximumNumberOfLines = 4
         inspectorMeta.lineBreakMode = .byTruncatingTail
@@ -190,7 +190,7 @@ final class MissionControlOverlay: NSView, NSTextFieldDelegate {
         inspectorTerminalBox.layer?.masksToBounds = true
         inspector.addSubview(inspectorTerminalBox)
 
-        inspectorTerminalText.font = .monospacedSystemFont(ofSize: 10, weight: .regular)
+        inspectorTerminalText.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
         inspectorTerminalText.textColor = NSColor(srgbRed: 214/255, green: 210/255, blue: 202/255, alpha: 1)
         inspectorTerminalText.maximumNumberOfLines = 18
         inspectorTerminalText.lineBreakMode = .byWordWrapping
@@ -205,13 +205,13 @@ final class MissionControlOverlay: NSView, NSTextFieldDelegate {
         footerBar.wantsLayer = true
         card.addSubview(footerBar)
 
-        footerLeft.font = .systemFont(ofSize: 10.5, weight: .regular)
+        footerLeft.font = .systemFont(ofSize: 11, weight: .regular)
         footerLeft.textColor = Self.mutedInk
         footerLeft.lineBreakMode = .byTruncatingTail
         footerLeft.usesSingleLineMode = true
         footerBar.addSubview(footerLeft)
 
-        footerRight.font = .monospacedSystemFont(ofSize: 10, weight: .regular)
+        footerRight.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         footerRight.textColor = Self.subtleInk
         footerRight.alignment = .right
         footerRight.lineBreakMode = .byTruncatingHead
@@ -241,6 +241,7 @@ final class MissionControlOverlay: NSView, NSTextFieldDelegate {
         inputField.stringValue = initialQuery
         selectedIndex = 0
         isHidden = false
+        desktop.syncPets()
 
         if let sv = superview {
             sv.addSubview(self, positioned: .above, relativeTo: desktop.statusTooltip)
@@ -266,6 +267,7 @@ final class MissionControlOverlay: NSView, NSTextFieldDelegate {
         removeKeyMonitor()
         guard !isHidden else { return }
         isHidden = true
+        desktop?.syncPets()
         submode = nil
         allItems.removeAll(keepingCapacity: true)
         displayedItems.removeAll(keepingCapacity: true)
@@ -621,7 +623,7 @@ final class MissionControlOverlay: NSView, NSTextFieldDelegate {
             if item.section != lastSection {
                 if lastSection != nil { curY += 6 }
                 let header = NSTextField(labelWithString: item.section.title)
-                header.font = .systemFont(ofSize: 10, weight: .semibold)
+                header.font = .systemFont(ofSize: 11, weight: .semibold)
                 header.textColor = Self.subtleInk
                 header.backgroundColor = .clear
                 header.isBezeled = false
@@ -726,7 +728,7 @@ final class MissionControlOverlay: NSView, NSTextFieldDelegate {
             return
         }
 
-        let ws = desktop.layout.spaces.first(where: { $0.tree.all.contains(paneKey) })
+        let ws = desktop.layout.workspace(containing:paneKey)
         let wsName = ws.map { $0.name.isEmpty ? ($0.home as NSString).lastPathComponent : $0.name } ?? ""
         let beacon = desktop.layout.beacon(for: paneKey)
         let titleBase = desktop.layout.names[paneKey] ?? pane.name
@@ -1020,7 +1022,7 @@ private final class MissionControlRowView: NSView {
         // Trailing elements (shortcut cap + optional status badge)
         var rightX = width - 10
         if !item.shortcut.isEmpty {
-            let lbl = makeLabel(item.shortcut, font: .monospacedSystemFont(ofSize: 10, weight: .medium), color: MissionControlOverlay.subtleInk)
+            let lbl = makeLabel(item.shortcut, font: .monospacedSystemFont(ofSize: 11, weight: .medium), color: MissionControlOverlay.subtleInk)
             lbl.alignment = .center
             lbl.sizeToFit()
             let capW = max(20, ceil(lbl.frame.width) + 10)
@@ -1038,7 +1040,7 @@ private final class MissionControlRowView: NSView {
 
         if !item.badge.isEmpty {
             let tone = MissionControlOverlay.toneColor(item.badgeTone)
-            let lbl = makeLabel(item.badge, font: .systemFont(ofSize: 10, weight: .medium), color: tone)
+            let lbl = makeLabel(item.badge, font: .monospacedDigitSystemFont(ofSize: 11, weight: .medium), color: tone)
             lbl.alignment = .center
             lbl.sizeToFit()
             let bw = min(92, ceil(lbl.frame.width) + 12)
@@ -1057,7 +1059,7 @@ private final class MissionControlRowView: NSView {
         if !item.beaconLabel.isEmpty && !item.beaconHue.isEmpty && item.section != .beacons {
             let fg = MissionControlOverlay.beaconFgColor(item.beaconHue)
             let bg = MissionControlOverlay.beaconColor(item.beaconHue).withAlphaComponent(0.14)
-            let lbl = makeLabel(item.beaconLabel, font: .systemFont(ofSize: 10.5, weight: .semibold), color: fg)
+            let lbl = makeLabel(item.beaconLabel, font: .systemFont(ofSize: 11, weight: .semibold), color: fg)
             lbl.lineBreakMode = .byTruncatingTail
             lbl.sizeToFit()
             let pw = min(96, ceil(lbl.frame.width) + 10)
@@ -1083,7 +1085,7 @@ private final class MissionControlRowView: NSView {
             t.frame = NSRect(x: titleX, y: 4, width: availW, height: 15.5)
             addSubview(t)
 
-            let s = makeLabel(item.subtitle, font: .systemFont(ofSize: 10.5, weight: .regular), color: MissionControlOverlay.subtleInk)
+            let s = makeLabel(item.subtitle, font: .systemFont(ofSize: 11, weight: .regular), color: MissionControlOverlay.subtleInk)
             s.lineBreakMode = .byTruncatingTail
             s.frame = NSRect(x: titleX, y: 19.5, width: availW, height: 13.5)
             addSubview(s)
@@ -1163,9 +1165,8 @@ extension Desktop {
         for (wsIdx, w) in layout.spaces.enumerated() {
             let wsName = workspaceDisplayName(w)
             let isCurrentSpace = w.key == current.key
-            for key in w.tree.all {
+            for (key, beacon) in layout.panesWithBeacons(in:w) {
                 guard let pane = panes[key], !pane.closed else { continue }
-                let beacon = layout.beacon(for: key)
                 let beaconLabel = beacon?.label ?? ""
                 let beaconHue = beacon?.hue ?? ""
                 let paneTitle = clean(layout.names[key] ?? pane.name, limit: 54)
@@ -1289,7 +1290,7 @@ extension Desktop {
                 keywords: "chief coo deck command global",
                 badge: chiefStaged.isEmpty ? "" : "\(chiefStaged.count) staged",
                 badgeTone: chiefStaged.isEmpty ? "neutral" : "chief",
-                shortcut: "⌘0",
+                shortcut: shortcutLabels["openChief"] ?? "",
                 icon: "sparkles",
                 priority: 10,
                 kind: .action(command: "openChief", target: "", payload: [:])
@@ -1328,7 +1329,7 @@ extension Desktop {
                 title: "Workspace Manifold",
                 subtitle: "Toggle full-width Fleet Briefing, Timeline, Panes & Memory",
                 keywords: "manifold board overview memory timeline briefing",
-                shortcut: "⇧⌘B",
+                shortcut: shortcutLabels["board"] ?? "",
                 icon: "square.stack.3d.up",
                 priority: 25,
                 kind: .action(command: "board", target: "", payload: [:])
@@ -1339,7 +1340,7 @@ extension Desktop {
                 title: "Split Right",
                 subtitle: "Split the current pane horizontally",
                 keywords: "split right vertical pane",
-                shortcut: "⌘D",
+                shortcut: shortcutLabels["x"] ?? "",
                 icon: "rectangle.split.2x1",
                 priority: 30,
                 kind: .action(command: "x", target: activeKey, payload: [:])
@@ -1350,7 +1351,7 @@ extension Desktop {
                 title: "Split Down",
                 subtitle: "Split the current pane vertically",
                 keywords: "split down horizontal pane",
-                shortcut: "⇧⌘D",
+                shortcut: shortcutLabels["y"] ?? "",
                 icon: "rectangle.split.1x2",
                 priority: 35,
                 kind: .action(command: "y", target: activeKey, payload: [:])
@@ -1361,7 +1362,7 @@ extension Desktop {
                 title: "New Workspace",
                 subtitle: "Create a new workspace",
                 keywords: "new workspace window",
-                shortcut: "⌘N",
+                shortcut: shortcutLabels["workspace"] ?? "",
                 icon: "folder.badge.plus",
                 priority: 40,
                 kind: .action(command: "workspace", target: "", payload: [:])
@@ -1384,7 +1385,7 @@ extension Desktop {
                 title: "New Tab in Pane",
                 subtitle: "Add a terminal tab to the active pane group",
                 keywords: "tab new terminal pane",
-                shortcut: "⌥⌘T",
+                shortcut: shortcutLabels["tab"] ?? "",
                 icon: "plus.rectangle.on.rectangle",
                 priority: 105,
                 kind: .action(command: "tab", target: activeKey, payload: [:])
@@ -1395,7 +1396,7 @@ extension Desktop {
                 title: "Next Unread Terminal",
                 subtitle: "Jump to the next pane needing input or with new output",
                 keywords: "next unread attention alert jump",
-                shortcut: "⇧⌘U",
+                shortcut: shortcutLabels["nextAttention"] ?? "",
                 icon: "bell.badge",
                 priority: 110,
                 kind: .action(command: "nextAttention", target: "", payload: [:])
@@ -1406,7 +1407,7 @@ extension Desktop {
                 title: zoomed ? "Unzoom Pane" : "Zoom Pane",
                 subtitle: "Focus the active split full-frame",
                 keywords: "zoom focus maximize expand compress pane",
-                shortcut: "⇧⌘↩",
+                shortcut: shortcutLabels["zoom"] ?? "",
                 icon: zoomed ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
                 priority: 115,
                 kind: .action(command: "zoom", target: activeKey, payload: [:])
@@ -1417,7 +1418,7 @@ extension Desktop {
                 title: sidebarVisible ? "Hide Sidebar" : "Show Sidebar",
                 subtitle: "Toggle the left workspace rail",
                 keywords: "sidebar rail toggle hide show",
-                shortcut: "⌘B",
+                shortcut: shortcutLabels["sidebar"] ?? "",
                 icon: "sidebar.left",
                 priority: 120,
                 kind: .action(command: "sidebar", target: "", payload: [:])
@@ -1428,7 +1429,7 @@ extension Desktop {
                 title: "Find in Terminal",
                 subtitle: "Search scrollback in the active terminal",
                 keywords: "find search terminal scrollback",
-                shortcut: "⌘F",
+                shortcut: shortcutLabels["find"] ?? "",
                 icon: "text.magnifyingglass",
                 priority: 125,
                 kind: .action(command: "find", target: "", payload: [:])
@@ -1439,7 +1440,7 @@ extension Desktop {
                 title: "Clear Screen",
                 subtitle: "Clear the active terminal viewport",
                 keywords: "clear screen scrollback terminal",
-                shortcut: "⌥⌘K",
+                shortcut: shortcutLabels["clear"] ?? "",
                 icon: "eraser",
                 priority: 130,
                 kind: .action(command: "clear", target: "", payload: [:])
@@ -1450,7 +1451,7 @@ extension Desktop {
                 title: "Rename Terminal…",
                 subtitle: "Set a custom title for \(activePaneName)",
                 keywords: "rename title terminal tab pane",
-                shortcut: "⌘R",
+                shortcut: shortcutLabels["rename"] ?? "",
                 icon: "pencil",
                 priority: 135,
                 kind: .action(command: "rename", target: activeKey, payload: [:])
@@ -1461,7 +1462,7 @@ extension Desktop {
                 title: "Rename Workspace…",
                 subtitle: "Rename “\(current.name.isEmpty ? "Workspace" : current.name)”",
                 keywords: "rename workspace project group",
-                shortcut: "⇧⌘R",
+                shortcut: shortcutLabels["workspaceName"] ?? "",
                 icon: "pencil",
                 priority: 136,
                 kind: .action(command: "workspaceName", target: current.key, payload: [:])
@@ -1472,7 +1473,7 @@ extension Desktop {
                 title: "Open Folder…",
                 subtitle: "Open a directory as a new workspace",
                 keywords: "open folder directory project workspace",
-                shortcut: "⌘O",
+                shortcut: shortcutLabels["open"] ?? "",
                 icon: "folder",
                 priority: 140,
                 kind: .action(command: "open", target: "", payload: [:])
@@ -1483,7 +1484,7 @@ extension Desktop {
                 title: "Undo Close Terminal",
                 subtitle: "Reopen the most recently closed terminal",
                 keywords: "undo reopen restore closed terminal tab",
-                shortcut: "⌘Z",
+                shortcut: shortcutLabels["restore"] ?? "",
                 icon: "arrow.uturn.backward",
                 priority: 145,
                 kind: .action(command: "restore", target: "", payload: [:])
@@ -1494,7 +1495,7 @@ extension Desktop {
                 title: "Close Terminal",
                 subtitle: "Close \(activePaneName)",
                 keywords: "close terminal pane kill",
-                shortcut: "⌘W",
+                shortcut: shortcutLabels["close"] ?? "",
                 icon: "xmark",
                 priority: 150,
                 kind: .action(command: "close", target: activeKey, payload: [:])
@@ -1515,7 +1516,7 @@ extension Desktop {
                 title: "Settings",
                 subtitle: "Configure theme, completion color, Relay & Chief",
                 keywords: "settings preferences config",
-                shortcut: "⌘,",
+                shortcut: shortcutLabels["settings"] ?? "",
                 icon: "gearshape",
                 priority: 160,
                 kind: .action(command: "settings", target: "", payload: [:])
@@ -1562,7 +1563,7 @@ extension Desktop {
                 title: "Reload Interface",
                 subtitle: "Reload the WebKit chrome without ending terminals",
                 keywords: "reload refresh ui webkit",
-                shortcut: "⌥⌘R",
+                shortcut: shortcutLabels["reload"] ?? "",
                 icon: "arrow.triangle.2.circlepath",
                 priority: 180,
                 kind: .action(command: "reload", target: "", payload: [:])

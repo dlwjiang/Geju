@@ -1,0 +1,552 @@
+/* Host-side web overlay & feature-tour toggles layered cleanly over prod ui/workspace.css */
+
+html, body, #root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: var(--bg, #1c1b19);
+}
+
+/* Native macOS traffic lights positioned inside prod .rail-tools 79px titlebar padding */
+.mac-traffic-lights {
+  position: fixed;
+  top: 13px;
+  left: 14px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+.mac-traffic-lights i {
+  display: block;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .28);
+}
+.mac-traffic-lights i:nth-child(1) { background: #ff5f57; }
+.mac-traffic-lights i:nth-child(2) { background: #febc2e; }
+.mac-traffic-lights i:nth-child(3) { background: #28c840; }
+
+/* Standalone Manifold embeds (?view=timeline / ?view=memory) */
+html[data-embed-view] .mac-traffic-lights,
+html[data-embed-view] .toolbar,
+html[data-embed-view] .foot,
+html[data-embed-view] #mockTerminals,
+html[data-embed-view] #petsCanvas,
+html[data-embed-view] #xrayLayer {
+  display: none !important;
+}
+html[data-embed-view] .work {
+  height: 100%;
+}
+
+/* Fake Ghostty Metal terminal surfaces aligned 1:1 to prod bridge.ts [data-pane] frames */
+.mock-terminals {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  cursor: text;
+  pointer-events: none;
+  overflow: hidden;
+}
+.mock-term {
+  position: fixed;
+  box-sizing: border-box;
+  background: #1f1e1c;
+  color: #ddd9d2;
+  overflow: hidden;
+  pointer-events: auto;
+  border-radius: 0;
+}
+[data-theme="stone"] .mock-term { background: #1d1e20; }
+[data-theme="sage"] .mock-term { background: #1b201e; }
+
+.mock-term-scroll {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 10px 13px 22px;
+  font: 12px/1.58 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: #dcd8d1;
+  scrollbar-width: none;
+}
+.mock-term-scroll::-webkit-scrollbar { display: none; }
+
+.term-block { margin-bottom: 11px; }
+.term-block:last-child { margin-bottom: 0; }
+.term-block.is-focused-turn {
+  background: rgba(255, 255, 255, .028);
+  border-radius: 6px;
+  padding: 5px 7px;
+  margin: -5px -7px 9px;
+}
+
+.term-question {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  cursor: pointer;
+  margin: 0 0 7px;
+  padding: 6px 9px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, .048);
+  color: #ece9e3;
+  font: inherit;
+  line-height: 1.48;
+  transition: background-color .14s;
+}
+.term-question:hover { background: rgba(255, 255, 255, .085); }
+
+.term-action {
+  color: #c8c4bc;
+  margin: 4px 0;
+}
+.term-action span { color: #e2b85f; margin-right: 4px; }
+.term-action b { color: #f0ece5; font-weight: 600; }
+
+.term-diff {
+  margin: 6px 0 8px;
+  border-radius: 5px;
+  overflow: hidden;
+  background: #171614;
+  border: 1px solid rgba(255, 255, 255, .07);
+  font-size: 11.5px;
+}
+.term-diff div {
+  padding: 2px 8px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.term-diff small {
+  display: inline-block;
+  width: 22px;
+  color: rgba(255, 255, 255, .34);
+  user-select: none;
+}
+.term-diff .removed { background: rgba(235, 92, 86, .16); color: #ffb4ae; }
+.term-diff .added { background: rgba(94, 201, 145, .14); color: #b6f0cb; }
+
+.term-reply {
+  margin: 5px 0 7px;
+  color: #e4e0d8;
+}
+.term-ok { color: #7cc9a0; margin: 4px 0; }
+.term-dim { color: rgba(230, 226, 218, .5); }
+.term-file { color: #84b4ff; text-decoration: underline; text-underline-offset: 2px; }
+.term-live { color: #f5b963; margin: 5px 0; }
+.term-alert {
+  margin: 6px 0;
+  padding: 6px 9px;
+  border-radius: 6px;
+  background: rgba(255, 112, 108, .13);
+  border: 1px solid rgba(255, 112, 108, .35);
+  color: #ffb8b5;
+}
+.term-approve-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 112, 108, .55);
+  background: rgba(255, 112, 108, .22);
+  color: #fff3f2;
+  font: 550 11.5px/1.3 -apple-system, BlinkMacSystemFont, sans-serif;
+  cursor: pointer;
+}
+.term-approve-btn:hover { background: rgba(255, 112, 108, .34); }
+.term-prompt { color: #8c8880; margin-top: 6px; }
+.term-cursor {
+  display: inline-block;
+  width: 6.5px;
+  height: 12px;
+  vertical-align: -2px;
+  border: 1px solid rgba(238, 234, 226, .52);
+  background: rgba(238, 234, 226, .12);
+}
+
+.term-match {
+  background: rgba(255, 208, 92, .28);
+  color: #fff6dc;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
+/* Completion Ring Overlay (CompletionRing.swift equivalent over terminal panes) */
+.mock-ring {
+  position: absolute;
+  inset: 2px;
+  border-radius: 5px;
+  pointer-events: none;
+  z-index: 4;
+}
+.mock-ring.kind-input {
+  box-shadow:
+    inset 0 0 0 1.75px #ff706c,
+    inset 0 0 14px rgba(255, 112, 108, .28);
+}
+.mock-ring.kind-result,
+.mock-ring.kind-manual {
+  box-shadow:
+    inset 0 0 0 1.6px var(--ring-a, #ffcd67),
+    inset 0 0 14px color-mix(in srgb, var(--ring-a, #ffcd67) 26%, transparent);
+}
+.mock-ring svg {
+  position: absolute;
+  inset: -1px;
+  width: calc(100% + 2px);
+  height: calc(100% + 2px);
+  fill: none;
+  overflow: visible;
+}
+.mock-ring.arriving svg rect {
+  stroke-dashoffset: 0;
+  animation: mock-comet-lap 1.45s cubic-bezier(.32, .05, .28, 1) forwards;
+}
+@keyframes mock-comet-lap {
+  from { stroke-dashoffset: 0; opacity: 1; }
+  85%  { opacity: 1; }
+  to   { stroke-dashoffset: -100; opacity: 0; }
+}
+
+/* Studio workspace pets canvas */
+.pets-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 6;
+  pointer-events: none;
+}
+
+/* Hover tooltip (native macOS floating tooltip equivalent for Cockpit & ScrubRail) */
+.mock-tooltip {
+  position: fixed;
+  z-index: 40;
+  max-width: 300px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: rgba(24, 23, 21, .97);
+  border: 1px solid rgba(255, 255, 255, .14);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .52);
+  color: #e9e6e0;
+  font: 12px/1.45 -apple-system, BlinkMacSystemFont, sans-serif;
+  pointer-events: none;
+}
+.mock-tip-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 5px;
+}
+.mock-tip-title { font-weight: 620; color: #f6f4ef; }
+.mock-tip-badge {
+  margin-left: auto;
+  font: 600 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, .09);
+  color: #dcd8d1;
+}
+.mock-tip-body {
+  color: #cbc7bf;
+  margin: 0 0 6px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.mock-tip-rows {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 12px;
+  font-size: 11.5px;
+}
+.mock-tip-rows dt { color: rgba(235, 232, 226, .52); }
+.mock-tip-rows dd { margin: 0; text-align: right; color: #eae7e1; font-variant-numeric: tabular-nums; }
+.mock-tip-foot {
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px solid rgba(255, 255, 255, .08);
+  font-size: 10.5px;
+  color: rgba(235, 232, 226, .52);
+}
+
+/* Lightweight native popup / modal overlay (turnOutline, expandPrompt, Finder, Mission Control, paneMenu) */
+.mock-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(12, 11, 10, .56);
+  backdrop-filter: blur(2px);
+}
+.mock-overlay[hidden] { display: none; }
+.mock-overlay.is-menu {
+  background: transparent;
+  backdrop-filter: none;
+  display: block;
+}
+
+.mock-modal {
+  width: min(560px, calc(100% - 36px));
+  max-height: calc(100% - 48px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  background: #232220;
+  border: 1px solid rgba(255, 255, 255, .13);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .58);
+  color: #ebe8e2;
+  overflow: hidden;
+  font: 13px/1.45 -apple-system, BlinkMacSystemFont, sans-serif;
+}
+.mock-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 15px;
+  border-bottom: 1px solid rgba(255, 255, 255, .09);
+}
+.mock-modal-head h3 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 620;
+  color: #f6f4ef;
+}
+.mock-modal-close {
+  border: 0;
+  background: rgba(255, 255, 255, .08);
+  color: #ddd9d2;
+  border-radius: 6px;
+  padding: 3px 8px;
+  font: 500 12px/1.2 inherit;
+  cursor: pointer;
+}
+.mock-modal-close:hover { background: rgba(255, 255, 255, .16); }
+
+.mock-modal-body {
+  padding: 13px 15px 15px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.mock-search-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, .15);
+  background: #191816;
+  color: #f5f3ee;
+  font: 13px/1.3 inherit;
+}
+.mock-search-input:focus { outline: 2px solid #5281c8; border-color: transparent; }
+
+.mock-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.mock-list-row {
+  width: 100%;
+  text-align: left;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, .035);
+  color: #eae6df;
+  padding: 8px 10px;
+  cursor: pointer;
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  font: inherit;
+}
+.mock-list-row:hover {
+  background: rgba(255, 255, 255, .085);
+  border-color: rgba(255, 255, 255, .12);
+}
+.mock-list-row .meta {
+  font: 550 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: rgba(235, 231, 224, .56);
+  flex: none;
+}
+.mock-list-row .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.mock-pre {
+  margin: 0;
+  padding: 11px 12px;
+  border-radius: 8px;
+  background: #181715;
+  border: 1px solid rgba(255, 255, 255, .08);
+  white-space: pre-wrap;
+  word-break: break-word;
+  font: 12.5px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #f0ece5;
+}
+.mock-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.mock-btn {
+  border: 1px solid rgba(255, 255, 255, .16);
+  background: rgba(255, 255, 255, .07);
+  color: #f2efe9;
+  border-radius: 7px;
+  padding: 6px 11px;
+  font: 550 12px/1.2 inherit;
+  cursor: pointer;
+}
+.mock-btn:hover { background: rgba(255, 255, 255, .14); }
+.mock-btn.primary { background: #3b6fd4; border-color: #3b6fd4; color: #fff; }
+.mock-btn.primary:hover { background: #4a7ee0; }
+
+.mock-swatches {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.mock-swatch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, .12);
+  background: rgba(255, 255, 255, .04);
+  color: #ebe8e2;
+  font: 500 12px/1.2 inherit;
+  cursor: pointer;
+}
+.mock-swatch.on { border-color: #fff; background: rgba(255, 255, 255, .12); }
+.mock-swatch i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.mock-menu {
+  position: fixed;
+  min-width: 196px;
+  padding: 5px;
+  border-radius: 9px;
+  background: rgba(34, 33, 30, .98);
+  border: 1px solid rgba(255, 255, 255, .15);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, .55);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font: 12.5px/1.35 -apple-system, BlinkMacSystemFont, sans-serif;
+}
+.mock-menu button {
+  width: 100%;
+  text-align: left;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #ece9e3;
+  padding: 6px 9px;
+  font: inherit;
+  cursor: pointer;
+}
+.mock-menu button:hover { background: #3b6fd4; color: #fff; }
+.mock-menu hr {
+  border: 0;
+  border-top: 1px solid rgba(255, 255, 255, .1);
+  margin: 3px 6px;
+}
+
+/* X-ray pins over the real prod workspace */
+.xray-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 14;
+  pointer-events: none;
+}
+.xray-pin {
+  position: absolute;
+  max-width: 220px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(255, 207, 108, .96);
+  color: #102038;
+  border: 1px solid #d99f32;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .4);
+  font: 12px/1.35 -apple-system, BlinkMacSystemFont, sans-serif;
+}
+.xray-pin b { display: block; font-weight: 670; margin-bottom: 2px; }
+.xray-pin span { display: block; font-size: 11.5px; opacity: .9; }
+
+/* =========================================================================
+   8 Feature-Tour Layer Toggles (applied cleanly onto real prod workspace.css)
+   ========================================================================= */
+
+/* 01 Flight strips */
+html[data-flight-strips="false"] .rail .strip-group {
+  display: none !important;
+}
+
+/* 02 Active workspace (trench extrusion) */
+html[data-trench-extrusion="false"] .spaces:not(.reordering) .workspace.selected:not(.editing):not(.moving):not(.settling) .workspace-shell,
+html[data-trench-extrusion="false"] .workspace.selected .workspace-shell {
+  inset: 0 !important;
+  border-radius: 8px !important;
+  background: rgba(65, 118, 204, .26) !important;
+  border: 1px solid rgba(98, 152, 238, .48) !important;
+  box-shadow: none !important;
+  mask-image: none !important;
+  -webkit-mask-image: none !important;
+}
+html[data-trench-extrusion="false"] .workspace.selected .workspace-shell::after {
+  display: none !important;
+}
+
+/* 03 Live headers & turn navigation */
+html[data-live-headers="false"] .prompt-strip,
+html[data-live-headers="false"] .codex-turn-group,
+html[data-live-headers="false"] .scrub-rail,
+html[data-live-headers="false"] .pane-summary,
+html[data-live-headers="false"] .pane-beacon,
+html[data-live-headers="false"] .leaf-state {
+  display: none !important;
+}
+
+/* 04 Completion rings */
+html[data-completion-rings="false"] .mock-ring {
+  display: none !important;
+}
+
+/* 05 Model & usage cockpit */
+html[data-cockpit="false"] .pane-cockpit {
+  display: none !important;
+}
+
+/* 06 Chief & Manifold */
+html[data-chiefmem="false"] .chief-pin,
+html[data-chiefmem="false"] .toolbar-button[title*="Chief"],
+html[data-chiefmem="false"] .toolbar-button[title*="Manifold"] {
+  display: none !important;
+}
+
+/* 07 Agent inbox & Mission Control */
+html[data-comms-hub="false"] .mc-trigger,
+html[data-comms-hub="false"] .review-now {
+  display: none !important;
+}
+
+/* 08 Workspace pets */
+html[data-workspace-pets="false"] #petsCanvas {
+  display: none !important;
+}

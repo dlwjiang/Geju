@@ -26,6 +26,37 @@ function fixture(file=':memory:',gen='1') {
   return {w,state,s,run,send,finish,results,fold,advance(ms:number){now+=ms}}
 }
 
+test('pane inbox badges follow pending work across workspaces without projecting task text',t=>{
+  const {s,w,state,run,send,fold}=fixture()
+  t.after(()=>s.close())
+  const notices=(now=1_000_000)=>s.box.pendingByPane(state.workspaces,now)
+  const id=send('one','a','b','private payload')
+  state.current='private'
+  state.active='private'
+  fold()
+  assert.deepEqual(notices(),[{workspace:w.id,policy:w.cooperationId,target:'b',incarnation:'2',
+    ids:[id],sender:'a',expires:1_000_000+ttl}])
+  const other=send('two','c','b')
+  assert.deepEqual(run('b','pendingInbox'),{ids:[id,other]})
+  assert.deepEqual(run('a','pendingInbox'),{ids:[]})
+  assert.deepEqual(notices()[0].ids,[id,other])
+  assert.equal(notices()[0].sender,'')
+  assert.deepEqual(notices(1_000_000+ttl),[])
+  run('b','claim',{task:id})
+  assert.deepEqual(run('b','pendingInbox'),{ids:[other]})
+  assert.deepEqual(notices()[0].ids,[other])
+  assert.equal(notices()[0].sender,'c')
+  run('c','cancel',{task:other})
+  assert.deepEqual(run('b','pendingInbox'),{ids:[]})
+  assert.deepEqual(notices(),[])
+  send('three','c','b')
+  w.cooperationId='new-grant'
+  assert.deepEqual(notices(),[])
+  w.cooperationId='scope-1'
+  w.panes[1].incarnation='3'
+  assert.deepEqual(notices(),[])
+})
+
 test('a lost claim can be reread only by the original live recipient and never claims pending work',t=>{
   const {s,w,run,send,fold,advance}=fixture()
   t.after(()=>s.close())

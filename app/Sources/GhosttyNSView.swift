@@ -42,7 +42,7 @@ final class GhosttyNSView: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     func attach(directory: String, environment: [String:String], command: String? = nil) throws {
-        guard terminal == nil, let app = runtime.app else { throw HostError("Terminal host unavailable") }
+        guard terminal == nil, context.view === self, let app = runtime.app else { throw HostError("Terminal host unavailable") }
         var c = ghostty_surface_config_new()
         c.platform_tag = GHOSTTY_PLATFORM_MACOS
         c.platform = ghostty_platform_u(macos:ghostty_platform_macos_s(nsview:Unmanaged.passUnretained(self).toOpaque()))
@@ -76,11 +76,28 @@ final class GhosttyNSView: NSView {
 
     func shutdown() {
         context.view = nil
-        if let t = terminal {
-            terminal = nil
-            ghostty_surface_free(t)
-        }
+        let surface = terminal
+        terminal = nil
+        if surface != nil { detachRenderer() }
         removeFromSuperview()
+        if let surface { runtime.retire(surface, owner:self) }
+    }
+
+    // Adapted from cmux's TerminalSurfaceRuntimeDisplayLayer. Ghostty's
+    // IOSurfaceLayer can receive a final display after removal. Disconnect its
+    // unretained renderer pointers on main before a worker frees the renderer.
+    private func detachRenderer() {
+        guard let layer, let type = object_getClass(layer) else { return }
+        func slot(_ name:String) -> Int? {
+            guard let ivar = class_getInstanceVariable(type,name),
+                  let encoding = ivar_getTypeEncoding(ivar), String(cString:encoding) == "@" else { return nil }
+            return ivar_getOffset(ivar)
+        }
+        guard let callback = slot("display_cb"), let context = slot("display_ctx") else { return }
+        let raw = Unmanaged.passUnretained(layer).toOpaque()
+        for offset in [callback,context] {
+            raw.storeBytes(of:nil as UnsafeMutableRawPointer?, toByteOffset:offset, as:UnsafeMutableRawPointer?.self)
+        }
     }
 
     var foreground: Int32 {
@@ -106,6 +123,21 @@ final class GhosttyNSView: NSView {
         guard let t = terminal, !hasMarkedText(), !ghostty_surface_is_alternate_screen(t) else { return false }
         var input = ghostty_surface_prompt_input_s()
         return ghostty_surface_prompt_input(t,&input) && input.length == 0 && !input.has_selection
+    }
+
+    func inboxEditorMatches(agent: Agent, staged: Bool, untouched: Bool) -> Bool {
+        guard let t = terminal, !hasMarkedText(), !ghostty_surface_has_selection(t) else { return false }
+        var grid = ghostty_surface_grid_metrics_s()
+        guard ghostty_surface_grid_metrics(t, &grid), grid.cursor_in_viewport,
+              grid.columns >= 20, grid.cursor_row < grid.rows, grid.rows - grid.cursor_row <= 10,
+              turnViewport()?.live == true else { return false }
+        let end = Int(grid.cursor_row)
+        var lines = [String]()
+        for row in (staged ? max(0,end - 3) : end)...end {
+            guard let line = readViewportText(from:(0,row), to:(Int(grid.columns) - 1,row)) else { return false }
+            lines.append(line.trimmingCharacters(in:.newlines))
+        }
+        return InboxWake.matchesEditor(lines, column:Int(grid.cursor_column), agent:agent, staged:staged, untouched:untouched)
     }
 
     func updateScale() {
@@ -235,16 +267,29 @@ final class GhosttyNSView: NSView {
         addTrackingArea(area)
     }
 
+    // The cursor rect owns the toy, so AppKit can still hand the pointer
+    // back to a divider, a drag or another window normally.
+    var petCursor: NSCursor? {
+        didSet {
+            guard oldValue !== petCursor, let w = window as? WorkspaceWindow else { return }
+            w.invalidateCursorRects(for: self)
+            guard w.isKeyWindow, !w.suppressTerminalCursor, w.dragCursor == nil else { return }
+            if let petCursor { petCursor.set() }
+            else if w.petCursor == nil && NSCursor.current === oldValue { NSCursor.iBeam.set() }
+        }
+    }
+
     override func resetCursorRects() {
         if let w = window as? WorkspaceWindow {
             if let cursor = w.dragCursor { addCursorRect(bounds,cursor:cursor); return }
             if w.suppressTerminalCursor { return }
+            if let cursor = petCursor ?? w.petCursor { addCursorRect(bounds,cursor:cursor); return }
         }
         var r = bounds
         if let stage = superview as? StageView, let overlay = stage.trenchOverlay {
             r = overlay.trimTerminalCursorRect(r, in:self)
         }
-        if !r.isEmpty { addCursorRect(r,cursor:.iBeam) }
+        if !r.isEmpty { addCursorRect(r,cursor:petCursor ?? .iBeam) }
     }
 
     private func move(_ event:NSEvent) {

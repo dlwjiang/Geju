@@ -2,19 +2,50 @@ import type { ActivityEvent, Approval, Board, FleetCounts, Chat, Snapshot, Task,
 import { ActivityLog } from './activity.ts'
 import { forBoard,packBoard } from './packing.ts'
 import { Ledger } from './database.ts'
+import { closedTickets, openTickets, priorityTickets } from './schema.ts'
 import { Mailbox } from './mailbox.ts'
-import { ChiefMem, LEAF_LIMIT, QUERY_LIMIT, SUMMARY_LIMIT, WAKE_BUDGET_CHARS } from './memory.ts'
+import { ChiefMem, EXPORT_PAGE_MAX_BYTES, LEAF_LIMIT, QUERY_LIMIT, SUMMARY_LIMIT, WAKE_BUDGET_CHARS } from './memory.ts'
 import {
-  type Fields, type Workspace, Rejected, clean, extractDirective, facts, hash, id, isID, memoryKey, message, record, requireFact, sliceUnits, statuses, summary, u64
+  type Fields, type Live, type Workspace, Rejected, clean, extractDirective, facts, hash, id, isID, memoryKey, message, record, requireFact, sliceUnits, statuses, summary, u64
 } from './domain.ts'
 
 const ticketQuery = 'SELECT id,workspace,surface,incarnation,agent,coalesce(title_override,title) AS title,'+
  'coalesce(status_override,fact) AS status, CAST(revision AS TEXT) AS revision,'+
  'title_override IS NOT NULL OR status_override IS NOT NULL AS pinned,summary,note AS message,updated FROM tickets'
+const ticketLimit = 128
+const ticketRank = `live DESC, (${closedTickets}), updated DESC`
+const ticketPage = ` ORDER BY ${ticketRank}, rowid LIMIT ${ticketLimit}`
+// Either a ticket ranks in the first page of live/open work, or it's
+// archived and must be in the newest page to qualify. IN removes overlap.
+// Seek both live values explicitly so each read can use its index in order.
+const workspaceTickets = `
+  WITH priority AS (
+    SELECT rowid AS ticketRow FROM tickets WHERE workspace=? AND live IN (0,1) AND (${priorityTickets})${ticketPage}
+  ), recent AS (
+    SELECT rowid AS ticketRow FROM tickets WHERE workspace=? ORDER BY updated DESC,rowid LIMIT ${ticketLimit}
+  )
+  ${ticketQuery} WHERE rowid IN (
+    SELECT ticketRow FROM priority
+    UNION ALL SELECT ticketRow FROM recent
+  )${ticketPage}`
 const activeTasks = "state IN ('Pending','Claimed')"
-const memoryMethods = new Set(['memory_wake','memory_zoom','memory_recall','memory_note','memory_capture'])
+const memoryMethods = new Set(['memory_wake','memory_zoom','memory_recall','memory_note','memory_capture','memory_export'])
+const workspaceFilter = (spaces:string[])=>' WHERE workspace IN ('+spaces.map(()=>'?').join(',')+')'
 
-type Existing = { id:string;binding:string;live:number;title:string;fact:string;note:string;session:string|null;surface:string;incarnation:string }
+function parseExportOptions(args:Fields) {
+  const afterSeq = args.afterSeq !== undefined && args.afterSeq !== '' ? Number(args.afterSeq) : undefined
+  const pinnedOffset = args.pinnedOffset !== undefined && args.pinnedOffset !== '' ? Number(args.pinnedOffset) : undefined
+  const maxBytes = args.maxBytes !== undefined && args.maxBytes !== '' ? Number(args.maxBytes) : EXPORT_PAGE_MAX_BYTES
+  const revision = args.revision !== undefined && args.revision !== '' ? String(args.revision) : undefined
+  if (afterSeq !== undefined) requireFact(Number.isInteger(afterSeq) && afterSeq >= -1 && afterSeq <= 1_000_000, 'bad_range')
+  if (pinnedOffset !== undefined) requireFact(Number.isInteger(pinnedOffset) && pinnedOffset >= 0 && pinnedOffset <= 1_000_000, 'bad_range')
+  requireFact(Number.isInteger(maxBytes) && maxBytes >= 4096 && maxBytes <= EXPORT_PAGE_MAX_BYTES, 'bad_range')
+  if (revision !== undefined) requireFact(/^\d{1,20}$/.test(revision), 'bad_range')
+  return { afterSeq, pinnedOffset, maxBytes, revision }
+}
+
+type Existing = { id:string;binding:string;live:number;title:string;fact:string;note:string;session:string|null;surface:string;workspace:string;agent:string }
+const existingQuery = 'SELECT id,binding,live,title,fact,note,session,surface,workspace,agent FROM tickets'
 
 export class Store {
   readonly db:Ledger
@@ -37,56 +68,66 @@ export class Store {
 
   // All facts for one consistent cut commit together. Same-conversation resume
   // can rebind an interrupted ticket, but cannot steal a concurrently live one.
-  fold(next:Snapshot,events:ActivityEvent[]=[]) {
+  fold(next:Snapshot,events:ActivityEvent[]=[],deadline=Infinity) {
     requireFact(next.epoch===this.db.epoch && (!this.state || u64(next.seq)>=u64(this.state.seq)),'stale')
-    const now = this.time()
     const before=this.changes(), last=this.state
     this.db.transaction(()=>{
+      const now = this.time()
       this.activity.ingest(next,events,now)
-      const bindings = new Set<string>()
-      for (const w of next.workspaces) for (const p of w.panes) if(p.agent!=='shell')
-        bindings.add(hash(next.epoch,w.id,p.id,p.incarnation))
-      for(const item of this.db.all<Existing & { workspace:string; agent:string }>('SELECT id,binding,workspace,surface,agent,title FROM tickets WHERE live=1')) {
-        if(!bindings.has(item.binding)) {
-          this.db.run("UPDATE tickets SET live=0,fact='Interrupted',revision=revision+1,updated=? WHERE id=?",now,item.id)
-          if(next.activityHead===undefined)this.recordActivity(item.workspace,item.surface,item.agent,'Interrupted',item.title,'Session ended',now)
-        }
+      // The live scan already needed to detect removals can supply prior facts
+      // for this cut. Never carry these rows across transactions or resumes.
+      const bindings = new Map<string,Live & {prior?:Existing}>()
+      for (const workspace of next.workspaces) for (const pane of workspace.panes) {
+        if(pane.agent!=='shell') bindings.set(hash(next.epoch,workspace.id,pane.id,pane.incarnation),{workspace,pane})
+      }
+      // Legacy hosts reconstruct the order of retirements from the scan.
+      const order=next.activityHead===undefined?' ORDER BY rowid':''
+      for(const item of this.db.all<Existing>(existingQuery+' WHERE live=1'+order)) {
+        const current=bindings.get(item.binding)
+        if(current) { current.prior=item; continue }
+        this.db.run("UPDATE tickets SET live=0,fact='Interrupted',revision=revision+1,updated=? WHERE id=?",now,item.id)
+        if(next.activityHead===undefined)this.recordActivity(item.workspace,item.surface,item.agent,'Interrupted',item.title,'Session ended',now)
       }
       for(const w of next.workspaces) {
         if (w.memoryKey && w.memoryKey !== w.id) this.mem.migrateKey(w.id, w.memoryKey)
       }
-      for(const w of next.workspaces) for (const pane of w.panes) {
-        if(pane.agent==='shell') continue
-        const binding = hash(next.epoch,w.id,pane.id,pane.incarnation)
+      for(const [binding,{workspace:w,pane,prior:live}] of bindings) {
         const session = pane.conversation ? hash(w.id,pane.agent,pane.conversation) : null
         const fact = facts(pane)
-        let prior = this.db.one<Existing>('SELECT * FROM tickets WHERE binding=?',binding)
+        let prior = live ?? this.db.one<Existing>(existingQuery+' WHERE binding=?',binding)
         if(session && !prior?.session) {
           // Some CLIs report the conversation after the shell launch. Adopt
           // an older inactive ticket only if the provisional card has never
           // been edited or enriched. Never merge two concurrent sessions.
-          const restored = this.db.one<Existing>('SELECT * FROM tickets WHERE session=? AND live=0 ORDER BY updated DESC LIMIT 1',session)
+          const restored = this.db.one<Existing>(existingQuery+' WHERE session=? AND live=0 ORDER BY updated DESC LIMIT 1',session)
           if(restored && (!prior || this.db.run(
             "DELETE FROM tickets WHERE id=? AND session IS NULL AND title_override IS NULL AND status_override IS NULL AND summary='' AND enriched=0",prior.id
           )===1)) prior=restored
         }
-        let ticketID = prior?.id ?? ''
         if(!prior) {
-          ticketID = id()
           this.db.run('INSERT INTO tickets(id,workspace,surface,incarnation,binding,session,agent,title,note,fact,updated,live) VALUES(?,?,?,?,?,?,?,?,?,?,?,1)',
-            ticketID,w.id,pane.id,pane.incarnation,binding,session,pane.agent,fact.title,fact.note,fact.status,now)
+            id(),w.id,pane.id,pane.incarnation,binding,session,pane.agent,fact.title,fact.note,fact.status,now)
           if(next.activityHead===undefined)this.recordActivity(w.id,pane.id,pane.agent,fact.status,fact.title,fact.note,now)
-        } else if(!prior.live || prior.binding!==binding || prior.session!==session || prior.title!==fact.title || prior.note!==fact.note || prior.fact!==fact.status) {
-          this.db.run('UPDATE tickets SET binding=?,surface=?,incarnation=?,session=?,title=?,note=?,fact=?,live=1,revision=revision+1,updated=? WHERE id=?',
-            binding,pane.id,pane.incarnation,session,fact.title,fact.note,fact.status,now,prior.id)
-          if(!prior.live || prior.fact!==fact.status || prior.note!==fact.note || prior.title!==fact.title) {
-            if(next.activityHead===undefined)this.recordActivity(w.id,pane.id,pane.agent,fact.status,fact.title,fact.note,now)
+        } else {
+          const rebind=!prior.live || prior.binding!==binding || prior.session!==session
+          const changed=prior.title!==fact.title || prior.note!==fact.note || prior.fact!==fact.status
+          if(!rebind && !changed) continue
+          if(rebind) {
+            this.db.run('UPDATE tickets SET binding=?,surface=?,incarnation=?,session=?,title=?,note=?,fact=?,live=1,revision=revision+1,updated=? WHERE id=?',
+              binding,pane.id,pane.incarnation,session,fact.title,fact.note,fact.status,now,prior.id)
+          } else {
+            // A normal status update need not rewrite the session and binding indexes.
+            this.db.run('UPDATE tickets SET title=?,note=?,fact=?,revision=revision+1,updated=? WHERE id=?',
+              fact.title,fact.note,fact.status,now,prior.id)
+          }
+          if(next.activityHead===undefined && (!prior.live || changed)) {
+            this.recordActivity(w.id,pane.id,pane.agent,fact.status,fact.title,fact.note,now)
           }
         }
       }
       this.box.reconcile(next.workspaces,now)
       if(now>=this.cleanupAt) { this.prune(now); this.cleanupAt=now+60_000 }
-    })
+    },{deadline})
     this.state = next
     return before!==this.changes() || !last || last.current!==next.current ||
       last.memoryWorkspace!==next.memoryWorkspace || last.chiefScope!==next.chiefScope || last.compactBoard!==next.compactBoard ||
@@ -128,17 +169,23 @@ export class Store {
     const allowed = new Set((this.state?.workspaces??[]).map(w=>w.id))
     const spaces = scope ? (allowed.has(scope)?[scope]:[]) : audience==='relay' ? [] : [...allowed]
     if(!spaces.length) return {tickets:[],chat:[],tasks:[],approvals:[],memory:this.mem.project(''),relayRunning}
-    const filter=' WHERE workspace IN ('+spaces.map(()=>'?').join(',')+')'
-    const tickets=db.all<Ticket>(ticketQuery+filter+" ORDER BY live DESC, (coalesce(status_override,fact) IN ('Done','Interrupted')),updated DESC LIMIT 128",...spaces)
-      .map(t=>({...t,pinned:!!t.pinned,summary:clean(t.summary,300)}))
+    const filter=workspaceFilter(spaces)
+    // The original sort is cheaper for a single page. Probe only the first
+    // extra index entry, without counting every ticket in the workspace.
+    const overPage=spaces.length===1 && db.one('SELECT 1 FROM tickets WHERE workspace=? LIMIT 1 OFFSET '+ticketLimit,spaces[0])
+    const rows=overPage ? db.all<Ticket>(workspaceTickets,spaces[0],spaces[0])
+      : db.all<Ticket>(ticketQuery+filter+` ORDER BY ${ticketRank} LIMIT ${ticketLimit}`,...spaces)
+    const tickets=rows.map(t=>({...t,pinned:!!t.pinned,summary:clean(t.summary,300)}))
     const chief=audience==='desktop'?this.state?.chiefScope:undefined
     const allSpaces=[...allowed]
-    const inbox=chief===undefined?spaces:chief?[chief]:allSpaces
-    const inboxFilter=' WHERE workspace IN ('+inbox.map(()=>'?').join(',')+')'
-    const approvals=db.all<Approval>('SELECT id,workspace,target,incarnation,digest,revision,text,expires FROM approvals'+inboxFilter+
-      " AND state='Pending' ORDER BY expires LIMIT 24",...inbox)
-    const tasks=db.all<Task>('SELECT id,workspace,target,sender,substr(text,1,500) AS text,state,substr(result,1,500) AS result,expires FROM tasks'+inboxFilter+
-      ' ORDER BY ('+activeTasks+') DESC,created DESC LIMIT 40',...inbox)
+    // Chief scopes approvals, tasks and activity together. Tickets and chat
+    // remain on the requested board, and Relay never inherits Chief's scope.
+    const detailSpaces=chief===undefined?spaces:chief?[chief]:allSpaces
+    const detailFilter=detailSpaces===spaces?filter:workspaceFilter(detailSpaces)
+    const approvals=db.all<Approval>('SELECT id,workspace,target,incarnation,digest,revision,text,expires FROM approvals'+detailFilter+
+      " AND state='Pending' ORDER BY expires LIMIT 24",...detailSpaces)
+    const tasks=db.all<Task>('SELECT id,workspace,target,sender,substr(text,1,500) AS text,state,substr(result,1,500) AS result,expires FROM tasks'+detailFilter+
+      ' ORDER BY ('+activeTasks+') DESC,created DESC LIMIT 40',...detailSpaces)
     const chat = db.all<Chat>('SELECT id,workspace,role,text FROM chat'+filter+' ORDER BY rowid DESC LIMIT 32',...spaces).reverse()
     const memOverride = audience === 'desktop' && this.state?.memoryWorkspace && allowed.has(this.state.memoryWorkspace)
       ? this.state.memoryWorkspace : undefined
@@ -156,17 +203,19 @@ export class Store {
       board.inbox={workspace:ws.id,policy:ws.cooperationId,pending:Number(totals?.pending),claimed:Number(totals?.claimed)}
     }
     if(audience==='desktop' && !compact) {
-      Object.assign(board,this.activity.recent(chief===''?allSpaces:chief?[chief]:spaces,this.time()))
+      Object.assign(board,this.activity.recent(detailSpaces,this.time()))
       if(chief!==undefined) {
         board.chiefScope=chief
         const counts=new Map<string,FleetCounts>(allSpaces.map(workspace=>[workspace,{workspace,openTickets:0,activeTasks:0,pendingApprovals:0}]))
-        const filter=' WHERE workspace IN ('+allSpaces.map(()=>'?').join(',')+') AND '
-        for (const [table,key,where] of [
-          ['tickets','openTickets',"coalesce(status_override,fact) NOT IN ('Done','Interrupted')"],
+        const filter=workspaceFilter(allSpaces)+' AND '
+        // Group ticket counts by the two indexed live ranges, then add
+        // them per workspace. Closed history never enters the count.
+        for (const [table,key,where,group='workspace'] of [
+          ['tickets','openTickets','live IN (0,1) AND '+openTickets,'live,workspace'],
           ['tasks','activeTasks',activeTasks],['approvals','pendingApprovals',"state='Pending'"]
         ] as const) {
-          const rows=db.all<{workspace:string;n:number}>('SELECT workspace,count(*) n FROM '+table+filter+where+' GROUP BY workspace',...allSpaces)
-          for(const row of rows)counts.get(row.workspace)![key]=row.n
+          const rows=db.all<{workspace:string;n:number}>('SELECT workspace,count(*) n FROM '+table+filter+where+' GROUP BY '+group,...allSpaces)
+          for(const row of rows)counts.get(row.workspace)![key]+=row.n
         }
         board.fleet=[...counts.values()]
       }
@@ -180,7 +229,6 @@ export class Store {
     const state=this.state
     requireFact(state,'resync_required')
     if(request.cut!==undefined) requireFact(u64(request.cut)<=u64(state.seq),'resync_required')
-    const now=this.time()
     const checkDeadline=()=>requireFact(Date.now()<deadline,'expired')
     if(request.type==='desktop' && request.action==='activityPage') {
       checkDeadline()
@@ -188,60 +236,66 @@ export class Store {
       const spaces=state.chiefScope?[state.chiefScope]:state.workspaces.map(w=>w.id)
       return this.activity.page(spaces,request.beforeAt,request.beforeID)
     }
+    const transact=(execute:(now:number)=>Fields,denied:(now:number)=>void)=>{
+      let admittedAt:number|undefined
+      try {
+        return this.db.transaction(()=>{
+          // The writer lock can take time. Expire grants and tasks at admission.
+          const now=this.time()
+          admittedAt=now
+          checkDeadline()
+          this.box.expire(now)
+          return execute(now)
+        },{deadline})
+      } catch(error) {
+        // A failed BEGIN or lease check never reached the request. Avoid a
+        // second lock wait. Denied requests are still logged after rollback.
+        const at=admittedAt
+        if(at!==undefined) this.db.transaction(()=>denied(at))
+        throw error
+      }
+    }
     if(request.type==='chief') {
       const targetSpace = typeof request.workspace === 'string' && request.workspace
         ? state.workspaces.find(w=>w.id===request.workspace)
         : undefined
-      try {
-        return this.db.transaction(()=>{
-          checkDeadline()
-          this.box.expire(now)
-          return this.chiefHandle(state,targetSpace,request,now)
-        })
-      } catch(error) {
-        this.db.transaction(()=>this.db.audit(now,targetSpace?.id ?? state.current,'chief.denied',hash(request.method)))
-        throw error
-      }
+      return transact(
+        now=>this.chiefHandle(state,targetSpace,request,now),
+        now=>this.db.audit(now,targetSpace?.id ?? state.current,'chief.denied',hash(request.method))
+      )
     }
     const workspace=state.workspaces.find(w=>w.id===request.workspace)
     requireFact(workspace,'unknown_workspace')
-    try {
-      return this.db.transaction(()=>{
-        checkDeadline()
-        this.box.expire(now)
-        const type=request.type
-        if((type==='agent'||type==='cli') && request.policy!==undefined)
-          requireFact(workspace.cooperate && workspace.cooperationId===request.policy,'revoked')
-        if(type==='agent') {
-          if(memoryMethods.has(String(request.method))) return this.paneMemory(workspace,request,now,true)
-          return this.box.handle(workspace,request,now)
-        }
-        if(type==='cli') return this.paneMemory(workspace,request,now,false)
-        if(type==='audit') {
-          requireFact(workspace.disclose && request.event==='provider.request' && typeof request.digest==='string' &&
-            /^[0-9a-f]{64}$/.test(request.digest),'local_only')
-          this.db.audit(now,workspace.id,request.event,request.digest)
-          return {ok:true}
-        }
-        if(type==='provider') return this.enrich(workspace,request,now)
-        requireFact(type==='desktop'||type==='phone','unsupported')
-        if(type==='phone') requireFact(['askChief','resolve','moveTicket','resetTicket','delegate','memoryNote'].includes(String(request.action)),'not_allowed')
-        const execute=()=>this.execute(workspace,request,now)
-        if(['askChief','createTicket','memoryNote'].includes(String(request.action)) ||
-           (request.action==='memoryEdit' && request.nonce!==undefined)) {
-          requireFact(isID(request.nonce),'missing_nonce')
-          const key=hash(workspace.id,request.type,request.nonce)
-          const context=request.action==='memoryEdit'
-            ? [request.action,request.text,request.seq,request.level,request.lo,request.revision]
-            : [request.action,request.text]
-          return this.db.once(key,context,execute,now)
-        }
-        return execute()
-      })
-    } catch(error) {
-      this.db.transaction(()=>this.db.audit(now,workspace.id,'request.denied',hash(request.type,request.action,request.method)))
-      throw error
-    }
+    return transact(now=>{
+      const type=request.type
+      if((type==='agent'||type==='cli') && request.policy!==undefined)
+        requireFact(workspace.cooperate && workspace.cooperationId===request.policy,'revoked')
+      if(type==='agent') {
+        if(memoryMethods.has(String(request.method))) return this.paneMemory(workspace,request,now,true)
+        return this.box.handle(workspace,request,now)
+      }
+      if(type==='cli') return this.paneMemory(workspace,request,now,false)
+      if(type==='audit') {
+        requireFact(workspace.disclose && request.event==='provider.request' && typeof request.digest==='string' &&
+          /^[0-9a-f]{64}$/.test(request.digest),'local_only')
+        this.db.audit(now,workspace.id,request.event,request.digest)
+        return {ok:true}
+      }
+      if(type==='provider') return this.enrich(workspace,request,now)
+      requireFact(type==='desktop'||type==='phone','unsupported')
+      if(type==='phone') requireFact(['askChief','resolve','moveTicket','resetTicket','delegate','memoryNote'].includes(String(request.action)),'not_allowed')
+      const execute=()=>this.execute(workspace,request,now)
+      if(['askChief','createTicket','memoryNote'].includes(String(request.action)) ||
+         (request.action==='memoryEdit' && request.nonce!==undefined)) {
+        requireFact(isID(request.nonce),'missing_nonce')
+        const key=hash(workspace.id,request.type,request.nonce)
+        const context=request.action==='memoryEdit'
+          ? [request.action,request.text,request.seq,request.level,request.lo,request.revision]
+          : [request.action,request.text]
+        return this.db.once(key,context,execute,now)
+      }
+      return execute()
+    },now=>this.db.audit(now,workspace.id,'request.denied',hash(request.type,request.action,request.method)))
   }
   private chiefHandle(state:Snapshot,w:Workspace|undefined,r:Fields,now:number):Fields {
     const args = record(r.args)
@@ -285,7 +339,15 @@ export class Store {
       case 'memory_recall': {
         const target = resolveWorkspace()
         const q = message(args.query, QUERY_LIMIT * 2)
-        return { workspace:target.id, name:target.name, ...this.mem.recall(memoryKey(target), q, 16) }
+        const limit = args.limit !== undefined && args.limit !== '' ? Number(args.limit) : 24
+        const offset = args.offset !== undefined && args.offset !== '' ? Number(args.offset) : 0
+        requireFact(Number.isInteger(limit) && limit >= 1 && limit <= 48, 'bad_range')
+        requireFact(Number.isInteger(offset) && offset >= 0 && offset <= 100_000, 'bad_range')
+        return { workspace:target.id, name:target.name, ...this.mem.recall(memoryKey(target), q, limit, offset) }
+      }
+      case 'memory_export': {
+        const target = resolveWorkspace()
+        return { ...this.mem.exportLog(memoryKey(target), parseExportOptions(args)), workspace:target.id, name:target.name }
       }
       case 'memory_note': {
         requireFact(r.guardrail !== 'observe', 'guardrail_observe_only')
@@ -321,7 +383,15 @@ export class Store {
       case 'memory_zoom': return { ...this.mem.zoom(key, args.level, args.lo) }
       case 'memory_recall': {
         const q = message(args.query, QUERY_LIMIT * 2)
-        return { ...this.mem.recall(key, q, 16) }
+        const limit = args.limit !== undefined && args.limit !== '' ? Number(args.limit) : 24
+        const offset = args.offset !== undefined && args.offset !== '' ? Number(args.offset) : 0
+        requireFact(Number.isInteger(limit) && limit >= 1 && limit <= 48, 'bad_range')
+        requireFact(Number.isInteger(offset) && offset >= 0 && offset <= 100_000, 'bad_range')
+        return { ...this.mem.recall(key, q, limit, offset) }
+      }
+      case 'memory_export': {
+        requireFact(!asAgent, 'unsupported_method')
+        return { ...this.mem.exportLog(key, parseExportOptions(args)), workspace:w.id, name:w.name }
       }
       case 'memory_note': {
         this.mem.checkAgentRate(key, pane.id, now)
@@ -494,10 +564,15 @@ export class Store {
       }
       case 'memoryRefine': {
         requireFact(r.type==='desktop','not_allowed')
-        const raw = clean(typeof r.text === 'string' ? r.text : '', LEAF_LIMIT)
         const surface = typeof r.target === 'string' ? r.target : ''
         const dedupe = typeof r.digest === 'string' ? r.digest : ''
-        if (!raw || !surface || !dedupe) return {ok:true, refined:false}
+        if (!surface || !dedupe) return {ok:true, refined:false}
+        if (r.drop === true || (typeof r.text === 'string' && r.text.trim() === '')) {
+          const res = this.mem.dropCapturedLeaf(memSpace, r.seq, dedupe, surface, now)
+          return {ok:true, refined:false, ...res}
+        }
+        const raw = clean(typeof r.text === 'string' ? r.text : '', LEAF_LIMIT)
+        if (!raw) return {ok:true, refined:false}
         const pane = w.panes.find(p => p.id === surface)
         const label = pane ? clean(pane.alias || pane.sessionTitle || pane.agent, 32) : ''
         const prefixed = label && !raw.toLowerCase().startsWith(label.toLowerCase() + ':')

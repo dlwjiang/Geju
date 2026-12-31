@@ -1,0 +1,1746 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="Compare twenty-four app icon concepts for Geju, a macOS workspace for parallel agents.">
+<title>Wink · Geju icon studies</title>
+<link rel="icon" id="favicon" type="image/svg+xml">
+<style>
+* { box-sizing:border-box }
+:root {
+  color-scheme:light;
+  --paper:#fdfcf9;
+  --side:#f4f2ec;
+  --ink:#232525;
+  --text:#484a45;
+  --mute:#71716a;
+  --muted:#83848c;
+  --rule:#e5e3dc;
+  --wash:#efeee8;
+  --hover:#e9e7df;
+  --solid:white;
+  --pick:#d14027;
+  --favorite:#cc3c27;
+  --left:clamp(26px,3.4vw,66px);
+  --right:clamp(24px,2.25vw,42px);
+  --bar:76px;
+  --aside:clamp(350px,29.3vw,460px);
+  --mono:'SF Mono',SFMono-Regular,ui-monospace,Menlo,monospace;
+  --ease:cubic-bezier(.22,.77,.26,1);
+  font:15px/1.4 -apple-system,BlinkMacSystemFont,'SF Pro Display','Helvetica Neue',Arial,sans-serif;
+  font-synthesis:none;
+  -webkit-font-smoothing:antialiased;
+}
+:root[data-theme=dark] {
+  color-scheme:dark;
+  --paper:#1d1e1c;
+  --side:#242623;
+  --ink:#f6f6f7;
+  --text:#c2c2c9;
+  --mute:#acacb6;
+  --muted:#9999a5;
+  --rule:#3c3f39;
+  --wash:#30312c;
+  --hover:#37373d;
+  --solid:#222226;
+  --pick:#f7835b;
+  --favorite:#ff7a88;
+}
+body,h1,h2,p { margin:0 }
+body { background:var(--paper); color:var(--ink); min-width:280px }
+button { color:inherit; font:inherit; background:none; border:0; padding:0; cursor:pointer; letter-spacing:inherit; -webkit-tap-highlight-color:transparent; touch-action:manipulation }
+button,.control,.thumb { transition:background .16s, border-color .16s, box-shadow .16s, color .16s,transform .2s var(--ease) }
+button:focus-visible, a:focus-visible { outline:3px solid var(--pick); outline-offset:3px }
+button:active:not(:disabled) { transform:scale(.97) }
+button:disabled { opacity:.36; cursor:default }
+[hidden] { display:none !important }
+img { -webkit-user-drag:none; user-select:none; display:block }
+svg { display:block; flex-shrink:0 }
+.i { width:19px; height:19px; fill:none; stroke:currentColor; stroke-linejoin:round; stroke-linecap:round; stroke-width:1.8 }
+.visually-hidden { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden; white-space:nowrap }
+.app-icon { display:block; flex:none; height:auto; width:100%; aspect-ratio:1; object-fit:fill; border-radius:22.66% }
+
+[data-theme=dark] .thumb { box-shadow:0 0 0 1px #ffffff1f }
+.current { display:block; flex:none; width:36px; height:36px; border-radius:23%;  }
+.mainbar {
+  height:var(--bar); position:sticky; inset-block-start:0; z-index:3; padding:0 var(--right) 0 var(--left);
+  border-bottom:1px solid var(--rule); background:var(--paper); display:flex; gap:22px; align-items:center; justify-content:space-between;
+}
+.brand,.actions,.control,.family,.layouts,.subhead,.browse,.detail-name,.detail-buttons,.keyline,.wallpapers,.hint,.title-line,.empty,.favorite-count { display:flex; align-items:center }
+.brand { gap:12px; letter-spacing:-.8px; font-weight:650; font-size:22px; line-height:1; white-space:nowrap }
+.brand h1 { font-size:19px; color:var(--text); font-weight:500; letter-spacing:-.52px }
+.slash { height:20px; transform:rotate(19deg); width:1px; background:color-mix(in srgb,var(--rule) 85%,var(--ink)); margin-inline:5px }
+.actions { gap:10px }
+.control { height:38px; border-radius:10px; padding-inline:15px; gap:8px; justify-content:center; font-size:14px; font-weight:550; letter-spacing:-.18px; white-space:nowrap }
+.control .i { width:17px; height:17px }
+.outline { border:1px solid var(--rule); background:var(--paper); box-shadow:0 1px 2px #00000005 }
+.outline:hover { background:var(--wash) }
+.primary,.primary:disabled { color:var(--paper); background:var(--ink); border:1px solid transparent; box-shadow:0 2px 3px #0001 }
+.primary:hover:not(:disabled) { background:color-mix(in srgb,var(--ink) 84%,var(--paper)) }
+.round { border-radius:50%; display:inline-grid; place-items:center; width:36px; height:36px; color:var(--text); flex:none }
+.round:hover:not(:disabled) { color:var(--ink); background:var(--hover) }
+#theme { margin-right:5px }
+.favorite-count { background:var(--wash); color:var(--text); font-weight:600; min-width:20px; height:20px; justify-content:center; padding:0 5px; border-radius:6px; font-size:12px; font-variant-numeric:tabular-nums }
+#saved-toggle { padding:0 11px 0 14px; gap:8px }
+#saved-toggle[aria-pressed=true] { box-shadow:inset 0 0 0 1px var(--ink); border-color:var(--ink) }
+#saved-toggle.has-saved .i,[aria-pressed=true].save .i { fill:var(--favorite); color:var(--favorite) }
+#saved-toggle.has-saved .favorite-count { color:var(--favorite); background:color-mix(in srgb,var(--favorite) 10%,var(--solid)) }
+.workspace { display:grid; grid-template-columns:minmax(0,1fr) var(--aside) }
+.collection { min-width:0; display:flex; flex-direction:column; min-height:calc(100svh - var(--bar)); padding:0 var(--left) }
+.browse { position:sticky; top:var(--bar); background:var(--paper); z-index:2; padding:31px 0 25px; justify-content:space-between; gap:14px }
+.family { gap:4px; flex-wrap:wrap }
+.family button { flex:none; font-size:14px; line-height:34px; padding-inline:13px; color:var(--text); font-weight:500; letter-spacing:-.12px; border-radius:9px; white-space:nowrap }
+.family button span { margin-left:5px; font-size:12px; color:var(--mute); font-variant-numeric:tabular-nums }
+.family button:hover:not(:disabled) { background:var(--wash); color:var(--ink) }
+.family button[aria-pressed=true],.family button[aria-pressed=true]:hover:not(:disabled) { background:var(--ink); color:var(--paper) }
+.family button[aria-pressed=true] span { color:var(--paper); opacity:.7 }
+.layouts { border-radius:10px; padding:3px; background:var(--wash); gap:2px; flex:none }
+.layouts button { border-radius:7px; padding:7px 9px; color:var(--mute) }
+.layouts button:hover { color:var(--ink) }
+.layouts button[aria-pressed=true] { color:var(--ink); background:var(--solid); box-shadow:0 1px 3px #0002,0 0 0 1px #00000005 }
+.layouts .i { width:16px; height:16px; stroke-width:1.75 }
+.grid {
+  --cols:6;
+  --unit:min(11.35vw,calc((100svh - var(--bar) - 175px) / 4));
+  --size:clamp(80px,min(7.3vw,calc(var(--unit) - 57px)),148px);
+  --row:clamp(137px,var(--unit),220px);
+  width:100%; display:grid; grid-template-columns:repeat(var(--cols),minmax(0,1fr));
+  grid-auto-rows:var(--row); align-items:center; align-content:start;
+  padding:4px 0 18px; margin:0 auto; max-width:1340px;
+}
+.grid[data-view=large] { --cols:4; --size:clamp(122px,10.8vw,202px); --row:calc(var(--size) + 67px) }
+.item { min-width:0; position:relative; margin-inline:auto; display:flex; align-items:center; flex-direction:column; width:100%; scroll-margin-top:calc(var(--bar) + 104px); scroll-margin-bottom:16px }
+.select { max-width:100%; display:flex; align-items:center; flex-direction:column; gap:16px; border-radius:12px; font-size:14px; line-height:1.18; font-weight:500; letter-spacing:-.22px; color:var(--text) }
+.select:focus-visible { outline:none }
+.thumb { display:block; position:relative; width:min(var(--size),100%); flex-shrink:0; border-radius:22.66% }
+.thumb:before { content:''; position:absolute; inset:-7px; border:2px solid transparent; border-radius:calc(22.66% + 4px); pointer-events:none }
+.item[aria-current=true] .thumb:before { border-color:var(--pick) }
+.item[aria-current=true] .select { color:var(--ink); font-weight:620 }
+.select:focus-visible .thumb:before { border-color:var(--ink); outline-offset:2px; outline:2px solid var(--paper) }
+.item-label { display:block; max-width:100%; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; padding:0 2px 1px }
+.size-compare { display:none }
+.mini-save {
+  position:absolute; top:-9px; right:calc((100% - var(--size)) / 2 - 10px); z-index:1; height:27px; width:27px;
+  color:var(--mute); border-radius:50%; display:grid; place-items:center; opacity:0; background:var(--solid);
+  box-shadow:0 0 0 1px #00000009,0 1px 3px #0002,0 3px 7px #0001; transition:opacity .18s, transform .18s;
+}
+.mini-save .i { width:15px; height:15px }
+.mini-save[aria-pressed=true],.mini-save:focus-visible { opacity:1 }
+.mini-save[aria-pressed=true] .i { stroke-width:1 }
+.mini-save:hover,.save:hover:not(:disabled) .i { color:var(--favorite) }
+@media (hover:hover) and (pointer:fine) {
+  .item:hover .mini-save { opacity:1 }
+  .item:hover .thumb,.select:focus-visible .thumb { transform:translateY(-3px) }
+  .item:hover .select { color:var(--ink) }
+
+}
+.grid[data-view=sizes] { --cols:2; --size:64px; --row:100px; column-gap:24px; padding-top:0 }
+.grid[data-view=sizes] .item { border-bottom:1px solid var(--rule); padding:6px 0; height:100%; justify-content:center }
+.grid[data-view=sizes] .select { flex-direction:row; width:100%; padding-right:38px; gap:15px; font-size:14px }
+.grid[data-view=sizes] .thumb { margin:0 5px 0 7px }
+.grid[data-view=sizes] .item-label { flex:1; text-align:left }
+.grid[data-view=sizes] .size-compare { display:flex; gap:22px; align-items:center; justify-content:end }
+.grid[data-view=sizes] .mini-save { box-shadow:none; top:calc(50% - 14px); right:0; background:none; opacity:1 }
+.grid[data-view=sizes] .mini-save .i { width:17px; height:17px }
+.grid[data-view=sizes] .thumb:before { inset:-5px; border-radius:calc(22.66% + 3px) }
+.hint { padding:17px 0 22px; gap:18px; font-size:12px; color:var(--mute); margin-top:auto; justify-content:center; line-height:1.3 }
+.hint>span { display:inline-flex; gap:4px; align-items:center }
+kbd { border:1px solid var(--rule); background:var(--side); border-radius:5px; min-width:19px; height:19px; display:inline-grid; place-items:center; padding-inline:4px; font:11px var(--mono); color:var(--mute) }
+.hint kbd:last-of-type { margin-right:3px }
+.workspace:has(#empty:not([hidden])) { grid-template-columns:1fr }
+.workspace:has(#empty:not([hidden])) .inspector { display:none }
+.empty { flex-direction:column; gap:12px; align-self:center; margin:auto; text-align:center; color:var(--mute); font-size:14px; min-height:310px; justify-content:center }
+.empty .i { width:34px; height:34px; color:var(--favorite); stroke-width:1.4 }
+.empty h2 { color:var(--ink); font-size:23px; font-weight:600; letter-spacing:-.7px }
+.empty .control { margin-top:10px }
+
+/* The inspector stays in view as the collection scrolls. */
+.inspector {
+  position:sticky; top:var(--bar); height:calc(100svh - var(--bar)); align-self:start;
+  overflow-y:auto; overscroll-behavior:contain; background:var(--side);
+  border-left:1px solid var(--rule); scrollbar-width:thin; scrollbar-color:var(--rule) transparent;
+}
+.details {
+  --space:clamp(10px,3.55svh - 16px,25px);
+  --hero:clamp(125px,min(15.4vw,42svh - 191px),232px);
+  display:flex; flex-direction:column; padding:0 var(--right) clamp(12px,4.5svh - 17px,32px); min-height:100%;
+}
+.art {
+  position:relative; isolation:isolate; display:flex; flex-direction:column;
+  margin:0 calc(-1 * var(--right)); padding:0 var(--right); flex:auto;
+}
+
+.subhead { position:relative; justify-content:space-between; margin-top:clamp(14px,2.2svh,26px); min-height:32px }
+.position { color:var(--mute); font:12px var(--mono); font-weight:450; letter-spacing:.4px; font-variant-numeric:tabular-nums }
+.position strong { color:var(--ink); font-weight:550 }
+.detail-buttons { margin-right:-5px; gap:6px }
+.detail-buttons .i { width:16px; height:16px }
+.detail-buttons button { width:32px; height:32px }
+.detail-buttons .round { background:var(--side); border:1px solid var(--rule); color:var(--text) }
+.detail-buttons .round:hover:not(:disabled) { background:var(--solid); border-color:var(--muted) }
+.detail-buttons .close { display:none }
+.presentation { display:flex; align-items:center; justify-content:center; flex:auto; padding:10px 0 clamp(16px,6svh - 31px,37px) }
+.hero { width:var(--hero); position:relative; cursor:zoom-in; border-radius:22.66%; transition:transform .32s var(--ease) }
+.hero:hover { transform:scale(1.028) }
+
+[data-theme=dark] .hero { outline:1px solid #ffffff19 }
+@keyframes rise { from { opacity:.55; transform:translateY(4px) scale(.96) } }
+#hero-img.enter { animation:rise .18s var(--ease) }
+.detail-name { justify-content:space-between; margin-right:-5px; gap:10px }
+.title-line { gap:11px; flex-wrap:wrap }
+.detail-name h2 { letter-spacing:-1.1px; line-height:1.17; font-weight:640; font-size:clamp(24px,1.92vw,30px) }
+#group { font-size:12px; font-weight:530; padding:3px 9px; border-radius:20px; background:var(--rule); color:var(--text) }
+#favorite .i { width:22px; height:22px; stroke-width:1.7 }
+#story { margin:9px 0 0; font-size:14px; line-height:1.45; letter-spacing:-.08px; color:var(--text); min-height:3em; text-wrap:pretty }
+.scale {
+  display:grid; grid-template-columns: minmax(76px,1fr) repeat(2,minmax(33px,.6fr)) 70px;
+  align-items:center; column-gap:clamp(6px,1vw,22px); border-block:1px solid var(--rule);
+  margin:var(--space) 0; padding:clamp(11px,1.6vh,18px) 0;
+}
+.paired,.comparison-labels { display:grid; grid-template-rows:64px 64px 16px; row-gap:9px; align-items:center; justify-items:center }
+.paired>span { color:var(--mute); font:11px/1.2 var(--mono); white-space:nowrap }
+.paired button { display:grid; place-items:center; width:100%; height:100%; border-radius:9px }
+.paired button:hover { background:var(--rule) }
+.comparison-labels { justify-items:start; font-size:13px; color:var(--mute); font-weight:500 }
+#current-name { color:var(--ink); font-weight:600; letter-spacing:-.15px }
+.keyline { justify-content:space-between; align-items:center; margin:0 0 11px; font-size:14px; font-weight:570; letter-spacing:-.14px }
+.wallpapers { gap:6px; margin-right:-2px }
+.wallpapers button { width:23px; height:23px; padding:3px; border-radius:50%; border:1.5px solid transparent }
+.wallpapers button:before { content:''; display:block; width:100%; height:100%; border-radius:50%; background:linear-gradient(145deg,var(--hi),var(--mid) 58%,var(--base)); box-shadow:inset 0 0 0 1px #00000012 }
+.wallpapers button[aria-pressed=true] { border-color:var(--ink) }
+.wallpapers button:hover { transform:scale(1.1) }
+[data-wall=dusk] { --hi:#ffdb93; --mid:#f57c69; --base:#8a5085; --ridge:#a1315d; --valley:#372057; --shadow:#180e3c; --wave:#f6b28d }
+[data-wall=tide] { --hi:#b0f1ff; --mid:#41aae0; --base:#2154a0; --ridge:#2550a9; --valley:#092870; --shadow:#041541; --wave:#5ae7e1 }
+[data-wall=slate] { --hi:#b3b4c7; --mid:#606375; --base:#2f3145; --ridge:#373948; --valley:#1a1c24; --shadow:#0f0e17; --wave:#9fa5b5 }
+.desktop {
+  position:relative; isolation:isolate; width:100%; display:grid; place-items:center;
+  background:linear-gradient(170deg,var(--hi),var(--mid) 38%,var(--base) 79%);
+  height:clamp(90px,13.1svh,144px); border-radius:16px; overflow:hidden;
+}
+.sky { position:absolute; width:100%; height:100%; inset:0; z-index:-1 }
+.dock {
+  display:flex; justify-content:space-between; align-items:center; position:relative; margin-top:3%;
+  width:90%; max-width:332px; padding:3% 3.6% 4.8%; border-radius:8% / 29%;
+  background:linear-gradient(105deg,#ffffff3f,#ffffff24); border:1px solid #ffffff4f;
+  backdrop-filter:blur(15px) saturate(1.35); -webkit-backdrop-filter:blur(15px) saturate(1.35);
+  box-shadow:0 0 0 .5px #17102433,0 7px 19px #150d2626,inset 0 0 1px #fff9;
+}
+.dock>* { width:16.55%; aspect-ratio:1; border-radius:22.66%; box-shadow:0 1px 1px #1112,0 2px 4px #1113 }
+.dock:after { position:absolute; content:''; background:#fff; width:4px; height:4px; bottom:6%; left:calc(50% - 2px); border-radius:50%; opacity:.95 }
+.exports { display:flex; align-items:center; gap:10px; margin-top:var(--space) }
+.exports .control { height:44px; gap:8px; border-radius:10px; font-weight:550 }
+#vector { width:33%; border-color:color-mix(in srgb,var(--ink) 13%,var(--paper)) }
+#download { flex:1; min-width:0; padding-inline:7px }
+#download .i { width:18px; height:18px }
+#download .resolution { opacity:.62; font-variant-numeric:tabular-nums; font-size:12px; font-weight:450; margin-left:3px }
+#toast { position:fixed; z-index:20; bottom:21px; left:50%; background:var(--ink); color:var(--paper); font-size:13px; border-radius:10px; padding:11px 17px; transform:translate(-50%,15px); opacity:0; visibility:hidden; pointer-events:none; transition:all .2s var(--ease) }
+#toast.visible { opacity:1; visibility:visible; transform:translate(-50%,0) }
+dialog { color:var(--ink); padding:0; border:none; background:none; overflow:visible; margin:auto }
+dialog::backdrop { background:#101117d9; -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px) }
+.zoom-inner { display:grid; grid-template-columns:44px min(74vw,114svh,840px) 44px; gap:clamp(7px,3vw,45px); align-items:center; color:#fff }
+#zoom-art { width:100%; display:grid;grid-template-columns:1fr 1fr;gap:clamp(20px,4vw,72px);cursor:zoom-out }
+#zoom-art>span {display:grid;justify-items:center;gap:clamp(16px,2vh,28px)}
+#zoom-art span span {color:white;font-size:clamp(16px,1.68vw,21px);font-weight:500;letter-spacing:-.36px}
+.zoom-inner .round,#zoom-close { color:white; background:#ffffff20; width:40px; height:40px }
+.zoom-inner .round:hover,#zoom-close:hover { background:#ffffff40 }
+#zoom-close { position:fixed; top:24px; right:24px }
+
+#veil { display:none }
+
+.exporter { position:relative }
+#formats { position:absolute; z-index:9; top:calc(100% + 10px); right:0; width:min(268px,86vw); background:var(--solid); border:1px solid var(--rule); border-radius:14px; padding:8px; box-shadow:0 12px 44px #181d2124; text-align:left }
+#formats p { font:12px/1.4 var(--mono); color:var(--mute); padding:7px 9px 11px; margin-bottom:4px; border-bottom:1px solid var(--rule) }
+#formats button { display:flex; align-items:center; justify-content:space-between; width:100%; border-radius:8px; padding:10px }
+#formats strong { font-size:14px; font-weight:550 }
+#formats button span { font:12px/1.3 var(--mono); color:var(--mute) }
+#formats button:hover { background:var(--wash) }
+#formats small { display:block; color:var(--mute); font-size:12px; padding:5px 9px 9px; line-height:1.4 }
+#export[aria-busy=true] { opacity:.68; cursor:progress }
+
+/* Scale the grid down first. Below tablet width the same inspector opens as a sheet. */
+@media (min-width:1800px) {
+  :root { --aside:min(30vw,530px); --bar:84px; --right:44px; --left:max(66px,calc((100vw - 1900px)/2)) }
+  .collection { padding-right:66px }
+  .family button,.select { font-size:15px }
+  .details { padding-bottom:40px }
+  .browse,.grid { width:100%; max-width:1460px; margin-inline:auto }
+}
+@media (max-height:850px) and (min-width:901px) {
+  :root { --bar:66px; --right:clamp(23px,2.05vw,36px) }
+  .browse { padding:23px 0 18px }
+  .grid { --unit:min(11.2vw,calc((100svh - var(--bar) - 151px)/4)); --row:clamp(124px,var(--unit),201px); --size:clamp(76px,min(7.2vw,calc(var(--unit) - 49px)),120px) }
+  .hint { padding:10px 0 18px }
+  #story { margin-top:6px; line-height:1.43; min-height:2.86em }
+  .exports .control { height:40px }
+}
+@media (max-width:1200px) and (min-width:901px) {
+  :root { --left:28px; --right:24px; --aside:335px }
+  .grid { --cols:5; --row:146px; --size:clamp(83px,7.95vw,98px) }
+  .grid[data-view=large] { --cols:3; --size:12vw }
+  .select { font-size:13px }
+  .family { gap:1px }
+  .family button { font-size:13px; padding-inline:9px }
+  .layouts button { padding-inline:8px }
+  .grid[data-view=sizes] { column-gap:14px }
+  .grid[data-view=sizes] .select { gap:10px; font-size:13px }
+  .grid[data-view=sizes] .size-compare { gap:13px }
+}
+@media (max-width:1060px) and (min-width:901px) {
+  :root { --left:24px; --right:21px; --aside:316px }
+  .grid { --cols:4; --row:146px; --size:90px }
+  .grid[data-view=sizes] { --cols:1 }
+  .grid[data-view=sizes] .select { gap:21px; padding-right:55px; font-size:14px }
+  .grid[data-view=sizes] .size-compare { gap:30px }
+  .family button { padding-inline:7px; font-size:12.5px }
+  .hint { gap:12px }
+  #story { font-size:13px }
+}
+@media (max-width:900px) {
+  :root { --bar:68px; --right:25px; --left:25px }
+  .workspace { display:block }
+  .mainbar { padding:0 var(--left); gap:12px }
+  .browse { padding:22px 0 20px }
+  .grid { --cols:5; --row:17.5vw; --size:11vw }
+  .grid[data-view=large] { --cols:3; --size:17vw; --row:calc(17vw + 58px) }
+  .item[aria-current=true] .thumb:before { border-color:transparent }
+  .item[aria-current=true] .select { font-weight:500; color:var(--text) }
+  .item .select:focus-visible .thumb:before { border-color:var(--pick) }
+  .hint { display:none }
+  .inspector { display:none; position:fixed; z-index:6; inset:0 0 0 auto; height:100dvh; width:min(100%,398px); box-shadow:-10px 0 68px #0002 }
+  .details { --hero:clamp(128px,20svh,195px); --space:14px; padding-bottom:max(15px,env(safe-area-inset-bottom)) }
+  .detail-buttons .close { display:inline-grid; margin-left:11px; background:var(--wash) }
+  .subhead { margin-top:16px }
+  .presentation { padding:10px 0 25px }
+  body.inspecting { overflow:hidden }
+  .inspecting .inspector { display:block; animation:open-panel .23s var(--ease) }
+  .inspecting #veil { display:block; position:fixed; inset:0; z-index:5; background:#1011166b; backdrop-filter:blur(3px) }
+  @keyframes open-panel { from { transform:translateX(25px); opacity:.65 } }
+  .grid[data-view=sizes] .size-compare { gap:16px }
+  .grid[data-view=sizes] .select { font-size:13px; gap:10px }
+  .mini-save:not([aria-pressed=true]) { visibility:hidden }
+  .grid[data-view=sizes] .mini-save { visibility:visible }
+  .layouts { margin-left:auto }
+}
+@media (max-width:740px) {
+  :root { --bar:64px; --left:18px; --right:23px }
+  .brand { font-size:20px; gap:8px }
+  .brand h1 { font-size:16px }
+  .brand .current { width:32px; height:32px }
+  .actions { gap:7px }
+  #theme { margin:0; width:32px }
+  #export { width:36px; padding-inline:0 }
+  #export span,#saved-toggle .button-label { display:none }
+  #saved-toggle { padding-inline:10px; gap:5px }
+  .control { height:36px }
+  .family { gap:1px }
+  .family button { font-size:13px; padding-inline:11px }
+  .grid { --cols:4; --row:calc(15vw + 57px); --size:15vw }
+  .grid[data-view=large] { --size:20vw; --row:calc(20vw + 57px) }
+  .grid[data-view=sizes] { --cols:1; --row:92px }
+  .grid[data-view=sizes] .size-compare { gap:22px }
+  .grid[data-view=sizes] .select { padding-right:52px; font-size:14px; gap:17px }
+  .select { font-size:13px }
+}
+@media (max-width:555px) {
+  #zoom-art{grid-template-columns:1fr;max-width:min(55vw,32svh);justify-self:center;gap:28px}
+  #zoom-art>span{gap:10px}
+  :root { --left:15px }
+  .brand { gap:7px; font-size:19px }
+  .brand h1 { font-size:15px }
+  .slash { margin:0 2px; height:16px }
+  .browse { gap:0; margin-inline:-4px; padding:17px 0 20px }
+  .layouts { display:none }
+  .family { width:100%; justify-content:space-between; gap:0; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; padding:2px 1px }
+  .family button { padding-inline:clamp(7px,1.9vw,11px); font-size:clamp(12px,3.2vw,14px); line-height:32px }
+  .family button span { margin-left:3px; font-size:11px }
+  .grid,.grid[data-view=large] { --cols:3; --row:calc(19vw + 60px); --size:19vw }
+  .grid[data-view=sizes] .select { padding-right:38px }
+  .select { gap:12px; font-size:13px }
+  .zoom-inner { grid-template-columns:34px 68vw 34px; gap:10px }
+  .zoom-inner .round { width:34px; height:34px }
+  .zoom-inner .i { width:17px }
+  #story { min-height:0 }
+  #toast { white-space:nowrap }
+}
+@media (max-width:374px) {
+  .brand h1 { font-size:14px }
+  .brand .current { width:26px; height:26px }
+  .brand { gap:5px; font-size:16px }
+  .actions { gap:4px }
+  .family button { font-size:11.5px; padding-inline:5px }
+  .family button span { display:none }
+  #saved-toggle { padding-inline:6px; gap:4px }
+
+  .select { font-size:12px }
+  .grid[data-view=sizes] .size-compare { gap:14px }
+  .grid[data-view=sizes] .select { gap:9px; font-size:13px }
+}
+@media (max-width:344px) {
+  :root { --left:10px; --right:16px }
+  .mainbar { gap:6px }
+  .brand h1 { font-size:13px }
+  .brand { gap:4px }
+  .control,#export { height:33px }
+  #export { width:33px }
+  #theme { width:27px }
+}
+@media (min-height:851px) and (max-height:899px) and (min-width:901px) {
+  .details { --space:13px; padding-bottom:16px }
+  .presentation { padding-block:8px 19px }
+}
+@media (max-height:810px) and (min-width:901px) {
+  .details { --space:10px; padding-bottom:12px }
+  .presentation { padding:6px 0 11px }
+  .subhead { margin-top:10px }
+  #story { margin-top:4px; font-size:13px }
+  .keyline { margin-bottom:6px }
+  .scale { padding-block:8px }
+  .paired,.comparison-labels { row-gap:5px }
+  .desktop { height:90px }
+}
+#press { gap:7px; padding:0 13px }
+#press[aria-pressed=true] { background:var(--wash); box-shadow:inset 0 0 0 1px var(--ink); border-color:var(--ink) }
+#press+.round { margin:0 4px }
+#press svg { width:20px }
+@media (max-width:1170px) and (min-width:901px) {
+  .family { flex-wrap:nowrap }
+  .family button { padding-inline:7px; font-size:12.5px }
+  .layouts button { padding-inline:6px }
+  .browse { gap:6px }
+}
+@media (max-width:1050px) and (min-width:901px) {
+  .family button { font-size:12px; padding-inline:6px }
+  .family button span { margin-left:3px; font-size:11px }
+  .layouts button { padding-inline:4px }
+}
+@media (max-width:899px) {
+  #press span { display:none }
+  #press { width:35px; padding:0 }
+  .family button { padding-inline:9px }
+}
+@media (max-width:800px) {
+  .family button { padding-inline:7px; font-size:13px }
+}
+@media (max-width:633px) {
+  .layouts { display:none }
+  .family { width:100%; justify-content:space-between }
+}
+@media (max-width:555px) {
+  .mainbar { gap:5px }
+  .actions { gap:5px }
+  #press+.round { margin:0 }
+  #press { border:none; box-shadow:none; width:30px; background:transparent }
+  .family button { padding-inline:clamp(5px,1.5vw,8px); font-size:clamp(11px,2.9vw,13px) }
+  .family button span { display:none }
+  .family { margin:0 1px }
+  .family button:focus-visible { outline-offset:-2px }
+}
+@media (max-width:394px) {
+  .brand { gap:5px; font-size:17px }
+  .brand .current { width:28px; height:28px }
+  .brand h1 { font-size:14px }
+  .actions { gap:3px }
+  #saved-toggle { padding-inline:6px }
+}
+@media (max-width:355px) {
+  .brand .current { display:none }
+  .brand h1 { font-size:13px }
+  .family button { letter-spacing:-.3px; font-size:11px; padding-inline:4px }
+  .family { gap:0 }
+  .mainbar { gap:4px }
+}
+@media (prefers-reduced-motion:reduce) {
+  *,*:before,*:after { transition-duration:0s!important; animation:none!important; scroll-behavior:auto!important }
+}
+
+/* The focused comparison shares the gallery's size proofs, Dock and downloads. */
+body:not(.studying) .study-only, .studying :is(.gallery-only,.collection,#press,#saved-toggle,.exporter,.art,.detail-name,#story) { display:none }
+#study-enter {
+  display:inline-flex; align-items:center; gap:4px; padding:4px 7px 4px 10px; border-radius:8px;
+  font-size:13px; font-weight:560; background:var(--paper); border:1px solid var(--rule)
+}
+#study-enter:hover { background:var(--hover) }
+#study-enter .i { width:13px; height:13px }
+#study-exit { display:flex; align-items:center; gap:9px; margin-left:-5px; color:var(--text); font-size:18px; font-weight:500; letter-spacing:-.42px }
+#study-exit:hover { color:var(--ink) }
+#study-exit .i { width:21px; height:21px }
+.studying .brand h1 { font-size:22px; font-weight:650; color:var(--ink) }
+.studying #theme { margin:0 }
+.study-main { min-height:calc(100svh - var(--bar)); display:flex; flex-direction:column; padding:0 var(--left); min-width:0 }
+#study-zoom {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:clamp(24px,6vw,116px); margin:auto;
+  width:min(100%,54vw,81svh,1060px); padding:clamp(28px,6svh,88px) 0; cursor:zoom-in;
+}
+#study-zoom>span { display:grid; justify-items:center; align-content:start; gap:clamp(15px,3svh,34px); color:var(--mute); font-size:clamp(15px,1.26vw,22px); font-weight:500; letter-spacing:-.3px }
+#study-caption { color:var(--ink); font-weight:570 }
+#study-zoom img { transition:transform .24s var(--ease) }
+#study-zoom:hover img { transform:scale(1.015) }
+.study-heading { display:flex; align-items:center; justify-content:space-between; gap:10px }
+.study-heading h2 { margin:0; font-weight:600; font-size:17px; letter-spacing:-.42px }
+.study-help { display:flex; gap:4px; align-items:center; font-size:12px; color:var(--mute) }
+.study-help kbd:nth-child(3) { margin-left:12px }
+.study-help kbd:nth-child(even) { margin-right:3px }
+.study-row { padding:clamp(17px,2.8svh,38px) 0 clamp(22px,4.8svh,74px); border-top:1px solid var(--rule) }
+.options {
+  display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:8px;
+  margin:clamp(18px,3.1svh,44px) auto 0; align-items:start; width:100%;
+}
+.options button {
+  display:flex; flex-direction:column; align-items:center; gap:14px; font-size:14px;
+  font-weight:500; color:var(--text); letter-spacing:-.12px; border-radius:9px; min-width:0
+}
+.options .thumb { width:min(73%,10svh,112px) }
+.options img { width:100%; aspect-ratio:1 }
+.options button[aria-pressed=true] { color:var(--ink); font-weight:620 }
+.options button[aria-pressed=true] .thumb:before { border-color:var(--ink) }
+@media(hover:hover) and (pointer:fine) {
+  .options button:hover .thumb { transform:translateY(-3px) }
+}
+.palette { flex:auto; padding:clamp(20px,3.8svh,48px) 0 0; display:flex; flex-direction:column }
+.palette .options {
+  grid-template-columns:repeat(3,minmax(0,1fr)); row-gap:clamp(17px,3svh,48px);
+  margin:auto 0; padding:20px 0 6px;
+}
+.palette .thumb { width:min(70%,8.3svh,94px) }
+.palette .options button { gap:11px; font-size:13px }
+.palette .thumb:before { inset:-6px }
+.studying .scale { margin-top:clamp(12px,2svh,30px) }
+@media(max-height:840px) and (min-width:901px) {
+  .palette { padding-top:15px }
+  .palette .options { row-gap:15px; padding:12px 0 4px }
+  .palette .thumb { width:min(66%,8.4svh,64px) }
+  .palette .options button { gap:8px; font-size:12px }
+  .palette .thumb:before { inset:-5px }
+  .studying .scale { margin-top:10px }
+}
+@media(max-width:1080px) {
+  .study-row .options button { font-size:13px }
+  .study-row .options .thumb { width:min(77%,90px) }
+}
+@media(max-width:900px) {
+  .study-main { min-height:auto; padding:0 max(var(--left),5vw) }
+  #study-zoom { width:min(100%,72vw,60svh); gap:7vw; padding-block:clamp(26px,5.4vw,50px) }
+  .study-row { padding-block:20px 25px }
+  .study-heading h2 { font-size:16px }
+  .study-row .options, .palette .options { margin:18px 0 0 }
+  .studying .inspector {
+    display:block; position:static; border:0; border-top:1px solid var(--rule); box-shadow:none;
+    height:auto; width:100%; overflow:visible
+  }
+  .studying .details { padding-inline:max(var(--left),5vw); display:grid; grid-template-columns:1fr 1fr; column-gap:6vw; align-items:center }
+  .palette { grid-column:1/-1; padding-top:20px }
+  .palette .options { grid-template-columns:repeat(6,minmax(0,1fr)); padding:0 0 20px }
+  .palette .thumb { width:min(77%,88px) }
+  .studying .scale { grid-row:2/5; margin:0; border:0 }
+  .studying .desktop { height:105px }
+  .studying .keyline,.studying .desktop,.studying .exports { grid-column:2 }
+}
+@media(max-width:695px) {
+  .studying .details { display:flex; align-items:stretch; max-width:530px; margin:auto }
+  .study-main { max-width:530px; margin:auto }
+  .palette .options { grid-template-columns:repeat(3,1fr); row-gap:17px; margin-top:15px; padding-bottom:18px }
+  .options .thumb:before { inset:-5px }
+  .palette .thumb { width:clamp(50px,14vw,67px) }
+  .palette .options button { font-size:12px; gap:8px }
+  .studying .scale { margin-bottom:14px; border-block:1px solid var(--rule); padding-block:10px }
+  .study-row .options { gap:4px }
+  .study-row .options button { font-size:11px; gap:9px }
+  .studying .brand h1 { font-size:18px }
+  #study-exit { font-size:15px; gap:2px }
+  .studying .mainbar { gap:4px }
+  #study-apply { padding-inline:11px; font-size:13px }
+  .study-help { display:none }
+  #study-zoom { width:min(100%,80vw) }
+  #study-zoom>span { gap:11px; font-size:14px }
+  .study-row { padding-block:14px 18px }
+  .palette { padding-top:14px }
+}
+@media(max-width:433px) {
+  #study-exit span { display:none }
+  #study-exit { width:32px; justify-content:center }
+  .studying .brand .slash { display:none }
+  #study-zoom { width:100%; gap:5vw }
+  #study-zoom>span { font-size:13px }
+  .study-row .options .thumb { width:78% }
+}
+@media(max-width:355px) {
+  .study-row .options button { font-size:10px }
+  .palette .options button { font-size:11px }
+  .studying .details { padding-inline:12px }
+  .studying .actions { gap:2px }
+  .studying .brand h1 { font-size:16px }
+  #study-apply { font-size:12px; padding-inline:8px }
+}
+.item[data-key=sidebar] .item-label { display:flex; align-items:center; justify-content:center; gap:6px; overflow:visible }
+.grid[data-view=sizes] .item[data-key=sidebar] .item-label { justify-content:flex-start }
+.drawing-count { display:inline-flex; align-items:center; gap:3px; font-size:.86em; color:var(--pick); font-weight:600; letter-spacing:0 }
+.drawing-count .i { width:1.16em; height:1.16em }
+@media(max-width:374px) {
+  .item[data-key=sidebar] .item-label { gap:4px }
+  .drawing-count { gap:2px }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" class="visually-hidden" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15.5V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3.5"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20.5s-9.5-5.8-9.5-12A5.1 5.1 0 0 1 12 6a5.1 5.1 0 0 1 9.5 2.5c0 6.2-9.5 12-9.5 12Z"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.7 14.2a9.2 9.2 0 0 1-11-11 9.1 9.1 0 1 0 11 11Z"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-prev" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><g fill="currentColor" stroke="none">
+      <rect x="2" y="2" width="5" height="5" rx="1.3"/><rect x="9.5" y="2" width="5" height="5" rx="1.3"/><rect x="17" y="2" width="5" height="5" rx="1.3"/>
+      <rect x="2" y="9.5" width="5" height="5" rx="1.3"/><rect x="9.5" y="9.5" width="5" height="5" rx="1.3"/><rect x="17" y="9.5" width="5" height="5" rx="1.3"/>
+      <rect x="2" y="17" width="5" height="5" rx="1.3"/><rect x="9.5" y="17" width="5" height="5" rx="1.3"/><rect x="17" y="17" width="5" height="5" rx="1.3"/>
+    </g></symbol>
+    <symbol id="i-large" viewBox="0 0 24 24"><rect x="2.5" y="2.5" width="7.5" height="7.5" rx="1.8"/><rect x="14" y="2.5" width="7.5" height="7.5" rx="1.8"/><rect x="2.5" y="14" width="7.5" height="7.5" rx="1.8"/><rect x="14" y="14" width="7.5" height="7.5" rx="1.8"/></symbol>
+    <symbol id="i-sizes" viewBox="0 0 24 24"><rect x="2" y="3" width="12.5" height="12.5" rx="2.5"/><rect x="14.5" y="14.5" width="7.5" height="7.5" rx="1.8" fill="currentColor"/></symbol>
+  </defs>
+</svg>
+<header class="mainbar">
+  <div class="brand study-only">
+    <button id="study-exit" aria-label="Back to Wink icons"><svg class="i" aria-hidden="true"><use href="#i-prev"/></svg><span>Wink icons</span></button>
+    <span class="slash" aria-hidden="true"></span><h1>Sidebar</h1>
+  </div>
+  <div class="brand gallery-only"><img id="original" class="current" alt="Original Wink">Geju<span class="slash" aria-hidden="true"></span><h1>Wink icons</h1></div>
+  <div class="actions">
+    <button id="press" aria-label="One ink" aria-pressed="false" class="control outline" title="Compare all the icons in a single ink">
+      <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10 2A8 8 0 0 0 10 18Z" fill="currentColor"/></svg>
+      <span>One ink</span></button>
+    <button class="round" id="theme" aria-label="Switch to dark mode" title="Switch to dark mode"><svg class="i" aria-hidden="true"><use href="#i-moon"/></svg></button>
+    <button class="control primary study-only" id="study-apply" title="Save this design in the local Wink gallery">Use in gallery</button>
+    <button class="control outline" id="saved-toggle" aria-label="Show shortlist" aria-pressed="false" title="Show shortlist"><svg class="i" aria-hidden="true"><use href="#i-heart"/></svg><span class="button-label">Shortlist</span><span class="favorite-count" id="saved-count">0</span></button>
+    <div class="exporter">
+      <button class="control primary" id="export" aria-label="Export visible icons" aria-expanded="false" aria-controls="formats"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg><span>Export</span></button>
+      <div id="formats" hidden>
+        <p id="export-scope"></p>
+        <button id="sheet"><strong>Contact sheet</strong><span>PNG</span></button>
+        <button id="bundle"><strong>Icon files</strong><span>ZIP</span></button>
+        <small>Includes SVGs, PNGs at 16, 32, 64 and 1024 px, and square source files.</small>
+      </div>
+    </div>
+  </div>
+</header>
+<main class="workspace">
+  <section class="collection" aria-label="Icon collection">
+    <div class="browse">
+      <nav class="family" aria-label="Icon families">
+        <button data-filter="all" aria-pressed="true">All<span id="all-count">24</span></button>
+        <button data-filter="faces" aria-pressed="false">Faces</button>
+        <button data-filter="terminal" aria-pressed="false">Terminal</button>
+        <button data-filter="ink" aria-pressed="false">Ink</button>
+        <button data-filter="moments" aria-pressed="false">Moments</button>
+      </nav>
+      <div class="layouts" role="group" aria-label="View">
+        <button data-view="grid" aria-pressed="true" aria-label="Grid" title="Grid"><svg class="i" aria-hidden="true"><use href="#i-grid"/></svg></button>
+        <button data-view="large" aria-pressed="false" aria-label="Large grid" title="Large grid"><svg class="i" aria-hidden="true"><use href="#i-large"/></svg></button>
+        <button data-view="sizes" aria-pressed="false" aria-label="Compare 64, 32 and 16 px" title="Compare 64, 32 and 16 px"><svg class="i" aria-hidden="true"><use href="#i-sizes"/></svg></button>
+      </div>
+    </div>
+    <div class="grid" data-view="grid" id="grid"></div>
+    <div class="empty" id="empty" hidden>
+      <svg class="i" aria-hidden="true"><use href="#i-heart"/></svg>
+      <h2>Your shortlist is empty</h2>
+      <p>Use the heart on an icon to keep it here.</p>
+      <button id="reset" class="control outline">Browse all icons</button>
+    </div>
+    <div class="hint" aria-hidden="true">
+      <span><kbd>←</kbd><kbd>→</kbd> Browse</span>
+      <span><kbd>F</kbd> Shortlist</span>
+      <span><kbd>Space</kbd> Enlarge</span>
+    </div>
+    <noscript>Enable JavaScript to browse this offline gallery.</noscript>
+  </section>
+  <section class="study-only study-main" aria-label="Sidebar comparison">
+    <button id="study-zoom" title="Enlarge comparison" aria-label="Enlarge the original and selected Sidebar icons">
+      <span><img id="study-before" class="app-icon" alt="Original Sidebar"><span>Original</span></span>
+      <span><img id="study-after" class="app-icon" alt=""><span id="study-caption" aria-live="polite"></span></span>
+    </button>
+    <div class="study-row">
+      <div class="study-heading">
+        <h2>Drawing</h2>
+        <div aria-hidden="true" class="study-help"><kbd>←</kbd><kbd>→</kbd> Drawing <kbd>↑</kbd><kbd>↓</kbd> Color</div>
+      </div>
+      <div id="study-shapes" class="options" role="group" aria-label="Sidebar drawing"></div>
+    </div>
+  </section>
+  <div id="veil" aria-hidden="true"></div>
+  <aside class="inspector" id="inspector" aria-label="Icon preview">
+    <div class="details" id="details">
+      <div class="art">
+        <div class="subhead">
+          <div class="position"><strong id="index">01</strong> / <span id="total">24</span></div>
+          <div class="detail-buttons">
+            <button class="round" data-step="-1" title="Previous icon" aria-label="Previous icon"><svg class="i" aria-hidden="true"><use href="#i-prev"/></svg></button>
+            <button class="round" data-step="1" title="Next icon" aria-label="Next icon"><svg class="i" aria-hidden="true"><use href="#i-next"/></svg></button>
+            <button class="round close" id="close-panel" aria-label="Close preview"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button>
+          </div>
+        </div>
+        <div class="presentation">
+          <button class="hero" id="zoom" title="Compare with the original" aria-label="Enlarge this icon alongside the original"><img id="hero-img" class="app-icon" alt=""></button>
+        </div>
+      </div>
+      <div class="detail-name">
+        <div class="title-line" aria-live="polite" aria-atomic="true"><h2 id="name"></h2><span id="group"></span><button id="study-enter" hidden>Variations<svg class="i" aria-hidden="true"><use href="#i-next"/></svg></button></div>
+        <button id="favorite" class="save round" aria-label="Add to shortlist" aria-pressed="false" title="Add to shortlist"><svg class="i" aria-hidden="true"><use href="#i-heart"/></svg></button>
+      </div>
+      <p id="story"></p>
+      <div class="study-only palette">
+        <div class="study-heading"><h2>Color</h2></div>
+        <div id="study-colors" class="options" role="group" aria-label="Sidebar color"></div>
+      </div>
+      <div class="scale" aria-label="Comparison with the original Wink icon">
+        <div class="comparison-labels"><span id="current-name"></span><span>Original</span><span></span></div>
+        <div class="paired">
+          <button data-small="16" title="Download 16 px PNG" aria-label="Download selected icon at 16 px"><img width="16" height="16" data-px="16" alt=""></button>
+          <img data-ref width="16" height="16" data-px="16" alt="Original Wink at 16 px">
+          <span>16 px</span>
+        </div>
+        <div class="paired">
+          <button data-small="32" title="Download 32 px PNG" aria-label="Download selected icon at 32 px"><img width="32" height="32" data-px="32" alt=""></button>
+          <img data-ref width="32" height="32" data-px="32" alt="Original Wink at 32 px">
+          <span>32 px</span>
+        </div>
+        <div class="paired">
+          <button data-small="64" title="Download 64 px PNG" aria-label="Download selected icon at 64 px"><img width="64" height="64" data-px="64" alt=""></button>
+          <img data-ref width="64" height="64" data-px="64" alt="Original Wink at 64 px">
+          <span>64 px</span>
+        </div>
+      </div>
+      <div class="keyline">
+        <span>Dock preview</span>
+        <div class="wallpapers" role="group" aria-label="Wallpaper">
+          <button data-wall="dusk" aria-pressed="true" title="Sunset wallpaper" aria-label="Sunset wallpaper"></button>
+          <button data-wall="tide" aria-pressed="false" title="Ocean wallpaper" aria-label="Ocean wallpaper"></button>
+          <button data-wall="slate" aria-pressed="false" title="Graphite wallpaper" aria-label="Graphite wallpaper"></button>
+        </div>
+      </div>
+      <div id="desktop" class="desktop" data-wall="dusk" aria-label="Geju between four neighboring apps in a simulated Dock" role="img">
+  <svg class="sky" viewBox="0 0 400 160" aria-hidden="true" preserveAspectRatio="none">
+    <defs>
+      <linearGradient id="ridge" x1="0" y1="0" x2=".85" y2=".52"><stop stop-color="var(--wave)"/><stop offset=".55" stop-color="var(--mid)"/><stop offset="1" stop-color="var(--ridge)"/></linearGradient>
+      <linearGradient id="hill" x1=".82" y1="0" x2=".28" y2=".78"><stop stop-color="var(--wave)"/><stop offset=".48" stop-color="var(--ridge)"/><stop offset="1" stop-color="var(--valley)"/></linearGradient>
+      <linearGradient id="night" x1="0" y1="1" x2=".2" y2="0"><stop stop-color="var(--shadow)"/><stop offset=".68" stop-color="var(--valley)"/><stop offset="1" stop-color="var(--base)"/></linearGradient>
+    </defs>
+    <path d="M-6 41C105 123 245 40 299-5H410V170H-6Z" fill="url(#ridge)"/>
+    <path d="M-6 13C79 21 118 99 194 97S334 16 414 1V169H-6Z" fill="url(#hill)"/>
+    <path d="M-5 83C154 151 261 36 416 54L416 165H-8Z" fill="url(#night)"/>
+    <path d="M70 169C190 139 359 140 406 74V165Z" fill="var(--shadow)" opacity=".62"/>
+  </svg>
+  <div class="dock" aria-hidden="true">
+    <svg viewBox="0 0 64 64">
+      <defs><linearGradient id="mail" x2=".15" y2="1"><stop stop-color="#2766ec"/><stop offset="1" stop-color="#36d9fb"/></linearGradient></defs>
+      <rect width="64" height="64" fill="url(#mail)"/>
+      <rect x="8" y="14" width="48" height="36" rx="6" fill="#fff"/>
+      <path d="M8 17l22 17q2 1.6 4 0l22-17M8 48l17-16m31 16L39 32" fill="none" stroke="#5aacf3" stroke-width="2.2"/>
+    </svg>
+    <svg viewBox="0 0 64 64">
+      <defs><linearGradient id="notes" x2="0" y2="1"><stop stop-color="#ffdf4c"/><stop offset="1" stop-color="#ffb50e"/></linearGradient></defs>
+      <rect width="64" height="64" fill="#fffdf9"/><path d="M0 0h64v18H0z" fill="url(#notes)"/>
+      <path d="M1 23h62" stroke="#aaa4a2" stroke-width=".7" stroke-dasharray="1.8 1.5"/>
+      <path d="M0 31h64M0 41h64M0 51h64" stroke="#ccc8c3" stroke-width="1"/>
+    </svg>
+    <img class="app-icon" id="dock-icon" alt="">
+    <svg viewBox="0 0 64 64">
+      <defs><linearGradient id="console" x2="0" y2="1"><stop stop-color="#545764"/><stop offset="1" stop-color="#19191d"/></linearGradient></defs>
+      <rect width="64" height="64" fill="#bcbfc7"/><rect x="2.5" y="2.5" width="59" height="59" rx="13" fill="url(#console)" stroke="#202129"/>
+      <path d="m14 17 11 10-11 10m15 1h14" stroke="#fff" stroke-width="4.2" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+    </svg>
+    <svg viewBox="0 0 64 64">
+      <defs><linearGradient id="chat" x2="0" y2="1"><stop stop-color="#6def78"/><stop offset="1" stop-color="#0bb33b"/></linearGradient></defs>
+      <rect width="64" height="64" fill="url(#chat)"/><ellipse fill="white" cx="32" cy="30" rx="23.5" ry="19"/><path d="M19 41q2 7-4 12 9-1 16-7" fill="white"/>
+    </svg>
+  </div>
+</div>
+      <div class="exports">
+        <button class="control outline" id="vector" title="Download editable SVG"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg> SVG</button>
+        <button class="control primary" id="download" title="Download 1024 × 1024 PNG"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg> PNG <span class="resolution">1024 × 1024</span></button>
+      </div>
+    </div>
+  </aside>
+</main>
+<dialog id="lightbox" aria-labelledby="zoom-caption">
+  <button id="zoom-close" class="round" aria-label="Close enlarged preview"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button>
+  <div class="zoom-inner">
+    <button class="round" data-step="-1" aria-label="Previous icon"><svg class="i" aria-hidden="true"><use href="#i-prev"/></svg></button>
+    <button id="zoom-art" aria-label="Close enlarged preview">
+      <span><img class="app-icon" alt="" id="zoom-ref" data-ref><span id="zoom-reference">Original Wink</span></span>
+      <span><img class="app-icon" alt="" id="zoom-img"><span id="zoom-caption"></span></span>
+    </button>
+    <button class="round" data-step="1" aria-label="Next icon"><svg class="i" aria-hidden="true"><use href="#i-next"/></svg></button>
+  </div>
+
+</dialog>
+<div id="toast" role="status"></div>
+<script>
+'use strict'
+// Each drawing owns the entire 128-unit canvas. A smaller drawing may change
+// a gap, move a corner, or leave out a detail that would fill in at 16 pixels.
+const K='#191b1a', P='#fff4dd', Y='#f5b33d', R='#e94126', C='#ff7959',
+      G='#184e47', M='#b8d6c6', N='#17243a', S='#94b5cd', U='#3358b0'
+const rect=(c,x,y,w,h,r=0)=>`<rect fill="${c}" x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}"/>`
+const disk=(c,x,y,r)=>`<circle fill="${c}" cx="${x}" cy="${y}" r="${r}"/>`
+const path=(c,d)=>`<path fill="${c}" fill-rule="evenodd" d="${d}"/>`
+const line=(c,w,d,round=true)=>`<path d="${d}" stroke="${c}" stroke-width="${w}" fill="none" stroke-linecap="${round?'round':'butt'}" stroke-linejoin="${round?'round':'miter'}"/>`
+const transform=(t,drawing)=>`<g transform="${t}">${drawing}</g>`
+const mirror=art=>transform('translate(128 0) scale(-1 1)',art)
+const tilt=(a,x,y,art)=>transform(`rotate(${a} ${x} ${y})`,art)
+const place=(x,y,art)=>transform(`translate(${x} ${y})`,art)
+const eye=(c,x,y,w=10,h=22)=>rect(c,x-w/2,y-h/2,w,h,w/2)
+const prompt=(c,x,y,s=1)=>transform(`translate(${x} ${y}) scale(${s})`,line(c,8,'M-6 -10L6 0 -6 10'))
+const reference={
+  id:'original',name:'Wink',duo:'p',description:'The original from Ink studies.',colors:[Y,K,'#f87554'],
+  draw:([bg,ink,cursor],small,mono)=>
+    path(ink,'M-5 135V94Q-4 78 10 62L13 24Q13 16 20 21L45 43Q63 38 81 42L109 20Q115 16 115 24L118 62Q133 76 133 98V135Z')+
+    (small ?
+      line(bg,10,'M31 67L44 78 31 89')+eye(bg,88.5,78,13,28)+rect(mono?bg:'#ff8c65',53,95,21,8,3) :
+      line(bg,8,'M32 69L44 79 32 89')+eye(bg,88.5,79,11,26)+rect(cursor,54,94,18,6,3))
+}
+// Each palette pairs a sky and a pane with the cat, its eyes, and a light marking.
+const sidebarColors = [
+  {id:'red', name:'Vermilion', swatch:['#cde3f1',N,'#ffbf48','#e34629',P]},
+  {id:'gold',name:'Marigold',  swatch:[S,N,Y,'#f3a832',P]},
+  {id:'blue',name:'Cornflower',swatch:['#cddff5','#102038','#ffcf6c','#5281c8',P]},
+  {id:'jade',name:'Jade',      swatch:['#d0e4da','#0a3033','#ffc34c','#359b85',P]},
+  {id:'rose',name:'Rose',      swatch:['#f9dfcd','#302234','#ffc657','#db6482','#fff3e6']},
+  {id:'paper',name:'Cream',    swatch:[S,N,Y,P,P]}
+]
+
+function paw(x,y,ink,panel,tiny) {
+  const toes = tiny ? '' : line(panel,3.6,'M'+(x-30)+' '+(y+8.5)+'h10m-10 8h9')
+  return rect(ink,x-29,y,45,25,12.5)+toes
+}
+function nose(mark,x,y,w) {
+  return place(x,y,transform('scale('+w+')',path(mark,'M-5 -2Q-8 -2 -6 1L-1 6Q0 7 1 6L6 1Q8 -2 5 -2Z')))
+}
+function peekingCat([sky,ink,iris,panel,mark],small,px,winking) {
+  const face = winking
+    ? prompt(iris,56,60,small?1.03:.89)+eye(iris,94,60,small?13:11,22)+
+      rect(mark,67,75,17,small?8:6,3)
+    : eye(iris,53,60,small?13:11,22)+eye(iris,93,60,small?13:11,22)+
+      nose(iris,73,75,small?1.42:1.1)+line(sky,small?5:3.8,'M105 69L125 68M103 77L122 83')
+  return path(ink,'M28 136V59Q70 52 104 92Q127 110 130 134Z')+
+    tilt(-10,78,66,
+      path(ink,'M26 64Q28 54 39 44L40 14Q40 9 45 13L65 29Q77 27 89 30L110 16Q114 13 114 18L111 47Q124 63 117 81C102 112 17 112 26 64Z')+
+      face)+
+    rect(panel,0,0,41,128)+paw(41,91,ink,panel,px<=16)
+}
+const sidebarDrawings = [
+  {
+    id:'peek', name:'Peek',
+    draw:(colors,small,mono,px)=>peekingCat(colors,small,px,false)
+  },
+  {
+    id:'half', name:'Half',
+    draw:([sky,ink,iris,panel,mark],small,mono,px)=>
+      path(ink,'M39 136V40Q62 29 80 33L110 12Q115 9 115 15L109 52Q130 81 114 97Q110 102 101 104Q117 117 120 133Z')+
+      rect(panel,0,0,48,128)+
+      path(panel,'M90 39L108 23L104 50Z')+
+      eye(iris,74,60,small?15:13,small?27:23)+
+      path(mark,'M48 75H59Q62 75 60 78L48 89Z')+
+      line(sky,small?5.5:4.5,'M95 76L125 72M95 85L125 92')+
+      paw(48,92,ink,panel,px<=16)
+  },
+  {
+    id:'perk', name:'Perk',
+    draw:([sky,ink,iris,panel,mark],small,mono,px)=>
+      path(ink,'M27 134V53Q96 58 127 131Z')+
+      tilt(-9,78,66,
+        path(ink,'M26 64Q28 55 47 45L57 11Q58 8 61 11L74 29Q80 28 91 31L110 16Q114 13 114 18L111 47Q124 63 117 81C102 112 17 112 26 64Z')+
+        eye(iris,56,60,small?12:11,22)+eye(iris,94,60,small?13:11,22)+
+        nose(iris,75,75,small?1.42:1.1))+
+      rect(panel,0,0,41,128)+paw(41,91,ink,panel,px<=16)
+  },
+  {
+    id:'wink', name:'Wink',
+    draw:(colors,small,mono,px)=>peekingCat(colors,small,px,true)
+  },
+  {
+    id:'tux', name:'Tux',
+    draw:([sky,ink,iris,panel,mark],small,mono,px)=>
+      path(ink,'M38 132V34Q63 28 79 33L110 12Q114 10 114 16L109 53C126 74 125 91 103 102Q117 113 121 132Z')+
+      rect(panel,0,0,49,128)+
+      path(mark,'M49 72Q68 72 77 92Q83 106 69 133H49Z')+
+      eye(iris,77,61,small?14:12,small?25:22)+path(ink,'M49 70H59Q62 70 60 74L49 84Z')+
+      line(sky,small?5:4,'M95 77L125 73M95 86L125 92')+
+      rect(ink,16,90,47,24,12)+
+      (px<=16?'':line(panel,3.4,'M13 98H25M13 106H25'))
+  },
+  {
+    id:'first', name:'Original',
+    draw:([sky,ink,iris,panel],small)=>
+      rect(panel,0,0,49,128)+
+      path(ink,'M48 48Q65 33 79 33L110 14Q114 11 114 17L112 54Q133 74 132 102V135H48Z')+
+      eye(iris,78,61,small?15:13,small?30:27)+
+      rect(ink,18,87,50,27,13.5)+
+      (small?'':line(panel,3,'M22 96H30M20 104H28'))+
+      rect(panel,48,76,small?14:12,small?7:5,1)
+  },
+
+
+]
+
+function sidebarIcon(drawing, palette) {
+  return {
+    id:'sidebar',name:'Sidebar',family:'moments',duo:'ppp',
+    description:'Wink peeks around the edge of the pane, one paw over the divider.',
+    colors:palette.swatch,draw:drawing.draw
+  }
+}
+const firstSidebar = sidebarIcon(sidebarDrawings.find(d=>d.id==='first'), sidebarColors.find(c=>c.id==='paper'))
+
+const designs = [
+  {
+    id:'mask',name:'Half light',family:'faces',colors:[Y,K,P,C],duo:'pp',
+    description:'The eyes swap colors where the tuxedo marking splits the face.',
+    draw:([paper,ink,white,accent],small,mono)=>
+      path(ink,'M-4 136L-1 86L13 15L47 38L67 35L78 51L71 130L55 136Z')+
+      path(white,'M67 35L84 38L115 15L130 87V135H39C103 95 38 75 67 35Z')+
+      prompt(white,32,72,small?1.22:1)+eye(ink,95,72,small?13:11,26)+
+      rect(accent,53,92,22,small?9:7,3.5)+
+      (mono?line(ink,small?9:6,'M67 36L84 39L113 18L129 92'):'' )
+  },
+  {
+    id:'return',name:'Return',family:'terminal',colors:[Y,K],duo:'',
+    description:'Wink looks back along a tail shaped like the Return key.',
+    draw:([paper,cat],small)=>
+      path(cat,'M44 48L50 16Q51 10 56 13L76 26Q87 24 95 27L109 15Q114 12 114 20V78'+
+        (small?'Q114 101 91 101H23V83H72':'Q114 99.5 92 99.5H23V84.5H72')+
+        'Q71 79 71 73C50 73 39 65 44 48Z')+
+      line(cat,small?15:13,small?'M36 76L19 92 36 108':'M39 73L19 92 39 111')+
+      eye(paper,62,49,small?10:7,17)+eye(paper,85,49,small?10:8,17)
+  },
+  {
+    id:'watch',name:'Evening',family:'ink',colors:[P,K,R,Y],duo:'ip',
+    description:'A cat in profile, keeping an eye on the setting sun.',
+    draw:([sky,cat,sun,iris],small)=>
+      disk(sun,94,31,20)+
+      path(cat,'M-2 130V78Q0 68 10 57L15 18Q16 13 20 16L48 38L58 38L64 29Q67 25 68 30L71 44Q79 49 84 60L95 66Q98 68 95 71L91 76Q93 87 80 92L72 96Q76 111 89 130Z')+
+      (small?eye(iris,67,60,10,17):path(iris,'M54 60L74 52Q79 60 73 69Q62 68 54 60Z')+rect(cat,67,54,3.2,13,1.6))
+  },
+  {
+    id:'night',name:'Lights out',family:'faces',colors:[K,P,Y,C],duo:'ii',
+    description:'The tile itself is the cat. Two folded corners become ears.',
+    draw:([bg,ink,iris,accent],small)=>{
+      const corner=path(iris,'M15 42V17Q15 11 20 14L43 29Z')
+      return corner+mirror(corner)+prompt(ink,35,65,small?1.52:1.35)+
+        eye(ink,93,65,small?16:13,33)+rect(accent,51,89,26,small?10:8,4)
+    }
+  },
+  {
+    id:'seal',name:'House seal',family:'ink',colors:['#d73821',P],duo:'',
+    description:'The 口 in 格 grows ears. At 16 px, its two eyes merge into a single opening.',
+    draw:([paper,ink],small,mono,px)=>
+      path(ink,'M27 16L39 15L40 112L27 114Z')+
+      path(ink,'M12 34L52 33L52 45L12 46Z')+
+      path(ink,'M26 43L38 46Q30 80 10 94V75Q22 61 26 43Z')+
+      path(ink,'M39 48Q46 54 51 64L46 75Q44 68 37 61Z')+
+      path(ink,'M73 13L87 14Q73 40 58 46L53 36Q66 29 73 13Z')+
+      path(ink,'M74 19L110 20V30Q96 56 57 67L52 57Q84 47 96 31H72Z')+
+      path(ink,'M71 32Q87 48 118 53L115 65Q86 61 64 39Z')+
+      path(ink,'M59 69L73 76L94 76L109 69L111 94Q112 113 84 113Q56 114 58 95Z')+
+      (px<=16?rect(paper,68,85,31,16,2):eye(paper,74,94,small?9:7,15)+eye(paper,94,94,small?9:7,15))
+  },
+  {
+    id:'sill',name:'Windowsill',family:'moments',colors:[S,N,P,Y],duo:'pp',
+    description:'Wink sleeps on a pane divider. Only the tail crosses into the pane below.',
+    draw:([sky,cat,eyeColor,sill],small)=>
+      rect(sill,0,72,128,56)+
+      path(cat,'M9 72C11 38 34 27 65 43L78 72Z')+
+      path(cat,'M51 72V23L71 39Q80 37 89 39L109 23L111 72Z')+
+      line(eyeColor,small?7:5,'M65 57H74M89 57H98')+
+      line(cat,small?16:14,'M36 67Q32 87 46 94C57 100 64 99 68 109')
+  },
+  {
+    id:'bracket',name:'Brackets',family:'terminal',colors:[N,P,C],duo:'i',
+    description:'Geju’s brackets grow ears and leave a gap for a cursor.',
+    draw:([paper,ink,mark],small)=>{
+      const left=path(ink,'M12 108V18Q12 12 18 15L53 37L46 48L26 36V96H41V109H15Q12 109 12 108Z')
+      return left+mirror(left)+prompt(ink,46,68,small?1.14:.96)+eye(ink,83,68,small?12:10,24)+rect(mark,51,98,26,small?12:10,1.5)
+    }
+  },
+  {
+    id:'low',name:'Low profile',family:'faces',colors:[M,K,Y,C],duo:'pp',
+    description:'Wink peeks over the edge of the tile from the lower right.',
+    draw:([air,cat,eyeInk,cursor],small)=>
+      path(cat,'M-8 133Q4 72 26 60L39 29Q41 24 44 28L65 45Q82 44 91 48L117 26Q120 23 120 29L118 68Q128 83 133 120V133Z')+
+      prompt(eyeInk,63,83,small?1.2:1.04)+eye(eyeInk,104,80,small?12:10,23)+
+      rect(cursor,76,96,18,small?8:6,3)
+  },
+  {
+    id:'gate',name:'Moon gate',family:'ink',colors:[G,P,R,'#88aaa0'],duo:'pi',
+    description:'Wink watches the sun through a moon gate in a garden wall.',
+    draw:([wall,sky,sun,ridge],small,mono)=>
+      disk(sky,64,63,52)+disk(sun,83,36,13)+
+      (small||mono?'':'<defs><clipPath id="scene"><circle cx="64" cy="63" r="52"/></clipPath></defs>'+
+        '<g clip-path="url(#scene)">'+path(ridge,'M4 79Q26 56 41 56Q54 56 70 65Q87 74 125 42V100H4Z')+'</g>')+
+      path(wall,'M0 94Q28 72 73 80T132 77V134H0Z')+
+      path(wall,'M31 95Q32 79 37 71Q31 67 32 59L33 42L44 50Q49 48 54 50L65 42L66 58Q68 67 61 72Q71 84 73 96Z')+
+      line(wall,small?9:7,'M44 91Q27 88 26 75')
+  },
+  {
+    id:'squint',name:'Side eye',family:'faces',colors:[Y,K,P,R],duo:'pp',
+    description:'One eye on the next pane. The other narrowed to a dash.',
+    draw:([paper,ink,sclera,mouth],small)=>
+      path(ink,'M-5 130V85L14 12Q15 8 19 12L44 37Q67 33 89 41L111 18L130 96V135Z')+
+      line(paper,small?10:8,'M32 77L56 73')+
+      path(sclera,'M71 73Q86 49 113 65Q100 89 71 73Z')+
+      tilt(12,98,69,rect(ink,92,60,small?14:11,18,5))+
+      rect(mouth,63,94,22,small?9:6,3)
+  },
+  {
+    id:'g',name:'Coil',family:'terminal',colors:[M,G,R],duo:'i',
+    description:'A tail curls into a G around a sleeping face. The cursor finishes the letter.',
+    draw:([paper,ink,mark],small)=>
+      path(ink,'M110 42H89C77 24 42 25 32 46L47 56Q54 54 62 56L78 45L80 70C83 84 71 90 54 90Q39 90 32 83C44 105 84 110 95 80H86V63H117V70C117 99 95 118 64 118C32 118 10 95 10 64C10 31 36 10 65 10Q99 10 110 42Z')+
+      line(paper,small?7:5,'M40 71L48 71M61 71H69')+rect(mark,89,48,25,small?9:7,1)
+  },
+  {
+    id:'meet',name:'Handoff',family:'moments',colors:['#f2dcae',K,R,P],duo:'ip',
+    description:'Two agents pass a message from pane to pane, nose to nose.',
+    draw:([paper,first,second,iris],small)=>{
+      const profile='M-1 132V16L25 42L39 23L42 57L52 73L34 85V132Z'
+      const cat=(c)=>path(c,profile)+eye(iris,31,66,small?12:9,19)
+      return cat(first)+mirror(cat(second))+tilt(45,64,73,rect(first,59,68,10,10,1))
+    }
+  },
+  {
+    id:'lattice',name:'Lattice',family:'ink',colors:['#dce5c9','#144c45',R],duo:'i',
+    description:'Wink sits behind a lattice window. The cursor rests on the sill.',
+    draw:([wall,wood,mark],small)=>{
+      const corners=line(wood,small?10:8,'M18 60V18H56 M33 18V33H18 M110 60V18H72 M95 18V33H110',false)
+      return corners+transform('translate(0 128) scale(1 -1)',corners)+
+        path(wood,'M34 88V40L53 51H75L94 40V88Z')+
+        eye(wall,52,68,small?10:7,16)+eye(wall,76,68,small?10:7,16)+rect(mark,54,95,20,small?9:6,1)
+    }
+  },
+  {
+    id:'prompt',name:'Prompt',family:'terminal',colors:[P,K,R],duo:'i',
+    description:'The tip of the muzzle forms the angle of a shell prompt.',
+    draw:([paper,ink,mark],small)=>
+      path(ink,'M14 107V20Q14 12 21 18L43 39H51L63 27Q66 24 66 30L68 51L89 68L42 107Z')+
+      path(paper,'M12 45L44 69L12 93Z')+
+      eye(paper,59,61,small?10:8,17)+rect(mark,72,95,44,12,2)
+  },
+  {
+    id:'fold',name:'Paper ears',family:'ink',colors:[P,R,'#f18a62','#a92b23',K],duo:'iip',
+    description:'Three folds make two ears and a chin. A sliver of paper forms the wink.',
+    draw:([paper,red,pale,dark,eyeInk],small)=>
+      path(red,'M13 20L43 42H85L115 20L108 86L64 116L20 86Z')+
+      path(dark,'M13 20L43 42L20 86Z M115 20L108 86L85 42Z')+
+      path(pale,'M20 86L64 67L108 86L64 116Z')+
+      path(paper,'M20 86L45 68L36 55L55 68Z')+
+      path(eyeInk,'M73 68L94 57L85 71Z')
+  },
+  {
+    id:'box',name:'Box seat',family:'moments',colors:[G,P,Y],duo:'p',
+    description:'Wink disappears into a box. The cursor stays on the front.',
+    draw:([paper,cat,box],small,mono)=>
+      path(cat,'M19 93Q9 82 18 63L21 31Q22 25 27 28L49 44Q64 39 79 44L102 28Q107 25 107 32L110 63Q118 82 109 93Z')+
+      eye(paper,71,71,small?11:9,21)+eye(paper,96,71,small?10:8,20)+
+      rect(box,0,91,128,37)+rect(mono?cat:paper,78,104,23,small?9:6,2)
+  },
+  {
+    id:'mid',name:'Tuxedo',family:'faces',colors:[K,P,C],duo:'p',
+    description:'A cream blaze runs from nose to chest, with a coral cursor in the middle.',
+    draw:([fur,bib,tip],small)=>
+      path(bib,'M-2 106V-2H130V104L113 21L83 43Q64 39 44 43L15 22Z')+
+      path(bib,'M19 131C58 108 57 76 64 66C71 76 68 106 110 131Z')+
+      prompt(bib,33,73,small?1.22:1)+eye(bib,94,73,small?12:10,23)+rect(tip,55,89,18,small?9:6,2)
+  },
+  {
+    id:'curl',name:'Nest',family:'moments',colors:[P,K,R],duo:'p',
+    description:'Wink tucks in for a nap. A curl of empty space frames the face.',
+    draw:([ground,ink,mouth],small)=>
+      path(ink,'M101 99C78 127 30 120 16 89C-3 51 26 9 65 10C85 11 99 21 107 36Q88 28 66 40L43 28L43 60Q29 96 61 104Q79 109 101 99Z')+
+      path(ink,'M52 68L53 46L69 54Q80 51 90 54L108 43L109 67C119 87 102 96 80 96Q43 96 52 68Z')+
+      line(ground,small?6:4.8,'M62 72L70 72M89 72H97')+(small?'':rect(mouth,75,81,11,4,2))
+  },
+  {
+    id:'folded',name:'Dog-ear',family:'faces',colors:[N,P,'#e5b759',R],duo:'ip',
+    description:'The fold in one ear leaves a chevron in the space below.',
+    draw:([bg,face,fold,mouth],small)=>
+      path(face,'M12 86L16 20L64 44L109 16L116 83Q120 110 64 110Q10 110 12 86Z')+
+      path(fold,'M16 20L64 44L53 63L16 50Z')+
+      path(bg,'M15 35L53 63L13 92L14 77L34 63L14 49Z')+
+      eye(bg,88,66,small?13:10,25)+rect(mouth,53,88,22,small?8:6,3)
+  },
+  {
+    id:'folder',name:'Home folder',family:'terminal',colors:[U,P,'#93baf7',R],duo:'ip',
+    description:'One ear forms the folder tab. The other peeks over the right edge.',
+    draw:([paper,ink,fold,accent],small)=>
+      path(fold,'M10 83V25Q10 20 15 23L48 44H88V83Z')+
+      path(ink,'M10 98V61Q10 54 17 54H67L107 24Q116 17 116 28V98Q116 106 108 106H18Q10 106 10 98Z')+
+      (small?line(paper,8,'M8 50H66L87 34',false):line(paper,5,'M10 51H63Q67 51 73 46L92 31',false))+
+      prompt(paper,39,77,small?1.15:.95)+rect(accent,58,83,31,small?11:8,2)
+  },
+  {
+    id:'mountain',name:'Twin peaks',family:'ink',colors:[P,N,R,'#587284'],duo:'ii',
+    description:'The ears form two peaks. Sleepy eyes follow the line of the hills.',
+    draw:([paper,ink,sun,hill],small,mono)=>
+      disk(sun,64,46,27)+(mono?line(paper,7,'M23 27L63 68L105 27'):'')+
+      path(ink,'M-5 114L23 27L63 68L105 27L132 114V133H-5Z')+
+      (mono?line(paper,6,'M-3 116L28 96L60 109L96 92L135 106'):path(hill,'M-3 116L28 96L60 109L96 92L135 106V133H-3Z'))+
+      line(paper,small?7:5,'M23 77Q34 86 45 78M82 78Q93 86 104 77')
+  },
+  sidebarIcon(sidebarDrawings[0],sidebarColors[0]),
+  {
+    id:'cap',name:'Caret',family:'terminal',colors:[K,Y,P,C],duo:'iii',
+    description:'One stroke for both ears. Three keystrokes for the face.',
+    draw:([paper,ink,iris,accent],small)=>
+      line(ink,small?12:10,'M17 59V23L47 43H81L111 23V59')+
+      prompt(iris,42,73,small?1.15:1)+eye(iris,86,73,small?13:10,26)+rect(accent,52,94,24,small?10:8,3)
+  },
+  {
+    id:'stride',name:'Tab jump',family:'moments',colors:[P,G,R],duo:'i',
+    description:'Wink jumps the gap between two panes.',
+    draw:([sky,cat,shelf],small)=>
+      rect(shelf,0,101,45,29)+rect(shelf,89,89,41,45)+
+      line(cat,small?10:8,'M36 64C9 73 6 46 14 34Q21 23 29 32')+
+      path(cat,'M13 85Q23 75 24 62C27 41 51 43 68 35L69 15L86 27L102 17L104 41Q111 53 99 56L119 68C127 74 119 85 109 79L80 64Q65 60 48 69L24 94Q9 103 13 85Z')+
+      disk(sky,94,42,small?5:3.8)
+  },
+]
+function vector(item,px=1024,mono=false,square=false) {
+  const colors=mono?[P,K,...item.duo.split('').map(code=>code==='i'?K:P)]:item.colors
+  const art=rect(colors[0],0,0,128,128)+item.draw(colors,px<=32,mono,px)
+  const mask='<defs><clipPath id="tile"><rect width="128" height="128" rx="29"/></clipPath></defs>'
+  const body=square?art:mask+'<g clip-path="url(#tile)">'+art+'</g>'
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="0 0 128 128" role="img" aria-label="${item.name}"><title>Geju · ${item.name}</title>${body}</svg>`
+}
+const iconURL=source=>'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(source)
+// ZIP "store" mode keeps the offline page independent of external libraries.
+// Write headers with explicit little-endian integer widths.
+function archive(files) {
+  const encoder=new TextEncoder()
+  const table=Uint32Array.from({length:256},(_,i)=>{
+    for(let bit=0;bit<8;bit++) i=(i>>>1)^((i&1)?0xedb88320:0)
+    return i
+  })
+  function checksum(bytes) {
+    let sum=0xffffffff
+    for(const byte of bytes) sum=(sum>>>8)^table[(sum^byte)&255]
+    return ~sum
+  }
+  const u16=n=>[n&255,(n>>>8)&255]
+  const u32=n=>[...u16(n),...u16(n>>>16)]
+  const data=[],dir=[]
+  let offset=0,dirSize=0
+  const date=new Date()
+  const day=(date.getFullYear()-1980)*512+(date.getMonth()+1)*32+date.getDate()
+  const time=date.getHours()*2048+date.getMinutes()*32+(date.getSeconds()>>1)
+  for(const [path,bytes] of files) {
+    const file=encoder.encode('Wink/'+path)
+    const meta=[...u16(20),...u16(0x0800),...u16(0),...u16(time),...u16(day),
+      ...u32(checksum(bytes)),...u32(bytes.length),...u32(bytes.length),...u16(file.length),0,0]
+    const local=new Uint8Array([80,75,3,4,...meta])
+    const record=new Uint8Array([80,75,1,2,20,0,...meta,0,0,0,0,0,0,0,0,0,0,...u32(offset)])
+    data.push(local,file,bytes)
+    dir.push(record,file)
+    offset+=local.length+file.length+bytes.length
+    dirSize+=record.length+file.length
+  }
+  const end=new Uint8Array([80,75,5,6,0,0,0,0,...u16(files.length),...u16(files.length),
+                           ...u32(dirSize),...u32(offset),0,0])
+  return new Blob([...data,...dir,end],{type:'application/zip'})
+}
+
+function init() {
+  const $ = selector => document.querySelector(selector)
+  const $$ = selector => Array.from(document.querySelectorAll(selector))
+  const groupNames = { faces:'Faces',terminal:'Terminal',ink:'Ink',moments:'Moments' }
+  const narrow = matchMedia('(max-width: 900px)')
+  const storageKey = 'geju.wink-icons.16'
+  const grid = $('#grid')
+  const modal = $('#lightbox')
+  const page = document.documentElement
+  const gallery = $('.collection')
+  const inspector = $('#inspector')
+  const items = new Map()
+  const all = designs.map(d => d.id)
+  const art = new Map(designs.map(icon => [icon.id,icon]))
+  const pad = n => String(n).padStart(2,'0')
+  let prefs = {}
+  try { prefs = JSON.parse(localStorage.getItem(storageKey)) || {} } catch {}
+  let mono = prefs.mono===true
+  let dark = prefs.theme==='dark'
+  const pick = (options,id) => options.find(it=>it.id===id) || options[0]
+  const preferred = {
+    drawing:pick(sidebarDrawings,prefs.drawing),
+    palette:pick(sidebarColors,prefs.palette)
+  }
+  art.set('sidebar',sidebarIcon(preferred.drawing,preferred.palette))
+  let study = null
+  const proofInInk = () => mono && !study
+  const activeArt = () => study ? sidebarIcon(study.drawing,study.palette) : art.get(selected)
+  const currentName = () => study
+    ? 'geju-sidebar-'+study.drawing.name.toLowerCase()+'-'+study.palette.name.toLowerCase()
+    : fileName(selected,mono)
+  let wallpaper = ['dusk','tide','slate'].includes(prefs.wallpaper) ? prefs.wallpaper : 'slate'
+  let layout = ['large','sizes'].includes(prefs.layout) && !matchMedia('(max-width:633px)').matches ? prefs.layout : 'grid'
+  const saved = new Set((Array.isArray(prefs.saved) ? prefs.saved : []).filter(id => art.has(id)))
+  let selected = all[0], family = 'all', onlySaved = false, visible = all
+  let toastTimer, returnTo
+  function toast(text) {
+    clearTimeout(toastTimer)
+    $('#toast').textContent = text
+    $('#toast').classList.add('visible')
+    toastTimer = setTimeout(() => $('#toast').classList.remove('visible'),2300)
+  }
+  function persist() {
+    try {
+      localStorage.setItem(storageKey,JSON.stringify({saved:[...saved],theme:page.dataset.theme,mono,layout,wallpaper,drawing:preferred.drawing.id,palette:preferred.palette.id}))
+    } catch { toast('Preferences will last for this tab only') }
+  }
+  function press(btn, value) { btn.setAttribute('aria-pressed',String(value)) }
+  function label(btn, value) { btn.title = value; btn.setAttribute('aria-label',value) }
+  function iconSrc(d, size=256) {
+    return iconURL(vector(d,size,proofInInk()))
+  }
+  function drawImages() {
+    press($('#press'),mono)
+    $('#press').title = mono ? 'Restore original colors' : 'View the icons in one ink'
+    for (const [id,card] of items) {
+      const d = art.get(id)
+      for (const img of card.querySelectorAll('img')) {
+        img.src = iconSrc(d, Number(img.dataset.px)||256)
+      }
+    }
+    if (selected) previewImages(art.get(selected))
+    drawReference()
+  }
+  function drawReference() {
+    const base = study ? firstSidebar : reference
+    const name = study ? 'Original Sidebar' : 'Original Wink'
+    $('#zoom-reference').textContent = name
+    $('.scale').setAttribute('aria-label','Comparison with '+name)
+    for (const img of $$('[data-ref]')) {
+      img.src=iconSrc(base,Number(img.dataset.px)||1024)
+      img.alt=img.dataset.px ? name+' at '+img.dataset.px+' px' : ''
+    }
+  }
+  function previewImages(d) {
+    for (const img of $$('#hero-img, [data-small] img, #dock-icon, #zoom-img')) {
+      img.src = iconSrc(d,Number(img.dataset.px) || (img.id==='dock-icon' ? 96 : 640))
+    }
+  }
+  function setTheme() {
+    page.dataset.theme = dark ? 'dark' : 'light'
+    $('#theme use').setAttribute('href', dark ? '#i-sun' : '#i-moon')
+    label($('#theme'),dark ? 'Switch to light mode' : 'Switch to dark mode')
+  }
+  function setWallpaper() {
+    $('#desktop').dataset.wall = wallpaper
+    for (const b of $$('.wallpapers button')) press(b, b.dataset.wall===wallpaper)
+  }
+  function setView() {
+    grid.dataset.view = layout
+    for (const b of $$('.layouts button')) press(b, b.dataset.view===layout)
+  }
+
+  function createCard(d) {
+    const el = document.createElement('div')
+    el.className = 'item'
+    el.dataset.key = d.id
+    el.innerHTML = `<button class="select" aria-label="Preview ${d.name}">
+      <span class="thumb"><img class="app-icon" alt=""></span>
+      <span class="item-label"></span>
+      <span class="size-compare" aria-hidden="true"></span>
+    </button>
+    <button class="mini-save save" aria-pressed="false">
+      <svg aria-hidden="true" class="i"><use href="#i-heart"/></svg>
+    </button>`
+    el.querySelector('.item-label').textContent = d.name
+    const pic = el.querySelector('img')
+    for (const size of [32,16]) {
+      const img = pic.cloneNode()
+      img.dataset.px = size
+      img.style.width = size+'px'
+      img.title = size+' px'
+      el.querySelector('.size-compare').append(img)
+    }
+    const select = el.querySelector('.select')
+    if (d.id==='sidebar') {
+      const total=sidebarDrawings.length
+      label(select,'Compare '+total+' Sidebar drawings')
+      const count=document.createElement('span')
+      count.className='drawing-count'
+      count.innerHTML='<svg class="i" aria-hidden="true" viewBox="0 0 20 20"><rect x="6" y="2" width="12" height="12" rx="3"/><path d="M2 7v8q0 3 3 3h8"/></svg>'+total
+      el.querySelector('.item-label').append(count)
+    }
+    select.addEventListener('click',event => {
+      if (d.id==='sidebar') return openStudy()
+      if (event.detail===2 && selected===d.id && !narrow.matches) return openZoom()
+      choose(d.id)
+      if (narrow.matches) togglePanel(true,select)
+    })
+    el.querySelector('.mini-save').addEventListener('click',() => toggleSaved(d.id))
+    items.set(d.id,el)
+    return el
+  }
+
+  function togglePanel(open,target) {
+    const showing = narrow.matches && open
+    if (document.body.classList.contains('inspecting')===showing) return
+    document.body.classList.toggle('inspecting',showing)
+    $('.mainbar').inert = gallery.inert = showing
+    if (showing) {
+      returnTo = target
+      inspector.setAttribute('role','dialog')
+      inspector.setAttribute('aria-modal','true')
+      inspector.scrollTop = 0
+      $('#close-panel').focus({preventScroll:true})
+    } else {
+      inspector.removeAttribute('role')
+      inspector.removeAttribute('aria-modal')
+      if (returnTo?.isConnected && !returnTo.closest('[hidden]')) returnTo.focus({preventScroll:true})
+      else $('#saved-toggle').focus({preventScroll:true})
+    }
+  }
+
+  function updateSave(button,id) {
+    press(button,saved.has(id))
+    label(button,saved.has(id) ? `Remove ${art.get(id).name} from shortlist` : `Add ${art.get(id).name} to shortlist`)
+  }
+  function updateSavedCount() {
+    const b = $('#saved-toggle')
+    $('#saved-count').textContent = saved.size
+    b.classList.toggle('has-saved',saved.size>0)
+    label(b,onlySaved ? 'Show all icons' : `Show shortlist (${saved.size})`)
+    press(b,onlySaved)
+  }
+  function toggleSaved(id) {
+    const focusWasHere = items.get(id).contains(document.activeElement)
+    if (saved.has(id)) saved.delete(id)
+    else saved.add(id)
+    updateSave(items.get(id).querySelector('.mini-save'),id)
+    if (onlySaved) {
+      filterCards()
+      if (focusWasHere && selected) items.get(selected).querySelector('.mini-save').focus({preventScroll:true})
+    } else {
+      updateSavedCount()
+      if (id===selected) updateSave($('#favorite'),id)
+    }
+    persist()
+  }
+
+  function filterCards(fallbackIndex = Math.max(0,visible.indexOf(selected))) {
+    const pool = onlySaved ? all.filter(k => saved.has(k)) : all
+    if (!pool.some(k => art.get(k).family===family)) family = 'all'
+    visible = family==='all' ? pool : pool.filter(k => art.get(k).family===family)
+    for (const [key,el] of items) el.hidden = !visible.includes(key)
+    for (const b of $$('.family button')) {
+      const id = b.dataset.filter
+      press(b,id===family)
+      b.disabled = id!=='all' && !pool.some(k => art.get(k).family===id)
+    }
+    $('#all-count').textContent = pool.length
+    updateSavedCount()
+    const empty = !visible.length
+    $('#empty').hidden = !empty
+    grid.hidden = $('.hint').hidden = $('#details').hidden = empty
+    $('#export').disabled = empty
+    if(empty) closeExport()
+    if (empty) {
+      if (modal.open) modal.close()
+      togglePanel(false)
+      if (selected) items.get(selected).removeAttribute('aria-current')
+      selected = null
+      return
+    }
+    const next = visible.includes(selected) ? selected : visible[Math.min(fallbackIndex,visible.length-1)]
+    choose(next)
+  }
+
+  function choose(id) {
+    if (!art.has(id)) return
+    const changed = id!==selected
+    if (selected) items.get(selected).removeAttribute('aria-current')
+    selected = id
+    const d = art.get(id)
+    items.get(id).setAttribute('aria-current','true')
+    $('#index').textContent = pad(visible.indexOf(id)+1)
+    $('#total').textContent = pad(visible.length)
+    for (const b of $$('[data-step]')) b.disabled = visible.length===1
+    $('#name').textContent = $('#current-name').textContent = d.name
+    $('#group').textContent = groupNames[d.family]
+    $('#group').hidden=id==='sidebar'
+    $('#study-enter').hidden=id!=='sidebar'
+    $('#story').textContent = d.description
+    updateSave($('#favorite'),id)
+    const hero = $('#hero-img')
+    if (changed || !hero.hasAttribute('src')) previewImages(d)
+    hero.alt = $('#zoom-img').alt = d.name
+    $('#zoom-caption').textContent = d.name
+    if (changed) {
+      hero.classList.remove('enter')
+      requestAnimationFrame(() => hero.classList.add('enter'))
+    }
+  }
+
+  function step(delta,focus=false) {
+    if (study) return cycleStudy(delta)
+    if (visible.length<2) return
+    const i = visible.indexOf(selected)
+    const next = visible[(i+delta+visible.length)%visible.length]
+    choose(next)
+    const current = items.get(next)
+    if (focus) current.querySelector('.select').focus({preventScroll:true})
+    if (!narrow.matches || !document.body.classList.contains('inspecting')) {
+      current.scrollIntoView({block:'nearest',inline:'nearest'})
+    }
+  }
+  function openZoom() {
+    if (selected && !modal.open) modal.showModal()
+  }
+  function changeScope(shortlist,group='all') {
+    family = group
+    onlySaved = shortlist
+    filterCards(0)
+    window.scrollTo({top:0})
+  }
+
+  $('#original').src = iconSrc(reference,128)
+  $('#favicon').href = iconSrc(reference,32)
+  for (const id of all) {
+    const card = createCard(art.get(id))
+    updateSave(card.querySelector('.mini-save'),id)
+    grid.append(card)
+  }
+  const formats=$('#formats'), exportBtn=$('#export')
+  function closeExport() {
+    formats.hidden=true
+    exportBtn.setAttribute('aria-expanded','false')
+  }
+  exportBtn.onclick=()=>{
+    if(!formats.hidden) return closeExport()
+    $('#export-scope').textContent = (onlySaved?'Shortlist':groupNames[family]||'All')+
+      ' · '+visible.length+(visible.length===1?' icon':' icons')+(mono?' · 1 ink':'')
+    formats.hidden=false
+    exportBtn.setAttribute('aria-expanded','true')
+    $('#sheet').focus({preventScroll:true})
+  }
+  document.addEventListener('click',e=>{if(!e.target.closest('.exporter')) closeExport()})
+  document.addEventListener('focusin',e=>{if(!e.target.closest('.exporter')) closeExport()})
+  $('#press').onclick = () => { mono = !mono; drawImages(); persist() }
+  $('#theme').onclick = () => { dark = !dark; setTheme(); persist() }
+  $('#favorite').onclick = () => toggleSaved(selected)
+  $('#saved-toggle').onclick = () => changeScope(!onlySaved)
+  $('#reset').onclick = () => changeScope(false)
+  for (const b of $$('.family button')) b.onclick = () => changeScope(onlySaved,b.dataset.filter)
+  for (const b of $$('.layouts button')) b.onclick = () => {
+    layout = b.dataset.view
+    setView()
+    if (selected && !narrow.matches) items.get(selected).scrollIntoView({block:'nearest'})
+    persist()
+  }
+  for (const b of $$('.wallpapers button')) b.onclick = () => { wallpaper = b.dataset.wall; setWallpaper(); persist() }
+  for (const b of $$('[data-step]')) b.onclick = () => step(Number(b.dataset.step))
+  $('#zoom').onclick = openZoom
+  $('#zoom-art').onclick = $('#zoom-close').onclick = () => modal.close()
+  modal.onclick = event => { if (event.target===modal) modal.close() }
+  $('#veil').onclick = $('#close-panel').onclick = () => togglePanel(false)
+  narrow.addEventListener('change',() => togglePanel(false))
+
+  document.addEventListener('keydown', event => {
+    if (event.metaKey || event.ctrlKey || event.altKey || !selected || event.defaultPrevented) return
+    const key = event.key
+    if(!formats.hidden) {
+      if(key==='Escape') {
+        event.preventDefault()
+        closeExport()
+        exportBtn.focus()
+      }
+      return
+    }
+    if (study) {
+      if (key==='Escape' && !modal.open) leaveStudy(false)
+      else if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(key)) {
+        event.preventDefault()
+        cycleStudy(key==='ArrowLeft'||key==='ArrowUp'?-1:1,key==='ArrowUp'||key==='ArrowDown')
+      } else if (key===' ' && !event.repeat && (document.activeElement===document.body || modal.open)) {
+        event.preventDefault()
+        if (modal.open) modal.close()
+        else openZoom()
+      }
+      return
+    }
+    const gridFocused = grid.contains(document.activeElement)
+    const panelOpen = document.body.classList.contains('inspecting')
+    if (key==='Escape') {
+      if (modal.open) return
+      if (panelOpen) togglePanel(false)
+      else if (family!=='all' || onlySaved) changeScope(false)
+      return
+    }
+    if (key==='ArrowLeft'||key==='ArrowRight') {
+      event.preventDefault()
+      step(key==='ArrowLeft' ? -1 : 1,gridFocused)
+    } else if ((key==='ArrowUp'||key==='ArrowDown') && !modal.open && !panelOpen) {
+      const cols = parseInt(getComputedStyle(grid).getPropertyValue('--cols'),10)
+      if (visible.length>cols) {
+        event.preventDefault()
+        const rowIndex = visible.indexOf(selected)
+        step(key==='ArrowUp' ? (rowIndex>=cols ? -cols : Math.floor((visible.length-1-rowIndex)/cols)*cols)
+          : (rowIndex+cols<visible.length ? cols : -Math.floor(rowIndex/cols)*cols),gridFocused)
+      }
+    } else if (key.toLowerCase()==='f' && !event.repeat) {
+      event.preventDefault()
+      toggleSaved(selected)
+    } else if (key===' ' && !event.repeat && (document.activeElement===document.body || document.activeElement.matches('.select, #zoom') || modal.open)) {
+      event.preventDefault()
+      if (modal.open) modal.close()
+      else openZoom()
+    }
+  })
+  // Preview changes locally. Only “Use in gallery” replaces the selected artwork.
+  function setOptions(selector,values,key) {
+    for (const value of values) {
+      const button=document.createElement('button')
+      button.innerHTML='<span class="thumb"><img alt=""></span><span>'+value.name+'</span>'
+      button.onclick=()=>{
+        study[key]=value
+        renderStudy()
+      }
+      $(selector).append(button)
+    }
+  }
+  function showOptions(selector,values,current,iconFor) {
+    const options = $(selector).children
+    values.forEach((value,i)=>{
+      press(options[i],value===current)
+      const img=options[i].querySelector('img')
+      const src=iconSrc(iconFor(value),256)
+      if (img.getAttribute('src')!==src) img.src=src
+    })
+  }
+  function renderStudy() {
+    const {drawing,palette}=study
+    const current=activeArt()
+    const caption=drawing.name+' · '+palette.name
+    $('#study-after').src=iconSrc(current,1024)
+    $('#study-after').alt=caption
+    $('#study-caption').textContent=$('#zoom-caption').textContent=caption
+    $('#zoom-img').alt=caption
+    $('#current-name').textContent=drawing.id==='first' ? 'Preview' : drawing.name
+    showOptions('#study-shapes',sidebarDrawings,drawing,d=>sidebarIcon(d,palette))
+    showOptions('#study-colors',sidebarColors,palette,p=>sidebarIcon(drawing,p))
+    previewImages(current)
+  }
+  function cycleStudy(delta,color=false) {
+    const key=color?'palette':'drawing'
+    const values=color?sidebarColors:sidebarDrawings
+    const next=(values.indexOf(study[key])+delta+values.length)%values.length
+    study[key]=values[next]
+    renderStudy()
+    const list=$(color?'#study-colors':'#study-shapes')
+    if (list.contains(document.activeElement)) list.children[next].focus({preventScroll:true})
+  }
+  function startStudy() {
+    if (study) return
+    closeExport()
+    if (modal.open) modal.close()
+    togglePanel(false)
+    if (!visible.includes('sidebar')) changeScope(false)
+    choose('sidebar')
+    study={...preferred}
+    for (const b of $$('[data-step]')) b.disabled=false
+    document.body.classList.add('studying')
+    document.title='Sidebar · Wink icons · Geju'
+    $('#inspector').scrollTop=0
+    $('#study-before').src=iconSrc(firstSidebar,1024)
+    drawReference()
+    renderStudy()
+    window.scrollTo(0,0)
+  }
+  function finishStudy(apply) {
+    if (!study) return
+    if (modal.open) modal.close()
+    if (apply) {
+      Object.assign(preferred,study)
+      art.set('sidebar',activeArt())
+      mono=false
+      persist()
+    }
+    study=null
+    document.body.classList.remove('studying')
+    document.title='Wink · Geju icon studies'
+    drawImages()
+    choose('sidebar')
+    const card=items.get('sidebar')
+    card.scrollIntoView({block:'center'})
+    if (narrow.matches) togglePanel(true,card.querySelector('.select'))
+    $('#study-enter').focus({preventScroll:true})
+  }
+  function leaveStudy(apply) {
+    history.replaceState(null,'',location.href.split('#')[0])
+    finishStudy(apply)
+  }
+  setOptions('#study-shapes',sidebarDrawings,'drawing')
+  setOptions('#study-colors',sidebarColors,'palette')
+  function openStudy() {
+    history.replaceState(null,'','#sidebar')
+    startStudy()
+    $('#study-exit').focus({preventScroll:true})
+  }
+  $('#study-enter').onclick=openStudy
+  $('#study-exit').onclick=()=>leaveStudy(false)
+  $('#study-apply').onclick=()=>leaveStudy(true)
+  $('#study-zoom').onclick=openZoom
+  addEventListener('hashchange',()=>location.hash==='#sidebar'?startStudy():finishStudy(false))
+
+  drawImages()
+  setTheme()
+  setWallpaper()
+  setView()
+  filterCards()
+  function offerFile(blob,name) {
+    const link = document.createElement('a')
+    const url = URL.createObjectURL(blob)
+    link.download = name
+    link.href = url
+    document.body.append(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(url),60000)
+  }
+
+  function savePng(canvas,filename) {
+    return new Promise((resolve,reject) => {
+      canvas.toBlob(blob => {
+        if (!blob) return reject(new Error('PNG encoding failed'))
+        offerFile(blob,filename+'.png')
+        resolve()
+      },'image/png')
+    })
+  }
+  function canvasFor(w,h) {
+    const canvas = document.createElement('canvas')
+    canvas.width = w
+    canvas.height = h
+    const ctx = canvas.getContext('2d',{willReadFrequently:true})
+    ctx.imageSmoothingQuality = 'high'
+    return ctx
+  }
+  async function loadOriginal(item,size,proof) {
+    const image = new Image()
+    image.src = 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(vector(item,size,proof))
+    await image.decode()
+    return image
+  }
+  const fileName = (key,proof) => {
+    const slug = art.has(key) ? art.get(key).name.toLowerCase().replaceAll(' ','-') : key
+    return 'geju-wink-'+slug+(proof ? '-ink' : '')
+  }
+  async function pngBlob(item,size,proof) {
+    const image = await loadOriginal(item,size,proof)
+    const ctx = canvasFor(size,size)
+    ctx.drawImage(image,0,0)
+    const blob = await new Promise(resolve=>ctx.canvas.toBlob(resolve,'image/png'))
+    ctx.canvas.width=ctx.canvas.height=1
+    if (!blob) throw Error('PNG rendering failed')
+    return blob
+  }
+  async function exportIcon(size=1024) {
+    const name=currentName()
+    offerFile(await pngBlob(activeArt(),size,proofInInk()), name+'-'+size+'.png')
+  }
+  async function exportZip(keys,proof) {
+    const files = [], encoder = new TextEncoder()
+    for (const id of keys) {
+      const stem=fileName(id,proof)
+      const item=art.get(id)
+      files.push(['svg/'+stem+'.svg',encoder.encode(vector(item,1024,proof))])
+      files.push(['square/'+stem+'.svg',encoder.encode(vector(item,1024,proof,true))])
+      for (const px of [16,32,64,1024]) {
+        const png=await pngBlob(item,px,proof)
+        files.push([px+'px/'+stem+'-'+px+'.png',new Uint8Array(await png.arrayBuffer())])
+      }
+    }
+    offerFile(archive(files),'geju-wink-'+keys.length+(proof?'-ink':'')+'.zip')
+  }
+  async function exportSheet(keys,scope,isShortlist,isDark,proof=mono) {
+    const images = await Promise.all(keys.map(key=>loadOriginal(art.get(key),512,proof)))
+    const columns = Math.min(keys.length,keys.length<=4 ? keys.length : keys.length<=6 ? 3 : keys.length<=12 ? 4 : 6)
+    const rows = Math.ceil(keys.length/columns)
+    const col = keys.length<3 ? 500 : 344
+    const cell = col+45, header = 164, gap = 48
+    const w = columns*col+gap*2, h = header+rows*cell+gap
+    const ctx = canvasFor(w,h)
+    const fg = isDark ? '#fafafa' : '#222225'
+    const bg = isDark ? '#171719' : '#fafaf9'
+    const dim = isDark ? '#afafb7' : '#6c6d76'
+    const title = (isShortlist ? 'Wink shortlist' : 'Wink icons') + (proof ? ' · One ink' : '')
+    const filter = scope==='all' ? 'All' : groupNames[scope]
+    ctx.fillStyle = bg
+    ctx.fillRect(0,0,w,h)
+    ctx.fillStyle = fg
+    ctx.font = '600 42px -apple-system, Helvetica, sans-serif'
+    ctx.fillText('Geju',gap+16,86)
+    ctx.fillStyle = dim
+    if (keys.length===1) {
+      ctx.font = '400 28px -apple-system, Helvetica, sans-serif'
+      ctx.textAlign = 'right'
+      ctx.fillText(title,w-gap-16,84)
+    } else {
+      ctx.font = '400 36px -apple-system, Helvetica, sans-serif'
+      ctx.fillText('/  '+title,gap+134,85)
+      ctx.textAlign = 'right'
+      ctx.font = '500 26px -apple-system, Helvetica, sans-serif'
+      ctx.fillText(filter+' · '+pad(keys.length),w-gap-16,83)
+    }
+    ctx.fillStyle = isDark ? '#38383b' : '#dedee2'
+    ctx.fillRect(gap+16,125,w-gap*2-32,2)
+    ctx.textAlign = 'center'
+    for (const [i,id] of keys.entries()) {
+      const d = art.get(id)
+      const cx = gap+(i%columns+.5)*col
+      const y = header+Math.floor(i/columns)*cell+18
+      const size = col-94
+      ctx.drawImage(images[i],cx-size/2,y,size,size)
+      ctx.fillStyle = fg
+      ctx.font = '500 29px -apple-system, Helvetica, sans-serif'
+      ctx.fillText(d.name,cx,y+size+54)
+      ctx.fillStyle = dim
+      ctx.font = '400 22px -apple-system, Helvetica, sans-serif'
+      ctx.fillText(groupNames[d.family],cx,y+size+87)
+    }
+    await savePng(ctx.canvas,fileName((isShortlist ? 'shortlist' : 'studies')+(scope==='all' ? '' : '-'+scope),proof))
+  }
+  async function download(button,job) {
+    if (button.dataset.busy) return
+    button.dataset.busy = 'true'
+    button.setAttribute('aria-busy','true')
+    try { await job() }
+    catch (error) { console.error(error); toast('Export failed. Please try again.') }
+    finally {
+      button.removeAttribute('aria-busy')
+      delete button.dataset.busy
+    }
+  }
+  $('#vector').onclick = () => {
+    const svg = vector(activeArt(),1024,proofInInk())
+    offerFile(new Blob([svg],{type:'image/svg+xml'}),currentName()+'.svg')
+  }
+  for (const button of $$('button[data-small]')) {
+    button.onclick = () => download(button,() => exportIcon(Number(button.dataset.small)))
+  }
+  $('#download').onclick = () => download($('#download'),() => exportIcon())
+  function exportSet(job) {
+    closeExport()
+    exportBtn.focus({preventScroll:true})
+    return download(exportBtn,job)
+  }
+  $('#sheet').onclick = () => exportSet(() => exportSheet([...visible],family,onlySaved,dark))
+  $('#bundle').onclick = () => exportSet(() => exportZip([...visible],mono))
+  if (location.hash==='#sidebar') startStudy()
+}
+init()
+</script>
+</body>
+</html>

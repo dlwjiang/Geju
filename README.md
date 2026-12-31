@@ -141,11 +141,11 @@ graph TD
 
 ---
 
-## Shared Cooperative Comms Hub (Agent Inbox)
+## Agent coordination
 
-When two agents work in the same workspace (for example, a backend agent and a UI agent, or an implementer and an adversarial reviewer), injecting text into another agent's PTY breaks running TUIs and invites prompt-injection loops.
+Open **Settings → This workspace → Agent coordination** before launching agents. Choose **Manual** to share tasks and wake idle peers with **Run**, or **Auto** to let Geju wake peers and check for work when a turn ends. Auto can use credits. The default is **Off**.
 
-Geju's **Cooperative Comms Hub** (`core/src/mailbox.ts`, [docs/AGENT_INBOX.md](docs/AGENT_INBOX.md)) is an **opt-in, pull-based, SQLite-backed task mailbox** exposed over both the `geju` CLI (`peers`, `send`, `inbox`, `claim`, `reply`, `cancel`) and stdio MCP.
+Agents use the [shared inbox](docs/AGENT_INBOX.md) through the `geju` CLI or stdio MCP. Only Geju can submit the fixed inbox reminder at an idle prompt. The recipient claims the task to read the sender's text.
 
 ```mermaid
 sequenceDiagram
@@ -153,23 +153,24 @@ sequenceDiagram
     participant Hub as Geju Controller (SQLite Mailbox)
     participant B as Agent B (Recipient Pane)
 
-    Note over A,B: Workspace opted into Cooperation (scoped grant + pane incarnation)
-    A->>Hub: geju send --to B --nonce N1 "Verify API schema"
+    Note over A,B: Workspace in Manual or Auto
+    A->>Hub: geju send --nonce N1 B "Verify API schema"
     Hub-->>Hub: Validate grant epoch, no cycle, depth <= 3, budget <= 8, rate <= 24/min
-    Hub-->>A: 200 OK (task_id, expires in 15m)
-    Note over B: Zero PTY interruption - Agent B keeps running cleanly
-    B->>Hub: geju inbox / geju claim
-    Hub-->>B: Task payload (marked tainted=true) + claim lease
-    Note over B: If B crashes/restarts, claim --recover inspects lease read-only
-    B->>Hub: geju reply --task T1 "Schema verified - 1 nullable field fixed"
-    Hub-->>A: Completion recorded in ordered cursor (task_completions)
+    Hub-->>A: Task ID T1 (expires in 15m)
+    Note over B: Run or Auto can wake an idle agent
+    B->>Hub: geju inbox
+    B->>Hub: geju claim T1
+    Hub-->>B: Untrusted task text
+    B->>Hub: geju reply T1 "Schema verified"
+    A->>Hub: geju inbox --task T1
+    Hub-->>A: Untrusted result
 ```
 
 ### Bounded-Graph Safety & Anti-Runaway Invariants
 
 | Guardrail | Enforced Limit / Behavior |
 | --- | --- |
-| **Opt-in & revocable epochs** | Disabled by default per workspace. Each toggle mints a fresh `cooperationId`; revoking immediately invalidates prior tasks. Plain shells cannot impersonate agents because calls bind to live pane `incarnation` + launch token. |
+| **Workspace access** | Manual and Auto share one queue. Off revokes access and interrupts outstanding tasks. Enabling coordination again creates a fresh `cooperationId`. All workspaces reset to Off on quit. Calls bind to the live pane incarnation and launch token. |
 | **Cycle prevention** | Active delegation graph is checked (`wouldCycle`) before accepting any `send` — mutual `A → B → A` loops are rejected deterministically. |
 | **Depth & fan-out budget** | Max delegation chain depth = **3**; max total deliveries per root task = **8**; shared **15-minute TTL** across the chain. |
 | **Backpressure & rate limits** | Max **24** open tasks or **48 KiB** queued text per recipient; **12** open tasks and **24 sends/min** per sender; **96** open tasks per workspace; **4,096 UTF-8 bytes** per payload. |
@@ -210,7 +211,7 @@ Progressive disclosure over what is happening in the active workspace without re
 
 ## Relay (Phone Companion) & On-Demand Codex Briefings
 
-Both remote features are **strictly off by default** and enforce hard local disclosure boundaries:
+Phone sharing and Codex briefings both start off. **Settings → This workspace** shows each permission separately. **App → Background summaries** is independent and defaults to Auto. It can send prompt, reply and memory excerpts to an installed Codex or Antigravity CLI. Choose Off for local text extraction and memory folding.
 
 ```mermaid
 flowchart LR
@@ -230,14 +231,14 @@ flowchart LR
     RAM -->|"User Clicks Send Once"| Codex
 ```
 
-- **Relay (Phone Companion):** Adapts the local v50 web companion for **one explicitly shared workspace**. Uses local TermPrism parsing and conditional binary screen splices instead of shipping raw scrollback to third-party servers. Read-only pairing, limited remote control, and Web Push each have independent toggles; the phone receives only the compact **Wake** memory frontier while full history/zoom/search stays on the Mac.
+- **Relay (Phone Companion):** Adapts the local v50 web companion for **one explicitly shared workspace**. Uses local TermPrism parsing and conditional binary screen splices instead of shipping raw scrollback to third-party servers. Choose **Read only** or **Limited controls**, set **Phone alerts**, then confirm once. The phone receives only the compact **Wake** memory frontier while full history/zoom/search stays on the Mac.
 - **[On-Demand Codex Briefings](docs/BRIEFINGS.md):** When opted in per workspace (`⇧⌘B → Briefing → Enable briefings…`), Geju buffers up to **32 final replies** (8 KiB each, 128 window-wide) strictly in **native RAM** — excluded from SQLite, hook traces, activity logs, and Relay. You review the exact excerpts in a native preview and click **Send Once** over an isolated, ephemeral Codex App Server pipe. Local status, Timeline, and ChiefMem work without any Codex account or API key.
 
 ---
 
 ## Quickstart — Run geju
 
-**New to Geju?** [Set up a Mac, connect your CLI, and try a first briefing](docs/SETUP.md). Choose a Chief on first launch or skip straight to the terminal — no API key or phone pairing is required. Reopen **⌘, → Agent setup…** at any time.
+**New to Geju?** [Set up a Mac, connect your CLI, and try a first briefing](docs/SETUP.md). Choose a Chief on first launch or skip straight to the terminal — no API key or phone pairing is required. Reopen **⌘, → App → Agents → Agent setup…** at any time.
 
 Open Terminal on your Mac (macOS 14+, Xcode Command Line Tools, Node 24+):
 

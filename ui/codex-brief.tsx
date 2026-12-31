@@ -32,11 +32,10 @@ export function BriefSettings({s}:{s:DesktopSnapshot}) {
   return <div className="setting brief-settings" data-workspace={w.id}>
     <div className="setting-copy">
       <div className="setting-head">
-        <b>Standup briefings (Codex)</b>
-        <span className="setting-tag">Claude · Codex excerpts</span>
+        <b>Codex briefings</b>
         {state.enabled && <span className="setting-tag on">On</span>}
       </div>
-      <p>Generates a one-click executive summary of what happened in <b>{name}</b> using your local Codex sign-in (no API key needed).</p>
+      <p>Collect short reply excerpts for a workspace briefing. Review what goes to Codex before each run.</p>
       {state.enabled && <p className="setting-status" role="status">{state.busy?'Preparing briefing…':'On until quit'} · {coverage(state.count)}</p>}
       {state.error && !state.busy && <p className="brief-error" role="status">{state.error}</p>}
       <details className="setting-more">

@@ -125,6 +125,9 @@ final class StatusTooltipView: NSView {
         let accent = (body["accent"] as? String).flatMap(Self.optionalColor)
             ?? NSColor(srgbRed: 226/255, green: 185/255, blue: 138/255, alpha: 1)
         let prism = body["prism"] as? Bool == true
+        let bodyText = cleanText(body["body"] as? String ?? "", limit: 320)
+        let bodyMono = body["bodyMono"] as? Bool == true
+        let side = body["side"] as? String ?? ""
         let foot = cleanText(body["foot"] as? String ?? "", limit: 160)
         let barPct = (body["barPct"] as? NSNumber).flatMap { n -> Double? in
             if CFGetTypeID(n) == CFBooleanGetTypeID() { return nil }
@@ -133,7 +136,7 @@ final class StatusTooltipView: NSView {
         }
         let barColor = (body["barColor"] as? String).flatMap(Self.optionalColor) ?? accent
 
-        let rawRows = (body["rows"] as? [JSON] ?? []).prefix(6)
+        let rawRows = (body["rows"] as? [JSON] ?? []).prefix(10)
         let rows: [(String, String, NSColor)] = rawRows.compactMap { row in
             let l = cleanText(row["label"] as? String ?? "", limit: 40)
             let v = cleanText(row["value"] as? String ?? "", limit: 72)
@@ -146,7 +149,8 @@ final class StatusTooltipView: NSView {
         card.subviews.forEach { $0.removeFromSuperview() }
 
         let padX: CGFloat = 12
-        let cardW = min(max(244, min(286, bounds.width - 20)), max(180, bounds.width - 20))
+        let preferredMaxW: CGFloat = (!bodyMono && bodyText.count > 110) ? 316 : 286
+        let cardW = min(max(244, min(preferredMaxW, bounds.width - 20)), max(180, bounds.width - 20))
         let innerW = cardW - padX * 2
         var curY: CGFloat = prism ? 12 : 10
 
@@ -164,7 +168,7 @@ final class StatusTooltipView: NSView {
         var badgeW: CGFloat = 0
         if !badge.isEmpty {
             let badgeColor = prism ? Self.color("#e0c078") : accent
-            let bLabel = makeLabel(badge, font: .monospacedSystemFont(ofSize: 10, weight: .medium), color: badgeColor)
+            let bLabel = makeLabel(badge, font: .monospacedDigitSystemFont(ofSize: 11, weight: .medium), color: badgeColor)
             bLabel.alignment = .right
             bLabel.sizeToFit()
             badgeW = min(ceil(bLabel.frame.width) + 10, innerW * 0.48)
@@ -204,10 +208,28 @@ final class StatusTooltipView: NSView {
             curY += 10.5
         }
 
+        // Optional body preview text (e.g., prompt snippet on scrub rail hover or full path)
+        if !bodyText.isEmpty {
+            let bLabel = NSTextField(wrappingLabelWithString: bodyText)
+            bLabel.font = bodyMono ? .monospacedSystemFont(ofSize: 11, weight: .regular) : .systemFont(ofSize: 11, weight: .regular)
+            bLabel.textColor = NSColor(srgbRed: 232/255, green: 229/255, blue: 222/255, alpha: 1)
+            bLabel.backgroundColor = .clear
+            bLabel.isBezeled = false
+            bLabel.isEditable = false
+            bLabel.isSelectable = false
+            bLabel.maximumNumberOfLines = 6
+            bLabel.lineBreakMode = bodyMono ? .byCharWrapping : .byWordWrapping
+            let fit = bLabel.sizeThatFits(NSSize(width: innerW, height: 140))
+            let bh = ceil(min(110, max(14, fit.height)))
+            bLabel.frame = NSRect(x: padX, y: curY, width: innerW, height: bh)
+            card.addSubview(bLabel)
+            curY += bh + (rows.isEmpty ? 6 : 8)
+        }
+
         // Key-value rows
         let labelColor = NSColor(srgbRed: 156/255, green: 151/255, blue: 144/255, alpha: 1)
-        let labelFont = NSFont.systemFont(ofSize: 10.5, weight: .regular)
-        let valFont = NSFont.monospacedSystemFont(ofSize: 10.5, weight: .regular)
+        let labelFont = NSFont.systemFont(ofSize: 11, weight: .regular)
+        let valFont = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
         for (idx, row) in rows.enumerated() {
             let lField = makeLabel(row.0, font: labelFont, color: labelColor)
             lField.sizeToFit()
@@ -234,7 +256,7 @@ final class StatusTooltipView: NSView {
             curY += 7
 
             let fLabel = NSTextField(wrappingLabelWithString: foot)
-            fLabel.font = .systemFont(ofSize: 10, weight: .regular)
+            fLabel.font = .systemFont(ofSize: 11, weight: .regular)
             fLabel.textColor = NSColor(srgbRed: 139/255, green: 135/255, blue: 129/255, alpha: 1)
             fLabel.backgroundColor = .clear
             fLabel.isBezeled = false
@@ -252,10 +274,28 @@ final class StatusTooltipView: NSView {
 
         let cardH = curY
         let margin: CGFloat = 10
-        let idealX = CGFloat(x) + CGFloat(w) / 2 - cardW / 2
-        let clampedX = min(max(margin, idealX), max(margin, bounds.width - cardW - margin))
-        let aboveY = CGFloat(y) - cardH - 7
-        let clampedY = aboveY >= margin ? aboveY : min(bounds.height - cardH - margin, CGFloat(y) + CGFloat(h) + 7)
+        let clampedX: CGFloat
+        let clampedY: CGFloat
+        if side == "left" {
+            let leftX = CGFloat(x) - cardW - 8
+            if leftX >= margin {
+                clampedX = leftX
+            } else {
+                clampedX = min(max(margin, CGFloat(x) + CGFloat(w) + 8), max(margin, bounds.width - cardW - margin))
+            }
+            let idealY = CGFloat(y) + CGFloat(h) / 2 - cardH / 2
+            clampedY = min(max(margin, idealY), max(margin, bounds.height - cardH - margin))
+        } else if side == "below" {
+            let idealX = CGFloat(x) + CGFloat(w) / 2 - cardW / 2
+            clampedX = min(max(margin, idealX), max(margin, bounds.width - cardW - margin))
+            let belowY = CGFloat(y) + CGFloat(h) + 7
+            clampedY = belowY + cardH + margin <= bounds.height ? belowY : max(margin, CGFloat(y) - cardH - 7)
+        } else {
+            let idealX = CGFloat(x) + CGFloat(w) / 2 - cardW / 2
+            clampedX = min(max(margin, idealX), max(margin, bounds.width - cardW - margin))
+            let aboveY = CGFloat(y) - cardH - 7
+            clampedY = aboveY >= margin ? aboveY : min(bounds.height - cardH - margin, CGFloat(y) + CGFloat(h) + 7)
+        }
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)

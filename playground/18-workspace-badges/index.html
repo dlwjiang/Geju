@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'">
+<title>Workspace badges · Geju playground 18</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20128%20128%22%20width%3D%2225%22%20height%3D%2225%22%20role%3D%22img%22%20aria-label%3D%22Geju%22%3E%0A%20%20%3Ctitle%3EGeju%20%C2%B7%20Wink%20in%20Cornflower%3C%2Ftitle%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3CclipPath%20id%3D%22tile%22%3E%3Crect%20width%3D%22128%22%20height%3D%22128%22%20rx%3D%2229%22%2F%3E%3C%2FclipPath%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Cg%20clip-path%3D%22url(%23tile)%22%3E%0A%20%20%20%20%3Crect%20fill%3D%22%23cddff5%22%20width%3D%22128%22%20height%3D%22128%22%2F%3E%0A%20%20%20%20%3Cpath%20fill%3D%22%23102038%22%20fill-rule%3D%22evenodd%22%20d%3D%22M28%20136V59Q70%2052%20104%2092Q127%20110%20130%20134Z%22%2F%3E%0A%20%20%20%20%3Cg%20transform%3D%22rotate(-10%2078%2066)%22%3E%0A%20%20%20%20%20%20%3Cpath%20fill%3D%22%23102038%22%20fill-rule%3D%22evenodd%22%20d%3D%22M26%2064Q28%2054%2039%2044L40%2014Q40%209%2045%2013L65%2029Q77%2027%2089%2030L110%2016Q114%2013%20114%2018L111%2047Q124%2063%20117%2081C102%20112%2017%20112%2026%2064Z%22%2F%3E%0A%20%20%20%20%20%20%3Cg%20transform%3D%22translate(56%2060)%20scale(0.89)%22%3E%0A%20%20%20%20%20%20%20%20%3Cpath%20d%3D%22M-6%20-10L6%200%20-6%2010%22%20stroke%3D%22%23ffcf6c%22%20stroke-width%3D%228%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%0A%20%20%20%20%20%20%3C%2Fg%3E%0A%20%20%20%20%20%20%3Crect%20fill%3D%22%23ffcf6c%22%20x%3D%2288.5%22%20y%3D%2249%22%20width%3D%2211%22%20height%3D%2222%22%20rx%3D%225.5%22%2F%3E%0A%20%20%20%20%20%20%3Crect%20fill%3D%22%23fff4dd%22%20x%3D%2267%22%20y%3D%2275%22%20width%3D%2217%22%20height%3D%226%22%20rx%3D%223%22%2F%3E%0A%20%20%20%20%3C%2Fg%3E%0A%20%20%20%20%3Crect%20fill%3D%22%235281c8%22%20width%3D%2241%22%20height%3D%22128%22%2F%3E%0A%20%20%20%20%3Crect%20x%3D%2212%22%20y%3D%2291%22%20width%3D%2245%22%20height%3D%2225%22%20rx%3D%2212.5%22%20fill%3D%22%23102038%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M11%2099.5h10m-10%208h9%22%20fill%3D%22none%22%20stroke%3D%22%235281c8%22%20stroke-width%3D%223.6%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%0A%20%20%3C%2Fg%3E%0A%3C%2Fsvg%3E">
+<style>
+*{box-sizing:border-box}
+:root{
+  font:14px/1.45 -apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+  --ink:#f3f2ee;--soft:#b4b4b1;--muted:#979795;--line:#343536;
+  --paper:#f6f1e7;--dark:#211e1a;--white:#fffaf2;
+  --rail:#2a1f1a;--selected:#463c38;--focus:#aacbff;
+  background:#131415;color:var(--ink);-webkit-font-smoothing:antialiased;
+}
+body{margin:0}
+body[data-theme=stone]{--rail:#1a1c20;--selected:#383a3d}
+body[data-theme=sage]{--rail:#191d1a;--selected:#373a38}
+button,select{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;letter-spacing:inherit}
+button{display:inline-flex;align-items:center;justify-content:center}
+button:focus-visible,select:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
+button:active{opacity:.85}
+svg{display:block;flex:none}
+main,.bar{width:min(1196px,calc(100% - 100px));margin:auto}
+header{border-bottom:1px solid #ffffff10}
+.bar,.brand,.tools,.line,.switch,.control,.panel-head,.option-name,.sample-title,.task,.cap,.intro{display:flex;align-items:center}
+.bar,.intro,.panel-head,.cap{justify-content:space-between}
+.bar{height:65px}
+.brand{gap:10px;font-size:15px;font-weight:650;letter-spacing:-.02em}
+.brand em{font-style:normal;color:#616262;font-weight:400;margin:0 2px}
+.brand small{font-weight:500;font-size:13px;letter-spacing:0;color:var(--soft)}
+.tools{gap:18px}
+.control{gap:9px;font-size:12px;position:relative;white-space:nowrap}
+.control select{appearance:none;padding:6px 27px 6px 27px;border:1px solid var(--line);border-radius:7px;background:#1e1f20;font-weight:530}
+.control select:hover{border-color:#555657}
+.control i,.control svg{position:absolute;pointer-events:none}
+.control svg{right:9px;color:var(--soft)}
+.control i{left:10px;width:9px;height:9px;border-radius:50%;background:var(--accent)}
+.control.theme select{background:transparent;border-color:transparent;color:var(--soft);padding-left:30px}
+.control.theme i{width:14px;height:14px;border-radius:4px;background:var(--selected);border:1px solid #ffffff45;left:7px}
+.control.theme select:hover{color:var(--ink);background:#ffffff08}
+.reset{gap:6px;font-size:12px;color:var(--soft)}
+.reset:hover{color:var(--ink)}
+.intro{gap:18px;margin:34px 0 26px;align-items:end}
+h1{margin:0 0 5px;font-size:clamp(26px,2.5vw,34px);font-weight:620;letter-spacing:-.043em;line-height:1.16}
+p{margin:0;color:var(--soft);font-size:13px}
+.switch{padding:3px;gap:2px;background:#1e1f20;border:1px solid var(--line);border-radius:8px;font-variant-numeric:tabular-nums}
+.switch button{min-width:30px;height:24px;padding:0 8px;color:var(--soft);border-radius:5px;font-size:12px;font-weight:540}
+.switch button:hover{color:var(--ink);background:#ffffff09}
+.switch button[aria-pressed=true]{background:#404144;color:white}
+.control>span{color:var(--muted)}
+.layout{display:grid;grid-template-columns:minmax(315px,.94fr) 2fr;gap:32px;align-items:start}
+.sidebar,.gallery{min-width:0}
+.panel-head{height:32px;margin-bottom:12px;gap:8px}
+.panel-head h2{margin:0;font-size:13px;font-weight:570;letter-spacing:-.008em}
+.scale{font:11px var(--mono);color:var(--muted)}
+.panel-head .switch button{height:22px}
+#compare{color:var(--soft);font-size:12px;gap:6px;padding:4px 8px;border-radius:6px;border:1px solid var(--line)}
+#compare:is(:hover,[aria-pressed=true]){background:#ffffff10;color:var(--ink);border-color:#ffffff40}
+#compare[aria-pressed=true]{color:#fff4da}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.idea{
+  position:relative;flex-direction:column;justify-content:space-between;overflow:hidden;min-width:0;
+  border:1px solid var(--line);background:#1b1c1d;border-radius:12px;text-align:left;
+  transition:border-color .13s;
+}
+.idea:hover{border-color:#6a6a68}
+.idea[aria-pressed=true]{border-color:#e6e5dc;box-shadow:0 0 0 .5px #e6e5dc}
+.cap{width:100%;padding:0 16px;height:43px}
+.option-name{gap:9px;font-size:13px;font-weight:560}
+.num,.ratio{font:11px var(--mono);color:var(--muted)}
+.ratio{letter-spacing:-.015em}
+.pick{margin-left:1px;color:#171719;background:#f1eee6;border-radius:50%;padding:2px;visibility:hidden}
+[aria-pressed=true] .pick{visibility:visible}
+.idea[aria-pressed=true] .cap{background:#242526}
+.crop{display:flex;align-items:center;width:100%;background:var(--rail);height:125px;overflow:hidden;container-type:inline-size}
+.crop .space{zoom:2;margin-left:10px;text-align:left;flex:1;min-width:0;padding-bottom:10px}
+body[data-zoom="1"] .crop .space{zoom:1;margin-left:13px}
+.crop .path{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.foot{display:flex;justify-content:space-between;gap:14px;margin:15px 0 30px;color:var(--muted);font-size:12px}
+kbd{font:11px var(--mono);color:#c2c2be}
+.rail{border-radius:12px;border:1px solid #ffffff15;background:var(--rail);padding:17px 13px 13px;overflow:hidden;user-select:none}
+.kicker{font:520 10px var(--mono);letter-spacing:.1em;color:#ffffff73;text-transform:uppercase;margin:0 2px 10px;display:flex;align-items:center;gap:8px}
+.kicker:after{content:"";height:1px;flex:1;background:#ffffff12}
+/* Geju uses a 14px workspace title and an 18px line. Keep all examples in that box. */
+.space{padding:9px 8px 7px 10px;border-radius:10px;position:relative;background:#ffffff0c;box-shadow:inset 0 0 0 1px #ffffff1c;min-width:0}
+.space+.space{margin-top:8px}
+.space.active{background:var(--selected);border-radius:10px 0 0 10px;margin-right:-14px;padding-right:22px;box-shadow:inset 0 0 0 1px #ffffff47}
+.crop .space.active{margin-right:-2px;padding-right:12px}
+.sample-title{position:relative;gap:6px;height:18px;color:#ffffffdf;white-space:nowrap}
+.sample-title b{overflow:hidden;text-overflow:ellipsis;letter-spacing:-.01em;font-size:14px;line-height:18px;font-weight:700}
+.idx{width:14px;flex:none;color:#ffffff45;font:11px var(--mono)}
+.active .idx{color:#ffffff99}
+.path{display:block;font:11px/14px var(--mono);color:#ffffff47;margin:2px 0 0 20px}
+.tasks{padding-top:3px;margin-top:5px;border-top:1px solid #ffffff0d}
+.task{height:20px;gap:6px;padding-left:4px;font-size:11px;color:#ffffffa3}
+.task+.task{margin-top:1.5px}
+.task svg{width:14px;height:14px}
+.task label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:inherit}
+.task small{margin-left:auto;flex:none;font:10px var(--mono);color:var(--accent);padding-right:5px}
+.task.idle{color:#ffffff4e}.task.idle small{color:#4edfa4}
+.task.busy small{color:#fba450}
+.task.shell{color:#ffffff45}.task.shell small{color:inherit}
+.task.port small{color:#dc87ff}
+.sum{padding:16px 2px 2px}
+.sum strong{font-weight:570}
+.sum .line{gap:9px;margin-bottom:5px}
+.sum p{font-size:13px;line-height:1.5;max-width:42ch}
+.sum .ratio{margin-left:auto}
+#count,#zoom{font-variant-numeric:tabular-nums}
+/* The six specimens use one numeral, without a stroke, gradient or shadow. */
+.badge{
+  display:inline-flex;align-items:center;justify-content:center;flex:none;
+  font:700 11px/1 -apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;
+  font-variant-numeric:tabular-nums;letter-spacing:0;white-space:nowrap;
+  min-width:16px;height:16px;padding:0 4px;color:var(--white);
+}
+.paper{border-radius:4px;height:15px;background:var(--paper);color:var(--dark)}
+.solid{border-radius:99px;background:var(--accent);color:var(--dark)}
+.outline{border-radius:99px;box-shadow:inset 0 0 0 1px var(--accent);background:var(--rail);padding-inline:4px}
+.pip{font-size:12px;min-width:0;padding:0;gap:4px;font-weight:650}
+.pip:before{content:"";border-radius:100%;width:5px;height:5px;background:var(--accent)}
+.note{min-width:0;padding:0;font-weight:700;font-size:11px;align-self:flex-start;line-height:12px;height:12px;transform:translate(-2px,-1px);color:var(--pale)}
+.margin{min-width:0;padding:0;gap:6px;margin-left:auto;font:650 12px/1 var(--mono)}
+.margin:after{content:"";width:3px;height:13px;background:var(--accent);border-radius:1px}
+/* Direct comparison with .badge.signal and the Sunset completion setting. */
+.current{padding:1px 5.5px;min-width:17px;height:15px;border-radius:8px;
+  background:var(--old-fill);color:white;-webkit-text-stroke:1px #1c0c0680;
+  paint-order:stroke fill;text-shadow:0 1px 1px #1c0c0680}
+@keyframes arrive{from{opacity:0;translate:0 2px}to{opacity:1;translate:0 0}}
+.enter .badge{animation:arrive .19s cubic-bezier(.22,.8,.26,1) both}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media(max-width:1120px){
+  main,.bar{width:calc(100% - 56px)}.layout{gap:20px}.grid{gap:12px}.tools{gap:12px}
+}
+@media(max-width:930px){
+  .layout{grid-template-columns:1fr}.gallery{grid-row:1}.sidebar{margin-bottom:24px}
+  .intro{align-items:start;flex-direction:column;margin:24px 0 18px}.foot{margin-bottom:6px}
+  .sidebar .rail{max-width:450px}.sidebar{display:grid;grid-template-columns:minmax(0,1fr) minmax(160px,.75fr);column-gap:22px}
+  .sidebar .panel-head{grid-column:1;grid-row:1}.sidebar .rail{grid-column:1;grid-row:2}
+  .sum{grid-column:2;grid-row:2;padding-top:0}
+}
+@media(max-width:630px){
+  main,.bar{width:calc(100% - 32px)}.bar{height:57px}.brand{gap:7px}.brand small{font-size:12px}
+  .intro .tools{gap:9px;width:100%;justify-content:space-between}.control>span,.reset span,.foot .keys{display:none}
+  .sidebar{display:block}.sum{padding-top:13px}.grid{gap:10px}
+  .crop{height:91px}.crop .space.active{margin-left:6px;padding-right:7px;padding-left:7px}
+  .cap{padding:0 10px;height:36px}.cap .ratio{display:none}.option-name{gap:6px}
+  .panel-head{margin-bottom:9px}
+  body[data-zoom="2"] .grid{grid-template-columns:1fr}
+  body[data-zoom="2"] .crop .space.active{zoom:2;margin-left:10px}
+  body[data-zoom="2"] .cap .ratio{display:block}
+  body[data-zoom="2"] .crop{height:120px}
+  .control.theme select{max-width:118px}.tools{gap:7px}
+}
+@media(max-width:390px){.brand em,.brand small{display:none}.control select{font-size:11px}.switch button{min-width:26px}}
+@media(max-height:810px) and (min-width:931px){
+  .bar{height:54px}.intro{margin:21px 0 18px}.crop{height:113px}.cap{height:39px}
+}
+</style>
+</head>
+<body data-theme="trench" data-zoom="2">
+<header><div class="bar">
+  <div class="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="25" height="25" role="img" aria-label="Geju">
+  <title>Geju · Wink in Cornflower</title>
+  <defs>
+    <clipPath id="tile"><rect width="128" height="128" rx="29"/></clipPath>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect fill="#cddff5" width="128" height="128"/>
+    <path fill="#102038" fill-rule="evenodd" d="M28 136V59Q70 52 104 92Q127 110 130 134Z"/>
+    <g transform="rotate(-10 78 66)">
+      <path fill="#102038" fill-rule="evenodd" d="M26 64Q28 54 39 44L40 14Q40 9 45 13L65 29Q77 27 89 30L110 16Q114 13 114 18L111 47Q124 63 117 81C102 112 17 112 26 64Z"/>
+      <g transform="translate(56 60) scale(0.89)">
+        <path d="M-6 -10L6 0 -6 10" stroke="#ffcf6c" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+      <rect fill="#ffcf6c" x="88.5" y="49" width="11" height="22" rx="5.5"/>
+      <rect fill="#fff4dd" x="67" y="75" width="17" height="6" rx="3"/>
+    </g>
+    <rect fill="#5281c8" width="41" height="128"/>
+    <rect x="12" y="91" width="45" height="25" rx="12.5" fill="#102038"/>
+    <path d="M11 99.5h10m-10 8h9" fill="none" stroke="#5281c8" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg> Geju <em>/</em> <small>Playground 18</small></div>
+  <div class="tools">
+    <label class="control theme"><i></i><select id="theme" aria-label="App colors"><option value="trench">Dark Trench</option><option value="stone">Stone</option><option value="sage">Sage</option></select><svg width="10" height="6" viewBox="0 0 10 6" aria-hidden="true"><path d="m1 1 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></label>
+    <button class="reset" id="reset" aria-label="Reset playground"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6a5.7 5.7 0 1 1 0 4M3 2v4h4" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round" stroke-linecap="round" fill="none"/></svg><span>Reset</span></button>
+  </div>
+</div></header>
+<main>
+  <div class="intro">
+    <div><h1>Workspace badges</h1><p>Pick a design to try it in the sidebar.</p></div>
+    <div class="tools">
+      <label class="control"><i></i><select id="signal" aria-label="Unread type"><option value="result">Result ready</option><option value="input">Needs input</option><option value="manual">Marked unread</option></select><svg width="10" height="6" viewBox="0 0 10 6" aria-hidden="true"><path d="m1 1 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></label>
+      <div class="control"><span>Unread</span><div class="switch" id="count" role="group" aria-label="Unread count"><button>1</button><button>7</button><button>12</button><button>99</button></div></div>
+    </div>
+  </div>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="panel-head">
+        <div class="line" style="gap:10px"><h2>Sidebar</h2><span class="scale">1×</span></div>
+        <button id="compare" aria-pressed="false"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="1.5" y="3" width="13" height="10" rx="2"/><path d="M8 1v14"/></svg><span>Show current</span></button>
+      </div>
+      <div id="rail" class="rail"></div>
+      <div class="sum" aria-live="polite"></div>
+    </aside>
+    <section class="gallery" aria-label="Badge designs">
+      <div class="panel-head">
+        <h2>Compare designs</h2>
+        <div class="switch" id="zoom" role="group" aria-label="Comparison scale"><button data-value="1">1×</button><button data-value="2">2×</button></div>
+      </div>
+      <div class="grid"></div>
+      <div class="foot"><span>Ratios measure the digit against its background.</span><span class="keys"><kbd>1–6</kbd> pick &nbsp;·&nbsp; <kbd>C</kbd> compare</span></div>
+    </section>
+  </div>
+</main>
+<script>
+'use strict'
+const $=selector=>document.querySelector(selector)
+const designs=[
+  {key:'paper',name:'Paper',detail:'A warm white tile keeps the count readable across every status. The task row carries the color.'},
+  {key:'solid',name:'Solid',detail:'One flat signal color with dark type. Keeps the familiar shape and makes the number easy to spot.'},
+  {key:'outline',name:'Outline',detail:'A fine rim carries the signal color. The dark center keeps the digit separate from the title.'},
+  {key:'pip',name:'Dot + count',detail:'A small dot tells you what changed. The number sits on the same baseline as the title.'},
+  {key:'note',name:'Footnote',detail:'A raised number leaves the title almost untouched. Check how easily you can find it at actual size.'},
+  {key:'margin',name:'Margin',detail:'Counts line up down the right edge, so you can scan several workspaces at once.'}
+]
+const original={key:'current',name:'Current',detail:'Geju’s original pill uses a white numeral, outline and shadow. The ratio compares the white ink with the fill alone.'}
+// Sunset after the same dark-color lift as Geju's noticeInk().
+const sunsetEnd='#ff677e'
+const signals={
+  result:{color:'#ffcd67',label:'result',pale:'#ffe0a2'},
+  input:{color:'#ff6b68',label:'input',pale:'#ffb1ac'},
+  manual:{color:'#6ea8ff',label:'unread',pale:'#b9d5ff'}
+}
+const state={pick:0,current:false,count:1,signal:'result',theme:'trench',zoom:2}
+const num=n=>String(n+1).padStart(2,'0')
+const chevron='<svg class="pick" width="15" height="15" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 6 3 3 5-6"/></svg>'
+function lumi(hex){
+  const channels=hex.slice(1).match(/../g).map(v=>parseInt(v,16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4)
+  return channels[0]*.2126+channels[1]*.7152+channels[2]*.0722
+}
+function contrast(a,b){
+  const x=lumi(a), y=lumi(b)
+  return ((Math.max(x,y)+.05)/(Math.min(x,y)+.05)).toFixed(1)+':1'
+}
+function ratios(){
+  const css=getComputedStyle(document.body), ink=k=>css.getPropertyValue('--'+k).trim()
+  const text=ink('white'), bg=ink('selected')
+  const start=contrast('#ffffff',ink('accent'))
+  const current=state.signal==='result'?start.split(':')[0]+'–'+contrast('#ffffff',sunsetEnd):start
+  return {current,paper:contrast(ink('paper'),ink('dark')),solid:contrast(ink('accent'),ink('dark')),
+    outline:contrast(text,ink('rail')),pip:contrast(text,bg),note:contrast(ink('pale'),bg),margin:contrast(text,bg)}
+}
+// Small forms of Geju's Wisp, Pico and Byte. No live terminal state is read.
+const sprites={
+  wisp:'<path fill="#79aaff" d="M27 6Q31-1 35 6L42 18Q43 21 47 23L58 29Q65 33 58 38L46 44Q43 45 41 49L35 59Q31 66 27 59L20 48Q19 45 15 44L5 38Q-2 33 5 29L16 23Q20 21 21 17Z"/><path d="M24 30v6m16-6v6" stroke="#14223b" stroke-width="6" stroke-linecap="round"/>',
+  pico:'<g fill="#65e2bb"><circle cx="32" cy="9" r="6"/><rect x="7" y="15" width="50" height="39" rx="10"/><rect x="1" y="27" width="62" height="17" rx="3"/><path d="M16 50h9v8h-9zm23 0h9v8h-9z"/></g><rect x="13" y="23" width="38" height="23" rx="5" fill="#10241e"/><path d="M24 32v5m16-5v5" stroke="#65e2bb" stroke-width="6" stroke-linecap="round"/>',
+  byte:'<rect x="3" y="8" width="58" height="44" rx="8" fill="currentColor"/><rect x="9" y="15" width="46" height="30" rx="4" fill="#211f23"/><path d="m18 22 9 8-9 8m14 0h14" stroke="currentColor" stroke-width="5" fill="none"/>'
+}
+function sprite(kind,signal){
+  const mark=signal==='result'?'<circle cx="47" cy="47" r="15" fill="#a2ed90"/><path d="m39 47 5 5 10-11" stroke="#151619" stroke-width="4" fill="none"/>':
+    signal==='input'?'<circle cx="47" cy="47" r="15" fill="#ffba58"/><path d="M47 38v10m0 5v3" stroke="#151619" stroke-width="4"/>':''
+  return '<svg viewBox="0 0 64 64" aria-hidden="true">'+sprites[kind]+mark+'</svg>'
+}
+function task(kind,title,status,style='',signal=''){
+  return '<div class="task '+style+'">'+sprite(kind,signal)+'<label>'+title+'</label><small>'+status+'</small></div>'
+}
+function colors(signal){
+  const s=signals[signal]
+  return '--accent:'+s.color+';--pale:'+s.pale+';--old-fill:'+(signal==='result'?'linear-gradient(125deg,'+s.color+','+sunsetEnd+')':s.color)
+}
+function space(key,rows='',index=1,name='Yubai -',path='yubai',count=state.count,signal=state.signal){
+  const unread=signal==='result'?'unread results':signal==='input'?'need input':'marked unread'
+  const badge=count?'<span class="badge '+key+'" title="'+(count===1?{result:'1 unread result',input:'1 needs input',manual:'1 marked unread'}[signal]:count+' '+unread)+'">'+count+'</span>':''
+  return '<div class="space '+(index===1?'active':'')+'" style="'+colors(signal)+'"><div class="sample-title"><span class="idx">'+index+'</span><b>'+name+'</b>'+badge+'</div>'+
+    '<div class="path">~/GitHub/'+path+' · main</div>'+(rows?'<div class="tasks">'+rows+'</div>':'')+'</div>'
+}
+function sidebar(d,animate){
+  const rail=$('#rail')
+  const primary=task('wisp','Add mobile calendar drag',signals[state.signal].label,'',state.signal)+
+    task('pico','Polish the weekly view','running · 6m','busy')+task('byte','Pearl',':5180','port')
+  const second=task('pico','Review board readability','input','','input')+task('byte','zsh','shell','shell')
+  const third=task('wisp','Redesign the about page','ready','idle')
+  const fourth=task('pico','Build the launch page','unread')+task('byte','zsh','shell','shell')
+  rail.innerHTML='<div class="kicker">Workspaces</div>'+space(d.key,primary)+
+    space(d.key,second,2,'Komi Count','komi-count',3,'input')+
+    space(d.key,third,3,'Theory A','theory-a',0,'result')+
+    space(d.key,fourth,4,'Kanso Marketing','kanso',12,'manual')
+  if(animate) rail.querySelector('.active').classList.add('enter')
+}
+const grid=$('.grid')
+designs.forEach((d,i)=>{
+  const el=document.createElement('button')
+  el.className='idea'
+  el.innerHTML='<div class="cap"><span class="option-name"><span class="num"></span><span class="name"></span>'+chevron+'</span><span class="ratio"></span></div><div class="crop" aria-hidden="true"></div>'
+  el.onclick=()=>select(i)
+  grid.append(el)
+})
+function render(animate=false){
+  document.body.dataset.theme=state.theme
+  document.body.dataset.zoom=state.zoom
+  document.body.style.cssText=colors(state.signal)
+  for(const id of ['theme','signal']) $('#'+id).value=state[id]
+  for(const id of ['count','zoom']) for(const b of $('#'+id).children)
+    b.setAttribute('aria-pressed', Number(b.dataset.value||b.textContent)===state[id])
+  const ratiosNow=ratios()
+  for(const [i,design] of designs.entries()){
+    const el=grid.children[i]
+    const before=state.current&&i===state.pick
+    const d=before?original:design
+    el.setAttribute('aria-pressed',String(i===state.pick))
+    el.querySelector('.num').textContent=before?'00':num(i)
+    el.querySelector('.name').textContent=d.name
+    el.querySelector('.ratio').textContent=ratiosNow[d.key]
+    el.querySelector('.crop').innerHTML=space(d.key)
+  }
+  const d=state.current?original:designs[state.pick]
+  sidebar(d,animate)
+  $('#compare').setAttribute('aria-pressed',state.current)
+  $('#compare span').textContent=state.current?'Back to '+num(state.pick):'Show current'
+  $('.sum').innerHTML='<div class="line"><span class="num">'+(state.current?'00':num(state.pick))+'</span><strong>'+d.name+'</strong><span class="ratio">'+(ratiosNow[d.key]||'')+'</span></div><p>'+d.detail+'</p>'
+}
+function select(i){state.pick=i;state.current=false;render()}
+function compare(){state.current=!state.current;render()}
+for(const id of ['theme','signal']) $('#'+id).onchange=e=>{state[id]=e.target.value;render(id==='signal')}
+for(const id of ['count','zoom']) for(const b of $('#'+id).children)
+  b.onclick=()=>{state[id]=Number(b.dataset.value||b.textContent);render(id==='count')}
+$('#compare').onclick=compare
+const defaults={...state}
+$('#reset').onclick=()=>{Object.assign(state,defaults,{zoom:matchMedia('(max-width:630px)').matches?1:2});render()}
+document.addEventListener('keydown',e=>{
+  if(e.altKey||e.ctrlKey||e.metaKey||e.repeat||e.target.matches('select')) return
+  if(/^[1-6]$/.test(e.key))select(Number(e.key)-1)
+  if(e.key.toLowerCase()==='c')compare()
+})
+$('#reset').click()
+</script>
+</body>
+</html>

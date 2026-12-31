@@ -1,10 +1,12 @@
 import * as React from 'react'
+import { useShortcuts } from './shortcut-labels'
 import type { DesktopSnapshot, Space, Vendor } from '../protocol/types.ts'
 import { AgentSprite } from './agent-sprite'
 import { act, agents, post, tilde, title } from './bridge'
 import { Icon, Tool } from './icons'
 import { attentionSummary, card, effectiveStatus, paneLabel, paneSignal, quietActivity, statusLabel, stripName, type Row } from './strips'
 import { AttentionDot, syncPulse, WorkerTick } from './attention'
+import { WorkspaceBadge } from './workspace-badge'
 import { RailMenu, type Menu } from './rail-menu'
 import { useReorder } from './reorder'
 
@@ -73,25 +75,25 @@ function WorkspaceRow({w,index,now,active,modern,editing,edit,menu,onLayout}:Car
       }}/>
   </section>
   return <section className={'workspace'+state+(fold?' folded':'')} data-signal={m.badge} aria-label={title(w)} data-space={w.id} data-index={index} data-pinned={w.pinned}
-    onClick={e=>{ if (!(e.target as HTMLElement).closest('button')) act('select',here,{preserveUnread:true}) }}
+    onClick={e=>{ if (!(e.target as HTMLElement).closest('button')) act('select',here,{preserveUnread:true,workspaceHeading:true}) }}
     onContextMenu={e=>{
       e.preventDefault()
       menu({kind:'workspace',id:w.id,x:e.clientX,y:e.clientY})
     }}>
+    <div className="workspace-shell" aria-hidden="true"/>
     <div className="project">
       <button className="project-index" aria-expanded={!fold} title={fold?'Expand workspace':'Collapse workspace'}
         aria-label={(fold?'Expand ':'Collapse ')+title(w)} onClick={()=>setFold(!fold)}>
         <span>{index+1}</span><Icon name={fold?'right':'down'} size={13}/>
       </button>
-      <button className="project-heading" onClick={()=>act('select',here,{preserveUnread:true})} onDoubleClick={rename}
+      <button className="project-heading" onClick={()=>act('select',here,{preserveUnread:true,workspaceHeading:true})} onDoubleClick={rename}
         title={title(w)+(index<9?'  ⌘'+(index+1):'')+'\n'+tilde(w.home)} aria-current={active?'true':undefined}>
         <span className="project-name">
           {w.pinned && <Icon name="pin" size={11}/>}
           <b className="truncate">{title(w)}</b>
-          {!!m.unread && <span className="badge signal" title={m.summary} aria-label={m.summary}>{m.unread}</span>}
-          {!m.unread && m.blocked>0 && (
-            <span className="workspace-status" data-signal="input" title={m.summary}>input</span>
-          )}
+          {!m.unread && m.blocked>0
+            ? <span className="workspace-status" data-signal="input" title={m.summary}>input</span>
+            : <WorkspaceBadge count={m.unread} signal={m.badge} summary={m.summary}/>}
           {!m.root && m.branch && <span className="project-branch truncate">{m.branch}</span>}
         </span>
         {m.root && <span className="project-path"><Path text={subtitle}/></span>}
@@ -113,6 +115,7 @@ const MemoRow=React.memo(WorkspaceRow,(a,b)=>a.now===b.now && a.index===b.index 
   a.editing===b.editing && a.modern===b.modern && a.w===b.w)
 
 export function Rail({s,w}:{s:DesktopSnapshot;w:Space}) {
+  const {hint,keys}=useShortcuts()
   const [now,setNow]=React.useState(Date.now)
   const [query,setQuery]=React.useState('')
   const [filtering,setFiltering]=React.useState(false)
@@ -123,10 +126,6 @@ export function Rail({s,w}:{s:DesktopSnapshot;w:Space}) {
   const focusVisible=React.useRef(false)
   const lastSelection=React.useRef('')
   const lastPos=React.useRef({x:0,y:0,h:14})
-  const dockRail=React.useRef<HTMLDivElement>(null)
-  const dockVisible=React.useRef(false)
-  const lastDockSpace=React.useRef('')
-  const lastDockPos=React.useRef({y:0,h:0})
   const filter=query.trim().toLowerCase()
   const orderKey=s.workspaces.map(space=>space.id).join(',')
   const reorder=useReorder(!!filter || !!editing, orderKey)
@@ -188,44 +187,8 @@ export function Rail({s,w}:{s:DesktopSnapshot;w:Space}) {
     lastPos.current={x,y,h}
     focusVisible.current=true
   },[])
-  const syncWorkspaceDock=React.useCallback((animate:boolean)=>{
-    const container=scroll.current, el=dockRail.current
-    if (!container || !el) return
-    const card=container.querySelector<HTMLElement>('.workspace.selected:not(.editing)')
-    if (!card) {
-      el.style.opacity='0'
-      dockVisible.current=false
-      return
-    }
-    const y=card.offsetTop
-    const h=card.offsetHeight
-    if (h===0) {
-      el.style.opacity='0'
-      dockVisible.current=false
-      return
-    }
-    const posChanged=lastDockPos.current.y!==y || lastDockPos.current.h!==h
-    if (!dockVisible.current || (posChanged && !animate)) {
-      el.style.transition='none'
-      el.style.transform=`translate3d(0,${y}px,0)`
-      el.style.height=`${h}px`
-      void el.offsetHeight
-      el.style.removeProperty('transition')
-      el.style.opacity='1'
-    } else {
-      el.style.transform=`translate3d(0,${y}px,0)`
-      el.style.height=`${h}px`
-      el.style.opacity='1'
-    }
-    lastDockPos.current={y,h}
-    dockVisible.current=true
-  },[])
-  const snapFocusMark=React.useCallback(()=>{
-    syncFocusMark(false)
-    syncWorkspaceDock(false)
-  },[syncFocusMark,syncWorkspaceDock])
+  const snapFocusMark=React.useCallback(()=>syncFocusMark(false),[syncFocusMark])
   const selectionKey=chiefSelected?'':`${s.current}:${s.active}`
-  const dockKey=chiefSelected || editing ? '' : s.current
   React.useLayoutEffect(()=>{closeFilter();menu(null);edit('')},[s.active])
   React.useLayoutEffect(()=>{
     if (query) return
@@ -238,24 +201,18 @@ export function Rail({s,w}:{s:DesktopSnapshot;w:Space}) {
     const animate=selectionKey!==lastSelection.current && lastSelection.current!==''
     lastSelection.current=selectionKey
     syncFocusMark(animate)
-    const animateDock=dockKey!==lastDockSpace.current && lastDockSpace.current!==''
-    lastDockSpace.current=dockKey
-    syncWorkspaceDock(animateDock)
-  },[selectionKey,dockKey,orderKey,query,editing,resumableTotal,s.workspaces,syncFocusMark,syncWorkspaceDock])
+  },[selectionKey,orderKey,query,editing,resumableTotal,s.workspaces,syncFocusMark])
   React.useEffect(()=>{
     const container=scroll.current
     if (!container || typeof ResizeObserver==='undefined') return
-    const observer=new ResizeObserver(()=>{
-      syncFocusMark(false)
-      syncWorkspaceDock(false)
-    })
+    const observer=new ResizeObserver(()=>syncFocusMark(false))
     observer.observe(container)
     return ()=>observer.disconnect()
-  },[syncFocusMark,syncWorkspaceDock])
+  },[syncFocusMark])
   return <aside className="rail" aria-label="Workspaces">
     <div className={'rail-tools'+(modern?'':' legacy')} data-titlebar>
-      {modern && <Tool name="sidebar" label="Hide sidebar  ⌘B" size={18} hit={()=>post('sidebar')}/>}
-      {modern && <button title={['Next unread  ⇧⌘U',summary].filter(Boolean).join('\n')} aria-label="Next unread" onClick={()=>post('nextAttention')} className="tool bell">
+      {modern && <Tool name="sidebar" label={hint('Hide sidebar','sidebar')} size={18} hit={()=>post('sidebar')}/>}
+      {modern && <button title={[hint('Next unread','nextAttention'),summary].filter(Boolean).join('\n')} aria-label="Next unread" onClick={()=>post('nextAttention')} className="tool bell">
         <Icon name="bell" size={17}/>{unread>0 && <i className="unread" data-signal={badge}/>}
       </button>}
       {s.navigation && <div className="history">
@@ -265,7 +222,7 @@ export function Rail({s,w}:{s:DesktopSnapshot;w:Space}) {
       {/* Live React updates can outlive a native build. Older hosts only grab
           [76, saved width - 56), even when the displayed rail has grown. */}
       <div className="grow" style={modern?undefined:{flexBasis:Math.max(0,s.sidebar-132)}}/>
-      <Tool name="plus" size={18} label={modern?'New workspace  ⌘N or ⌘T':'New workspace  ⌘T'} hit={()=>post('workspace')}/>
+      <Tool name="plus" size={18} label={hint('New workspace','workspace')+(keys.workspaceAlternate?' or '+keys.workspaceAlternate:'')} hit={()=>post('workspace')}/>
       <button className="tool more" aria-label="Workspace actions" title="Workspace actions" aria-expanded={popup?.kind==='new'}
         onClick={()=>toggleMenu('new')}><Icon name="down" size={13}/></button>
       {!modern && s.sidebar===268 && <span className="native-update">Restart DEV for pane dragging</span>}
@@ -279,14 +236,13 @@ export function Rail({s,w}:{s:DesktopSnapshot;w:Space}) {
       <Tool name="close" size={13} label="Close filter" hit={closeFilter}/>
     </div>}
     <div ref={scroll} className="spaces" {...reorder}>
-      <div ref={dockRail} className="workspace-dock" aria-hidden="true"/>
       <i ref={focusRail} className="focus-rail-mark" aria-hidden="true"/>
       {!filter && (
         <>
           {!(s.setup?.open && s.setup.firstRun) && <button
             className={'chief-pin' + (chiefSelected ? ' selected' : '')}
             aria-current={chiefSelected ? 'true' : undefined}
-            title={`Global Chief Command Deck  ⌘0\nCLI: ${chiefCli} · cwd: ~ · mode: ${chiefGuardrail}`}
+            title={`${hint('Global Chief Command Deck','openChief')}\nCLI: ${chiefCli} · cwd: ~ · mode: ${chiefGuardrail}`}
             onClick={() => post('openChief')}
           >
             <div className="chief-pin-head">
@@ -305,7 +261,7 @@ export function Rail({s,w}:{s:DesktopSnapshot;w:Space}) {
               <span className="grow" />
               {chiefDeck?.pane && <AttentionDot pane={chiefDeck.pane}/>}
               {chiefStaged > 0 && <span className="badge staged">{chiefStaged}</span>}
-              <kbd className="chief-kbd">⌘0</kbd>
+              {keys.openChief && <kbd className="chief-kbd">{keys.openChief}</kbd>}
             </div>
             <div className="chief-pin-sub">
               <span className="truncate">{chiefCli} · ~</span>
@@ -351,12 +307,12 @@ export function Rail({s,w}:{s:DesktopSnapshot;w:Space}) {
       {s.profile.endsWith('DEV') && <small>DEV</small>}
       {w.disclose && <span title="External requests require review">Review on</span>}
       {!modern && <>
-        <Tool name="sidebar" label="Hide sidebar  ⌘B" hit={()=>post('sidebar')}/>
-        <Tool name="bell" label="Next unread  ⇧⌘U" hit={()=>post('nextAttention')}/>
+        <Tool name="sidebar" label={hint('Hide sidebar','sidebar')} hit={()=>post('sidebar')}/>
+        <Tool name="bell" label={hint('Next unread','nextAttention')} hit={()=>post('nextAttention')}/>
       </>}
       <Tool name="search" size={15} label="Filter workspaces" on={filtering} hit={()=>filtering?closeFilter():setFiltering(true)}/>
-      <Tool name="phone" size={15} label={s.relay.running?'Relay online':'Phone relay'} on={s.relay.running} hit={()=>post('settings')}/>
-      <Tool name="gear" size={15} label="Settings  ⌘," on={s.mode==='settings'} hit={()=>post('settings')}/>
+      <Tool name="phone" size={15} label={s.relay.running?'Relay online':'Phone relay'} on={s.relay.running} hit={()=>post('openSettings',{text:'phone'})}/>
+      <Tool name="gear" size={15} label={hint('Settings','settings')} on={s.mode==='settings'} hit={()=>post('settings')}/>
     </div>
     {popup && <RailMenu popup={popup} s={s} close={()=>menu(null)} edit={edit}/>}
   </aside>

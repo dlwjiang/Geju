@@ -1,0 +1,1129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'">
+<title>Glyph activity · Geju playground 20</title>
+<style>
+:root {
+  --bg:#121315; --surface:#1a1b1e; --plate:#17181b; --lift:#24262a;
+  --line:#303236; --hair:#292b2f; --ink:#f4f4f2; --text:#c6c7cb; --dim:#989ba4;
+  --focus:#b0d1ff; --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;
+  --edge:clamp(28px,4.3vw,74px); --gap:clamp(20px,2.1vw,32px);
+  --row:clamp(79px,calc((100svh - 298px)/6),111px);
+  --label:clamp(164px,15.7vw,224px);
+  --radius:13px;
+  font:14px/1.45 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;
+  -webkit-font-smoothing:antialiased;
+  color:var(--ink); background:var(--bg);
+}
+* {box-sizing:border-box}
+body,h1,h2,p {margin:0}
+svg,canvas {display:block;flex:none}
+button,select,input {margin:0;padding:0;border:0;background:transparent;font:inherit;color:inherit}
+button,select {appearance:none;-webkit-appearance:none;cursor:pointer;white-space:nowrap}
+button {display:inline-flex;align-items:center;justify-content:center;gap:7px;font-size:12.5px;font-weight:510;user-select:none;-webkit-user-select:none}
+button:focus-visible,select:focus-visible,input:focus-visible {outline:2px solid var(--focus);outline-offset:2px;z-index:2}
+button:active {opacity:.78}
+button svg {pointer-events:none}
+[hidden] {display:none!important}
+.sr {position:absolute;width:1px;height:1px;clip-path:inset(50%);white-space:nowrap;overflow:hidden}
+.icon {width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
+.wrap {max-width:1330px;width:calc(100% - var(--edge)*2);margin:auto}
+.flex,.between,.segment,.actions,.brand,.bar,.size,.playback,.hints {display:flex;align-items:center}
+.between,.bar {justify-content:space-between}
+header {border-bottom:1px solid var(--hair)}
+.bar {height:65px}
+.brand {gap:10px;letter-spacing:-.02em;font-size:16px;font-weight:650}
+.brand i {font-style:normal;font-weight:350;color:#62646b;font-size:17px;margin-inline:2px}
+.brand span {color:var(--text);font-size:13px;letter-spacing:0;font-weight:480}
+.actions {gap:14px}
+.playback {gap:5px}
+.quiet,.speed,.arrow {height:31px;border-radius:7px;color:var(--text);padding:0 9px}
+.quiet:hover,.speed:hover,.arrow:hover {background:var(--lift);color:white}
+.divider {width:1px;height:17px;background:#383a40}
+.speed {position:relative;display:flex;align-items:center;gap:7px;justify-content:center;font-size:13px;font-weight:520;min-width:64px}
+.speed .icon {width:12px;color:var(--dim)}
+.speed select {position:absolute;inset:0;width:100%;height:100%;opacity:0}
+.speed:focus-within {outline:2px solid var(--focus)}
+#play {width:88px;height:32px;border-radius:8px;background:var(--ink);color:#17181b;font-weight:610;gap:6px}
+#play:hover {background:#fff}
+#play .icon {width:14px;height:14px;fill:currentColor;stroke:none}
+#play[data-playing=false] .pause,#play[data-playing=true] .start {display:none}
+.intro {padding:31px 0 25px;align-items:flex-end;gap:14px}
+h1 {font-weight:640;font-size:clamp(28px,2.55vw,36px);line-height:1.16;letter-spacing:-.044em}
+.intro p {color:var(--dim);font-size:13.5px;line-height:1.5;margin-top:6px}
+.size {gap:11px;color:var(--dim);font-size:12.5px}
+.segment {gap:2px;background:var(--surface);padding:3px;border:1px solid var(--line);border-radius:9px;flex:none}
+.segment button {height:26px;padding:0 11px;border-radius:6px;font-variant-numeric:tabular-nums;font-size:12px;color:var(--dim)}
+.segment button:hover {color:var(--ink);background:#ffffff06}
+.segment button[aria-pressed=true] {background:#393b40;color:var(--ink);box-shadow:inset 0 1px #ffffff0c,0 1px 3px #07070935}
+.layout {display:grid;grid-template-columns:minmax(0,1fr) clamp(324px,28vw,376px);gap:var(--gap);align-items:stretch}
+.panel {border:1px solid var(--line);background:var(--surface);border-radius:var(--radius);min-width:0;overflow:hidden}
+#matrix {display:grid;grid-template-rows:54px repeat(6,minmax(var(--row),1fr))}
+.band {display:grid;grid-template-columns:var(--label) repeat(4,minmax(0,1fr))}
+.band+.band {border-top:1px solid var(--line)}
+.columns {background:var(--plate)}
+.columns>div {display:flex;align-items:center;justify-content:center;gap:7px;color:var(--text);font-size:13px;font-weight:580}
+.columns>div:first-child {justify-content:flex-start;padding-left:21px;color:var(--dim);font-size:12px;font-weight:490}
+.columns small {color:var(--dim);font-size:11.5px;font-weight:430}
+.band>*+* {border-left:1px solid var(--hair)}
+.pick-row {min-width:0;text-align:left;justify-content:flex-start;gap:13px;padding:0 8px 0 20px;color:var(--text);background:var(--plate)}
+.pick-row:hover {background:#222429;color:white}
+.pick-row b {display:block;letter-spacing:-.014em;font-size:14px;font-weight:580}
+.pick-row small {display:block;color:var(--dim);font-weight:430;font-size:12px;margin-top:3px;white-space:normal}
+.pick-row .n {font:11px/20px var(--mono);align-self:flex-start;margin-top:-1px;color:var(--dim)}
+.pick-row[aria-pressed=true] b {color:#fff}
+.row-label {display:flex;align-items:baseline;gap:12px}
+.cell {position:relative;isolation:isolate;min-height:calc(var(--size) + 17px)}
+.cell::before {content:"";position:absolute;inset:6px;border:1px solid transparent;border-radius:8px;z-index:-1}
+.cell:hover::before {background:#ffffff09}
+.cell[aria-pressed=true]::before {background:color-mix(in srgb,var(--tint) 8%,transparent);border-color:color-mix(in srgb,var(--tint) 52%,transparent)}
+.cell[aria-current]::before {border-color:var(--tint);background:color-mix(in srgb,var(--tint) 11%,transparent)}
+.cell .icon {position:absolute;right:12px;top:12px;width:13px;height:13px;color:var(--tint);stroke-width:2;visibility:hidden}
+.cell[aria-pressed=true] .icon {visibility:visible}
+.cell:focus-visible,.pick-row:focus-visible {outline-offset:-3px}
+#matrix[data-solo] .cell[aria-pressed=false] canvas {opacity:.38}
+#matrix[data-solo] .cell:hover canvas {opacity:1}
+.side {min-width:0;display:grid;grid-template-rows:auto 1fr;gap:16px}
+.heading {padding:0 16px;height:50px;gap:8px}
+h2 {display:inline-flex;align-items:center;gap:9px;letter-spacing:-.016em;font-size:14px;font-weight:590}
+.tag {font:11px/1.4 var(--mono);color:var(--dim);letter-spacing:0}
+#compare {background:#151619;padding:2px;border-radius:8px}
+#compare button {font-size:11.5px;height:22px;padding:0 9px}
+.caption {height:41px;gap:8px;padding:0 16px;color:var(--dim);font-size:12px}
+.link {font-size:12px;color:var(--text);font-weight:540;gap:5px}
+.link:hover {color:white;text-decoration:underline;text-underline-offset:3px}
+.link .icon {width:14px;height:14px}
+/* The rail follows ui/rail.tsx and ui/workspace.css at one CSS pixel per point. */
+.rail {padding:13px 0 13px 13px;background:#2a1f1a;border-block:1px solid #ffffff08}
+.project {
+  position:relative;padding:9px 14px 7px 10px;border-radius:10px 0 0 10px;
+  background:linear-gradient(90deg,#ffffff21,#ffffff1d calc(100% - 105px),#ffffff02);
+}
+.project::before {
+  content:"";pointer-events:none;position:absolute;inset:0;border:1px solid #ffffff47;border-radius:inherit;
+  border-right:0;mask-image:linear-gradient(90deg,#000 calc(100% - 86px),#0004);
+}
+.project-title {padding:0 0 5px 20px;margin-bottom:2px;border-bottom:1px solid #ffffff0a;color:#ffffffdf;position:relative}
+.project-title b {display:block;font-size:14px;line-height:18px;letter-spacing:-.01em;font-weight:700}
+.project-title>span {position:absolute;left:0;top:1px;color:#ffffff99;font:11px/16px var(--mono)}
+.path {color:#ffffff47;font:11px/14px var(--mono);margin-top:2px;padding-right:5px}
+.task {width:100%;display:flex;gap:6px;height:20px;padding-left:4px;justify-content:flex-start;border-radius:4px;color:#ffffffa0}
+.task+.task {margin-top:1.5px}
+.task .name {font:475 11px/15px -apple-system,BlinkMacSystemFont,sans-serif;overflow:hidden;text-overflow:ellipsis}
+.task .status {margin-left:auto;padding:0 6px;font:520 11px/14px -apple-system,BlinkMacSystemFont,sans-serif;color:#ff9838;font-variant-numeric:tabular-nums}
+.task.terminal .status {color:#d074ff}
+.task[aria-pressed=false] {color:#ffffff40}
+.task[aria-pressed=false] canvas {filter:grayscale(1) contrast(1.12);opacity:.78}
+.task[aria-pressed=false] .status {color:#34d399}
+.task.terminal[aria-pressed=false] .status {color:inherit}
+.task:hover {background:#ffffff0b;color:white}
+.task[aria-pressed=true].orbit canvas {filter:drop-shadow(0 0 2.5px color-mix(in srgb,var(--tint) 55%,transparent))}
+/* The loupe always magnifies the small drawing, including its heavier eyes. */
+.inspector {display:flex;flex-direction:column;--tint:#79aaff}
+.inspector h2 span {color:var(--tint)}
+.inspector h2 i {font-weight:400;color:#666973;font-style:normal}
+.inspector h2 b {font-weight:555}
+.arrow {padding:0;width:28px;height:28px}
+.arrows {gap:1px;margin-right:-6px}
+.stage {
+  position:relative;display:grid;place-items:center;flex:1;min-height:110px;
+  border-block:1px solid var(--hair);background-color:#141518;
+  background-image:radial-gradient(circle,#ffffff14 .85px,transparent 1px);
+  background-size:13px 13px;background-position:center;
+}
+.stage .tag {position:absolute;left:14px;bottom:10px;font-size:10.5px;color:#888b94}
+#inspect {margin:9px 0}
+.explain {padding:13px 16px 14px}
+#note {color:var(--text);font-size:12.5px;line-height:1.48;min-height:2.96em}
+.transport {gap:12px;margin-top:9px}
+.transport output {flex:none;min-width:5ch;text-align:right;font:11px/18px var(--mono);color:var(--dim)}
+input[type=range] {
+  appearance:none;-webkit-appearance:none;cursor:ew-resize;flex:1;min-width:0;height:20px;
+  background:linear-gradient(90deg,var(--tint) var(--pos),#41444b var(--pos)) left center/100% 3px no-repeat;
+}
+input[type=range]::-webkit-slider-thumb {appearance:none;width:10px;height:10px;border-radius:50%;background:var(--tint);box-shadow:0 0 0 2px var(--surface)}
+input[type=range]::-moz-range-thumb {width:10px;height:10px;border:0;border-radius:50%;background:var(--tint)}
+.foot {margin:13px 0 24px;gap:20px}
+.hints {gap:17px;color:var(--dim);font-size:12px}
+.hints span {display:inline-flex;align-items:center;gap:6px}
+kbd {font:11px/17px var(--mono);color:var(--text);padding:0 5px;border:1px solid #383b40;border-radius:4px}
+#solo {gap:8px;color:var(--text);font-size:12px}
+#solo i {display:block;width:26px;height:16px;padding:3px;background:#41444a;border-radius:10px}
+#solo i::after {content:"";display:block;width:10px;height:10px;border-radius:50%;background:#f4f4f4}
+#solo[aria-pressed=true] i {background:#81b0ff}
+#solo[aria-pressed=true] i::after {background:#192941;transform:translateX(10px)}
+#copy {padding-inline:8px}
+#copy-alt {width:100%;font:13px/1.6 var(--mono);resize:vertical;background:var(--surface);padding:10px;color:var(--text);border:1px solid var(--line);border-radius:7px;margin-bottom:18px}
+
+@media (max-height:851px) and (min-width:960px) {
+  :root {--row:clamp(76px,calc((100svh - 264px)/6),96px)}
+  .bar {height:55px}.intro {padding:22px 0 19px}h1 {font-size:29px}
+  .heading {height:44px}.caption {height:36px}.side {gap:13px}.rail {padding-block:11px}
+  .foot {margin:9px 0 12px}.explain {padding-block:11px}.transport {margin-top:6px}
+}
+@media (max-height:784px) and (min-width:960px) {
+  :root {--row:clamp(78px,calc((100svh - 222px)/6),94px)}
+  .bar {height:50px}.intro {padding:13px 0;align-items:center}
+  .intro>div:first-child {display:flex;align-items:baseline;gap:17px}
+  h1 {font-size:25px;white-space:nowrap}.intro p {margin:0;font-size:12.5px}
+  .heading {height:40px}.caption {height:33px}.side {gap:12px}
+  .rail {padding-block:8px}.explain {padding-block:9px}
+  .foot {margin:6px 0 8px}
+}
+@media (max-width:1160px) {
+  :root {--edge:27px;--gap:19px;--label:173px}
+  .columns>div:not(:first-child) {flex-direction:column;gap:0;line-height:1.35}
+  .pick-row {padding-left:14px}.row-label {gap:9px}
+  .pick-row small {font-size:11.5px}
+  .columns>div:first-child {padding-left:15px}
+  .cell .icon {right:10px;top:10px;width:11px;height:11px}
+}
+@media (max-width:959px) {
+  :root {--edge:22px;--row:82px;--label:clamp(145px,21vw,176px)}
+  .bar {height:57px}.intro {padding:24px 0 20px}
+  .layout {grid-template-columns:minmax(0,1fr)}
+  .side {grid-template-columns:1fr 1fr;grid-template-rows:auto}
+  .intro p {max-width:40ch}
+  .heading,.caption {padding-inline:13px}
+}
+@media (max-width:699px) {
+  :root {--edge:15px;--row:72px;--label:clamp(88px,25vw,146px);--gap:14px}
+  .brand {gap:8px}.brand i,.brand span,.hints .shortcut,.pick-row small,#reset span {display:none}
+  .intro {padding:20px 0 15px;align-items:flex-start;flex-direction:column}
+  .intro p {max-width:none;font-size:13px}.size {gap:9px}
+  .actions {gap:6px}.playback {gap:3px}.speed {min-width:54px}
+  .side {grid-template-columns:minmax(0,1fr);gap:14px}
+  .pick-row {padding:0 0 0 10px}.pick-row b {font-size:13px}
+  .row-label {flex-direction:column;gap:1px}.row-label .n {font-size:10.5px;line-height:15px}
+  .columns>div:first-child {padding-left:10px}
+  .cell::before {inset:4px}.cell .icon {right:7px;top:6px;width:10px;height:10px}
+  .columns>div {font-size:12px}.columns small {font-size:10px}
+  .foot {gap:6px;margin:12px 0 17px}.hints {gap:10px}
+  .stage {min-height:148px}
+}
+@media (max-width:399px) {
+  :root {--edge:10px;--label:79px}
+  .pick-row {padding-left:7px}.pick-row b {font-size:12px}
+  .columns>div {font-size:11.5px}.columns small {font-size:10px}
+  .cell .icon {top:6px;right:6px}
+  .segment button {padding:0 9px}
+  .caption {font-size:11.5px}
+}
+@media (max-width:355px) {
+  [data-size="56"] {display:none}
+  .actions {gap:2px}.heading,.caption {padding-inline:10px}
+  .caption,.link {font-size:11px}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap bar">
+    <div class="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="26" height="26" aria-hidden="true">
+  <title>Geju · Wink in Cornflower</title>
+  <defs>
+    <clipPath id="tile"><rect width="128" height="128" rx="29"/></clipPath>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect fill="#cddff5" width="128" height="128"/>
+    <path fill="#102038" fill-rule="evenodd" d="M28 136V59Q70 52 104 92Q127 110 130 134Z"/>
+    <g transform="rotate(-10 78 66)">
+      <path fill="#102038" fill-rule="evenodd" d="M26 64Q28 54 39 44L40 14Q40 9 45 13L65 29Q77 27 89 30L110 16Q114 13 114 18L111 47Q124 63 117 81C102 112 17 112 26 64Z"/>
+      <g transform="translate(56 60) scale(0.89)">
+        <path d="M-6 -10L6 0 -6 10" stroke="#ffcf6c" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+      <rect fill="#ffcf6c" x="88.5" y="49" width="11" height="22" rx="5.5"/>
+      <rect fill="#fff4dd" x="67" y="75" width="17" height="6" rx="3"/>
+    </g>
+    <rect fill="#5281c8" width="41" height="128"/>
+    <rect x="12" y="91" width="45" height="25" rx="12.5" fill="#102038"/>
+    <path d="M11 99.5h10m-10 8h9" fill="none" stroke="#5281c8" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>
+      Geju <i>/</i> <span>Playground 20</span>
+    </div>
+    <div class="actions">
+      <button class="quiet" id="reset" aria-label="Reset playground" title="Reset playground">
+        <svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 3.5V8h4.5M3.4 8a7 7 0 1 1 .7 5.4"/></svg><span>Reset</span>
+      </button>
+      <div class="divider"></div>
+      <div class="playback">
+        <label class="speed">
+          <span id="rate" aria-hidden="true">1×</span>
+          <svg class="icon" viewBox="0 0 14 14" aria-hidden="true"><path d="m3 5 4 4 4-4"/></svg>
+          <select aria-label="Playback speed" id="speed">
+            <option value=".25">0.25×</option><option value=".5">0.5×</option>
+            <option selected value="1">1×</option><option value="1.5">1.5×</option><option value="2">2×</option>
+          </select>
+        </label>
+        <button id="play" title="Play or pause (Space)" data-playing="true" aria-keyshortcuts="Space">
+          <svg class="icon pause" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2" width="3.5" height="12" rx="1"/><rect x="9.5" y="2" width="3.5" height="12" rx="1"/></svg>
+          <svg class="icon start" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.8Q3 1.1 4.6 2L14 7.1Q15.5 8 14 8.9L4.6 14Q3 14.8 3 13.2Z"/></svg>
+          <span>Pause</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <div class="between intro">
+    <div>
+      <h1>Glyph activity</h1>
+      <p>Pick a row for all four or choose each glyph separately.</p>
+    </div>
+    <div class="size">Grid size
+      <div role="group" aria-label="Grid glyph size" class="segment" id="sizes">
+        <button data-size="14">14 px</button><button data-size="28">28 px</button>
+        <button data-size="42" aria-pressed="true">42 px</button><button data-size="56">56 px</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="layout">
+    <section class="panel" id="matrix" aria-label="Activity motions"></section>
+    <div class="side">
+      <section class="panel">
+        <div class="between heading">
+          <h2>Sidebar <span class="tag">14 px</span></h2>
+          <div class="segment" role="group" id="compare" aria-label="Sidebar treatment">
+            <button data-orbit="false" aria-pressed="true">Your mix</button>
+            <button data-orbit="true" title="Compare with the current orbit (C)">Current</button>
+          </div>
+        </div>
+        <div class="rail">
+          <div class="project">
+            <div class="project-title">
+              <span>1</span><b>Geju</b>
+              <div class="path between"><span>~/GitHub/geju</span><span>main</span></div>
+            </div>
+            <div id="tasks"></div>
+          </div>
+        </div>
+        <div class="caption between"><span>Click a task to start or stop it.</span><button class="link" id="all">Run all</button></div>
+      </section>
+
+      <section class="panel inspector" aria-label="Motion detail">
+        <div class="heading between">
+          <h2 aria-live="polite"><span id="who"></span><i>/</i><b id="what"></b></h2>
+          <div class="flex arrows">
+            <button class="arrow" id="prev" aria-label="Previous glyph" title="Previous glyph">
+              <svg class="icon" viewBox="0 0 18 18" aria-hidden="true"><path d="m11.5 3.5-5.5 5.5 5.5 5.5"/></svg>
+            </button>
+            <button class="arrow" id="next" aria-label="Next glyph" title="Next glyph">
+              <svg class="icon" viewBox="0 0 18 18" aria-hidden="true"><path d="m6.5 3.5 5.5 5.5-5.5 5.5"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="stage">
+          <canvas id="inspect" aria-hidden="true"></canvas>
+          <span class="tag">7×</span>
+        </div>
+        <div class="explain">
+          <p id="note"></p>
+          <div class="transport flex">
+            <input type="range" id="scrub" min="0" max="1000" step="1" value="0" aria-label="Scrub the selected motion" title="Drag to pause and inspect the loop">
+            <output id="duration" aria-label="Loop length"></output>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+  <div class="between foot">
+    <div class="hints">
+      <button id="solo" aria-pressed="false"><i></i>Play selections only</button>
+      <div class="divider shortcut"></div>
+      <span class="shortcut"><kbd>1–6</kbd> Pick row</span>
+      <span class="shortcut"><kbd>C</kbd> Compare</span>
+      <span class="shortcut"><kbd>Space</kbd> Play / pause</span>
+    </div>
+    <button class="quiet" id="copy">
+      <svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="7" width="10" height="10.5" rx="2"/><path d="M12 4V3.5c0-.8-.6-1.5-1.5-1.5H4a2 2 0 0 0-2 2v7a1.5 1.5 0 0 0 1.5 1.5h.8"/></svg>
+      <span aria-live="polite">Copy mix</span>
+    </button>
+  </div>
+  <textarea id="copy-alt" rows="3" aria-label="Selected motions, press Command C to copy" readonly hidden></textarea>
+  <noscript>Turn on JavaScript to play the glyphs.</noscript>
+</main>
+<script>
+'use strict'
+
+const $ = selector => document.querySelector(selector)
+const glyphs = [
+  {name:'Wisp', agent:'Gemini', ink:'#79aaff', face:'#131926', draw:wisp},
+  {name:'Pico', agent:'Codex', ink:'#65e2bb', face:'#111f1e', draw:pico},
+  {name:'Crab', agent:'Claude', ink:'#ff9169', face:'#211717', draw:crab},
+  {name:'Byte', agent:'Shell', ink:'#d074ff', face:'#1c1425', draw:byte}
+]
+const studies = [
+  {name:'Signature', sub:'Individual gestures', loop:[2.1,1.6,2,2.4], pose:signature, notes:[
+    'The side points beat like wings. The bottom tip trails behind as Wisp rises.',
+    'Three bars trade height inside the visor. The antenna bends on the loudest beat.',
+    'One claw reaches up and pinches twice. The other catches the next beat.',
+    'The case dips with each keystroke. Three blocks scroll up to a fresh prompt.'
+  ]},
+  {name:'Scan', sub:'Read a line', loop:[2.65,2.4,2.8,2.2], pose:scan, notes:[
+    'The eyes read in short jumps. The top point leans into each turn.',
+    'The eyes cross the visor in three stops. The antenna follows a beat later.',
+    'A glance from claw to claw, then a blink as the eyes return to the left.',
+    'The caret stretches across the display, then snaps back to the prompt.'
+  ]},
+  {name:'Spring', sub:'Squash and lift', loop:[1.7,1.9,1.6,1.8], pose:spring, notes:[
+    'Wisp flattens, springs up to a point and spreads wide on landing.',
+    'The feet stay planted through the crouch. The antenna springs back last.',
+    'Both claws fly up together and fold back in as the feet touch down.',
+    'The screen compresses over the feet. The prompt floats up and settles.'
+  ]},
+  {name:'Hustle', sub:'Run in place', loop:[1.6,1.15,1.4,1.2], pose:hustle, notes:[
+    'The leading point pulls forward. The back point flicks like a comet tail.',
+    'Pico marches on alternating feet, leaning forward with each step.',
+    'A quick sidestep, then a change of direction. The claws counterbalance the feet.',
+    'A line of chevrons streams across the screen as the little feet run.'
+  ]},
+  {name:'Glint', sub:'Light across ink', loop:[2.4,2.6,2.3,2.5], pose:glint, notes:[
+    'Light travels from tip to tip. Wisp squints as the brightest stripe passes.',
+    'The highlight crosses one ear, the visor and the other ear in sequence.',
+    'A glint catches each pincer in turn. The eyes briefly narrow in the middle.',
+    'The rim catches the light first, then the prompt and the moving cursor.'
+  ]},
+  {name:'8-bit', sub:'Stepped poses', loop:[1.6,1.35,1.5,1.8], notes:[
+    'The points trade length in whole pixels, with a two-frame blink in between.',
+    'A chunky antenna ticks left to right over a pair of blinking square eyes.',
+    'The pincers drum in alternating pairs, one pixel at a time.',
+    'A block of pixels hops across the prompt, then drops to a new line.'
+  ]}
+]
+
+const tau = Math.PI * 2
+const wave = t => Math.sin(t*tau)
+function wrap(t) {
+  // Dragging to the first frame can land a fraction below zero after scaling.
+  const f=t-Math.floor(t)
+  return f>1-1e-9 ? 0 : f
+}
+const clamp = n => Math.max(0,Math.min(n,1))
+const ease = t => t*t*(3-2*t)
+const ramp = (t,from,to) => ease(clamp((t-from)/(to-from)))
+// Pose keys are phase/value pairs. Repeated values produce deliberate holds.
+function keys(t,...key) {
+  for (let i=2;i<key.length;i+=2) {
+    if (t<=key[i]) return key[i-1]+(key[i+1]-key[i-1])*ramp(t,key[i-2],key[i])
+  }
+  return key.at(-1)
+}
+function blink(t,center,width=.045) {
+  return .14+.86*ease(clamp(Math.abs(t-center)/width))
+}
+function pose() {
+  return {
+    x:0,y:0,sx:1,sy:1,angle:0,look:0,gaze:0,open:1,
+    tip:0,tail:0,left:0,right:0,stem:0,sink:0,light:1,
+    step:0,ears:0,prompt:0,cursor:1,lift:0,press:0
+  }
+}
+
+function signature(p,id,t) {
+  if (id===0) {
+    const flap=keys(t,0,0,.14,-13,.26,10,.39,-10,.51,9,.72,-3,.92,0,1,0)
+    p.left=flap
+    p.right=flap*.93
+    p.sy=.94
+    p.y=keys(t,0,1,.16,2,.34,-2,.48,0,.61,-3.1,.88,.6,1,1)
+    p.tail=-p.y*.68
+    p.look=2*wave(t)
+    p.gaze=-1.5+flap*.1
+    p.open=blink(t,.81)
+  } else if (id===1) {
+    const beat=(shift)=>5+12*Math.pow(.5+.5*wave(2*t+shift+.06*wave(3*t+shift)),1.35)
+    p.bars=[beat(0),beat(.32),beat(.65)]
+    p.stem=5*wave(t-.1)
+    p.sink=1.3+1.3*wave(2*t)
+    p.ears=2.5*wave(2*t-.12)
+  } else if (id===2) {
+    function pinch(time) {
+      const up=keys(time,0,0,.09,1,.3,1,.45,0,1,0)
+      const shut=keys(time,0,0,.09,0,.135,1,.19,0,.24,1,.34,0,1,0)
+      return {up:10*up,shut,angle:9*up+5*shut}
+    }
+    p.claws=[pinch(t),pinch(wrap(t+.5))]
+    p.look=3.6*keys(t,0,-1,.29,-1,.46,1,.8,1,.98,-1,1,-1)
+    p.gaze=-2
+    p.open=blink(t,.89)
+    p.sx=.96
+  } else {
+    p.typing=t
+    // The feet stay on the baseline, even when Return pushes the case down.
+    const key=keys(wrap(t/.18),0,1,.43,0,.8,0,1,1)
+    p.press=2.8*key*ramp(t,.08,.14)*(1-ramp(t,.59,.68))+3.4*keys(t,0,0,.66,0,.72,1,.83,0,1,0)
+    p.prompt=-3*ramp(t,0,.13)-p.press*.44
+  }
+}
+
+function scan(p,id,t) {
+  const track=time=>keys(time,0,-1,.08,-1,.16,-.42,.31,-.42,.39,.35,.49,.35,.57,1,.76,1,.855,-1,1,-1)
+  const turn=track(t)
+  p.look=(id===1?4.8:5.7)*turn
+  p.gaze=-2.2+4*ramp(t,.77,.88)-4*ramp(t,.91,1)
+  p.open=blink(t,.814)
+  if (id===0) p.tip=6*track(wrap(t-.055))
+  if (id===1) p.stem=6*track(wrap(t-.07))
+  if (id===2) p.claws=[{up:2-2*turn},{up:2+2*turn}]
+  if (id===3) {
+    p.prompt=-2+1.4*turn
+    p.scan=(turn+1)/2
+  }
+}
+
+function spring(p,id,t) {
+  const crouch=keys(t,0,0,.11,0,.24,1,.32,0,.61,0,.685,.75,.79,-.1,.92,0,1,0)
+  const flight=clamp((t-.29)/.345)
+  const height=4*flight*(1-flight)
+  const recoil=keys(t,0,0,.21,1,.37,-.6,.57,0,.69,1,.77,-.4,.85,.15,1,0)
+  p.sx=.92+.08*crouch-.12*height
+  p.sy=.91-.2*crouch+.02*height
+  p.y=(1-p.sy)*25-(id<2?4.8:8.5)*height
+  p.open=1-.79*Math.max(0,crouch)
+  p.gaze=1.6*recoil
+  p.left=p.right=4*recoil
+  p.tail=-3*recoil
+  p.stem=-5*recoil
+  p.sink=3*recoil
+  p.claws=[0,1].map(()=>({up:5*height-3*crouch,angle:20*height}))
+  p.lift=-3*height
+}
+
+function hustle(p,id,t) {
+  const step=wave(t*2)
+  const bounce=step*step
+  p.sx=.86
+  p.sy=.9
+  p.y=2-4*bounce
+  p.step=step
+  if (id===0) {
+    p.sx=.91+.06*wave(2*t)
+    p.sy=.83
+    p.x=1.5+1.3*wave(t)
+    p.y=3.5*wave(2*t)
+    p.look=5
+    p.tip=-7+3*wave(t)
+    p.tail=2.5*wave(2*t+.26)
+    p.left=10*wave(2*t+.34)
+    p.right=-4
+    p.angle=5*wave(2*t+.2)
+    p.open=blink(t,.71)
+  } else if (id===1) {
+    p.x=step*1.5
+    p.look=4
+    p.angle=4*step+4
+    p.stem=-8-3*step
+    p.ears=4*step
+    p.sink=1
+  } else if (id===2) {
+    p.x=4.5*wave(t)
+    p.look=4*wave(t+.19)
+    p.claws=[{up:4+5*step,angle:6*step},{up:4-5*step,angle:-6*step}]
+    p.angle=-3*step
+  } else {
+    p.chevrons=wrap(4*t)
+    p.angle=3*step
+    p.sx=.94
+  }
+}
+
+// Ink stays inside each part of the drawing. The face and the empty space
+// between the parts never receive a wash of the background color.
+function glint(p,id,t) {
+  p.shine=ramp(t,.06,.84)
+  p.open=1-.67*ease(clamp(1-Math.abs(p.shine-.5)*5))
+  p.look=2.4*wave(t-.5)
+  p.prompt=2*wave(t-.5)
+  p.cursor=.65+.35*wave(t-.25)
+}
+
+// Baseline from AgentSprite and the running keyframes in workspace.css.
+// This is the only treatment with an orbit or a reduced body.
+function current(p,id,s) {
+  const t=wrap(s/1.4)
+  const blinkTime=wrap(s/2.4)
+  if (id===0 || id===2) {
+    p.look=keys(blinkTime,0,-3.5,.35,3.5,.6,3.5,.85,-3.5,1,-3.5)
+    p.gaze=-2
+    p.open=keys(blinkTime,0,1,.45,1,.52,.14,.60,1,1,1)
+  }
+  if (id===0) {
+    const a=keys(wrap(s/2.1),0,0,.5,1,1,0)
+    p.y=1.5-4*a
+    p.angle=-5+10*a
+    p.sx=p.sy=.97+.06*a
+  } else if (id===1) {
+    p.y=keys(t,0,2,.5,-2.5,1,2)
+    p.dots=[0,.2,.4].map(delay=>keys(wrap((s-delay)/1.2),0,0,.3,1,.7,0,1,0))
+    p.light=.7+.3*wave(s/2.8+.25)
+  } else {
+    p.y=keys(t,0,0,.1,0,.35,-3.5,.6,0,1,0)
+    if (id===2) {
+      const a=wrap(s/.95)
+      p.claws=[{angle:keys(a,0,0,.3,18,.6,-6,1,0)},{angle:keys(a,0,0,.45,0,.75,18,1,0)}]
+    } else {
+      p.prompt=keys(t,0,0,.25,0,.5,4,.75,0,1,0)
+      p.cursor=wrap(s/.9)<.5?1:.56
+    }
+  }
+}
+
+
+// The same 64-unit small-size geometry is used at every magnification.
+function box(c,ink,x,y,w,h,r) {
+  c.fillStyle=ink
+  c.beginPath()
+  c.roundRect(x,y,w,h,r)
+  c.fill()
+}
+function circle(c,ink,x,y,r) {
+  c.fillStyle=ink
+  c.beginPath()
+  c.arc(x,y,r,0,tau)
+  c.fill()
+}
+function eyes(c,p,ink,x,y,w,h) {
+  const height=h*p.open
+  for (const cx of [x,64-x]) {
+    box(c,ink,cx+p.look-w/2,y+p.gaze-height/2,w,height,w/2)
+  }
+}
+function feet(c,p,ink,x,y,w,h,r) {
+  for (const leg of [-1,1]) {
+    const kick=leg*p.step
+    const base=leg===1 ? 64-x-w : x
+    if (!kick) {
+      box(c,ink,base,y,w,h,r)
+      continue
+    }
+    c.save()
+    c.translate(base+w/2+4*kick,y+Math.min(0,kick)*6)
+    c.rotate(kick*.36)
+    box(c,ink,-w/2,-3,w,h+3,r)
+    c.restore()
+  }
+}
+function wisp(c,p,ink,face) {
+  // Pull the control points of each individual wing. The face stays level.
+  const {left:l,right:r,tip:k,tail:b}=p
+  c.fillStyle=ink
+  c.beginPath()
+  c.moveTo(27+k,6)
+  c.quadraticCurveTo(31+k,-1,35+k,6)
+  c.lineTo(42,18+r*.32)
+  c.quadraticCurveTo(43,21+r*.42,47,23+r*.57)
+  c.lineTo(58,29+r)
+  c.quadraticCurveTo(65,33+r,58,38+r)
+  c.lineTo(46,44+r*.52)
+  c.quadraticCurveTo(43,45+r*.4,41,49+r*.25)
+  c.lineTo(35,59+b)
+  c.quadraticCurveTo(31,66+b,27,59+b)
+  c.lineTo(20,48+l*.25)
+  c.quadraticCurveTo(19,45+l*.4,15,44+l*.52)
+  c.lineTo(5,38+l)
+  c.quadraticCurveTo(-2,33+l,5,29+l)
+  c.lineTo(16,23+l*.57)
+  c.quadraticCurveTo(20,21+l*.42,21,17+l*.32)
+  c.closePath()
+  c.fill()
+  eyes(c,p,face,24,33,6.5,10)
+}
+function pico(c,p,ink,face) {
+  feet(c,p,ink,16,51,9,7,2)
+  c.strokeStyle=ink
+  c.lineWidth=6
+  c.beginPath()
+  c.moveTo(32,19)
+  c.lineTo(32+p.stem,9+p.sink)
+  c.stroke()
+  c.globalAlpha=p.light
+  circle(c,ink,32+p.stem,9+p.sink,5.8)
+  c.globalAlpha=1
+  box(c,ink,7,15,50,39,10)
+  box(c,ink,1,27+p.ears,7,17,3)
+  box(c,ink,56,27-p.ears,7,17,3)
+  box(c,face,13,23,38,23,5)
+  if (p.bars) {
+    p.bars.forEach((h,i)=>box(c,ink,18.7+i*10,34.5-h/2,6.6,h,3.3))
+  } else if (p.dots) {
+    p.dots.forEach((n,i)=>{
+      c.globalAlpha=.28+.72*n
+      circle(c,ink,20.5+11.5*i,34.5,3.8*(.72+.46*n))
+    })
+    c.globalAlpha=1
+  } else {
+    eyes(c,p,ink,24,34.5,6.8,11)
+  }
+}
+function crab(c,p,ink,face) {
+  function clawPath({up=0,shut=0,angle=0}) {
+    c.translate(11,34-up)
+    c.rotate(angle*Math.PI/180)
+    c.translate(-11,-34)
+    c.beginPath()
+    c.moveTo(4,33)
+    c.bezierCurveTo(-1,29,0,16,5+4.7*shut,12)
+    c.lineTo(10,20-shut*3)
+    c.lineTo(16-4.8*shut,12)
+    c.quadraticCurveTo(23-shut*3,28,13,34)
+    c.lineTo(13,39)
+    c.lineTo(6,39)
+    c.closePath()
+  }
+  c.fillStyle=ink
+  for (const i of [0,1]) {
+    c.save()
+    if (i) {
+      c.translate(64,0)
+      c.scale(-1,1)
+    }
+    clawPath(p.claws?.[i] ?? {})
+    c.restore()
+    // Apply the same light direction to both claws after mirroring the path.
+    c.fill()
+  }
+  feet(c,p,ink,12,45,11,12,3)
+  box(c,ink,10,19,44,31,7)
+  eyes(c,p,face,23,33,6,10)
+}
+function byte(c,p,ink,face) {
+  feet(c,p,ink,12,48,10,10,3)
+  c.save()
+  c.translate(0,p.press)
+  box(c,ink,3,8,58,44,8)
+  box(c,face,9,15,46,30,4)
+  c.clip()
+  c.strokeStyle=ink
+  c.lineWidth=5.3
+  c.lineCap='round'
+  c.lineJoin='round'
+  function prompt(x,y) {
+    c.beginPath()
+    c.moveTo(x,y-8)
+    c.lineTo(x+9,y)
+    c.lineTo(x,y+8)
+    c.stroke()
+  }
+  if (p.typing!==undefined) {
+    const t=p.typing
+    const offset=30*ramp(t,.7,.92)
+    const n=Number(t>.18)+Number(t>.36)+Number(t>.54)
+    const y=30-offset
+    prompt(18+p.prompt,y)
+    for (let i=0;i<n;i++) box(c,ink,29+i*7.5,y-4.5,5,10,1.4)
+    box(c,ink,32+p.prompt+n*7.5-(n===3?3:0),y+5,n===0?14:5,4.8,1.9)
+    if (offset>0) {
+      prompt(18,y+30)
+      box(c,ink,32,y+35,14,4.8,2)
+    }
+  } else if (p.chevrons!==undefined) {
+    for (let i=-1;i<3;i++) {
+      const x=12+18*(p.chevrons+i)
+      c.globalAlpha=ramp(x,-2,13)*(1-ramp(x,35,53))
+      prompt(x,30)
+    }
+  } else if (p.scan!==undefined) {
+    prompt(18+p.prompt,30)
+    const width=5.5+6*wave(p.scan/2)
+    box(c,ink,31+(19-width)*p.scan,22,width,16,2)
+  } else {
+    prompt(18+p.prompt,30+p.lift)
+    c.globalAlpha=p.cursor
+    box(c,ink,32+p.prompt,35+p.lift,14,4.8,2)
+  }
+  c.restore()
+}
+
+
+// Hand-plotted on a 14 × 14 grid. Each pose stays on whole logical pixels.
+function pixels(c,id,t,ink,face) {
+  c.scale(64/14,64/14)
+  const f=Math.floor(t*12)
+  const block=(x,y,w,h,color=ink)=>{
+    c.fillStyle=color
+    c.fillRect(x,y,w,h)
+  }
+  if (id===0) {
+    const shape=[
+      [0,0,2,2,3,5,7,7,5,3,2,2,0,0],
+      [0,1,1,2,3,5,6,6,5,3,2,1,1,0],
+      [1,1,2,2,3,4,5,5,4,3,2,2,1,1]
+    ][[0,0,1,2,2,2,1,0,0,1,1,1][f]]
+    shape.forEach((half,y)=>block(7-half,y,half*2,1))
+    if (f===6 || f===7) {
+      block(4,7,2,1,face)
+      block(8,7,2,1,face)
+    } else {
+      block(5,6,1,2,face)
+      block(8,6,1,2,face)
+    }
+  } else if (id===1) {
+    const d=[-1,-1,0,1,1,1,1,0,-1,-1,-1,-1][f]
+    block(6+d,0,2,2)
+    block(6,2,2,2)
+    block(2,3,10,9)
+    block(1,4,12,7)
+    block(0,6,14,3)
+    block(2,5,10,5,face)
+    block(4+d,6+(f===8),2,f===8?1:3)
+    block(8+d,6+(f===8),2,f===8?1:3)
+    block(3,12,2,1)
+    block(9,12,2,1)
+  } else if (id===2) {
+    for (let i=0;i<2;i++) {
+      const j=(f+i*6)%12
+      const x=i?10:0
+      const y=[2,0,3,1,3,3,3,3,3,3,3,3][j]
+      block(x,y,1,3)
+      block(x+3,y,1,3)
+      block(x,y+2,4,3)
+      block(x+1,y+4,2,5-y)
+    }
+    block(3,4,8,7)
+    block(2,5,10,5)
+    block(5,6,1,2,face)
+    block(8,6,1,2,face)
+    block(3,11,2,2)
+    block(9,11,2,2)
+  } else {
+    block(1,2,12,9)
+    block(0,3,14,7)
+    block(2,3,10,7,face)
+    block(2,11,3,2)
+    block(9,11,3,2)
+    const y=f===10?5:6
+    block(3,y-2,1,1)
+    block(4,y-1,1,1)
+    block(5,y,1,1)
+    block(4,y+1,1,1)
+    block(3,y+2,1,1)
+    const x=[7,7,7,8,8,9,9,9,9,9,7,7][f]
+    const top=[7,6,5,4,4,5,6,7,7,6,5,7][f]
+    block(x,top,2,2)
+  }
+}
+
+function orbit(c,ink,seconds) {
+  c.strokeStyle=ink
+  c.lineCap='round'
+  const a=tau*seconds/1.4
+  function arc(start,span,width,alpha) {
+    c.lineWidth=width
+    c.globalAlpha=alpha
+    c.beginPath()
+    c.arc(32,32,29,start,start+span)
+    c.stroke()
+  }
+  arc(0,tau,4.2,.18)
+  arc(a,62/29,4.8,.42)
+  arc(a+34/29,28/29,5.4,1)
+  c.globalAlpha=1
+  c.translate(7.04,7.04)
+  c.scale(.78,.78)
+}
+function surface(canvas,size) {
+  const resolution=Math.round(size*devicePixelRatio)
+  canvas.width=canvas.height=resolution
+  canvas.style.width=canvas.style.height=size+'px'
+  const c=canvas.getContext('2d')
+  c.setTransform(resolution/64,0,0,resolution/64,0,0)
+  return c
+}
+function draw(c,id,mode,t) {
+  const glyph=glyphs[id]
+  let ink=glyph.ink
+  c.clearRect(0,0,64,64)
+  c.save()
+  if (mode===5) {
+    pixels(c,id,t,ink,glyph.face)
+  } else {
+    const p=pose()
+    if (mode==='orbit') {
+      orbit(c,ink,t)
+      current(p,id,t)
+    } else if (mode!=='idle') {
+      studies[mode].pose(p,id,t)
+    }
+    c.translate(32+p.x,32+p.y)
+    c.rotate(p.angle*Math.PI/180)
+    c.scale(p.sx,p.sy)
+    c.translate(-32,-32)
+    if (p.shine!==undefined) {
+      const x=132*p.shine-34
+      const band=c.createLinearGradient(x-21,26,x+21,38)
+      band.addColorStop(0,ink)
+      band.addColorStop(.22,ink)
+      band.addColorStop(.46,'#fff')
+      band.addColorStop(.57,'#ffffff')
+      band.addColorStop(.77,ink)
+      band.addColorStop(1,ink)
+      ink=band
+    }
+    glyph.draw(c,p,ink,glyph.face)
+  }
+  c.restore()
+}
+
+
+// Each playhead uses a single clock so a glyph holds the very same pose
+// in the grid, the first running instance in the rail and the magnifier.
+const tasks=[
+  [0,'Add motion to glyphs','running · 1m',true],
+  [1,'Codex','running · 26s',false],
+  [0,'Create workspace','running · 4m',false],
+  [1,'Market research','running · 2m',true],
+  [3,'Pearl',':5173',true],
+  [3,'zsh',':3000',false],
+  [2,'Review sidebar','running · 9s',true]
+]
+const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+const initial=()=>({
+  choices:[0,0,0,0], focus:0, size:42, speed:1, seconds:0,
+  playing:!reduced.matches, solo:false, original:false, busy:tasks.map(task=>task[3])
+})
+let state=initial()
+const matrix=$('#matrix')
+const cells=[]
+const rows=[]
+const strips=[]
+const scrub=$('#scrub')
+const closeup=surface($('#inspect'),98)
+const check='<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 8 3 3 7-7"/></svg>'
+const press=(el,value)=>el.setAttribute('aria-pressed',String(value))
+
+function build() {
+  matrix.innerHTML=`<div class="band columns"><div>Motion</div>${glyphs.map(g=>
+    `<div>${g.name} <small>${g.agent}</small></div>`).join('')}</div>`
+  studies.forEach((study,i)=>{
+    const band=document.createElement('div')
+    band.className='band'
+    band.innerHTML=`<button class="pick-row" title="Apply ${study.name} to all four" aria-label="Use ${study.name} for all glyphs">
+      <span class="row-label"><span class="n">0${i+1}</span>
+      <span><b>${study.name}</b><small>${study.sub}</small></span></span></button>`
+    const row=band.querySelector('button')
+    rows.push(row)
+    row.onclick=()=>choose(i)
+    glyphs.forEach((glyph,id)=>{
+      const cell=document.createElement('button')
+      cell.className='cell'
+      cell.style.setProperty('--tint',glyph.ink)
+      const label=`${glyph.name} · ${study.name}`
+      cell.setAttribute('aria-label',label)
+      cell.title=label
+      cell.innerHTML=`<canvas aria-hidden="true"></canvas>${check}`
+      const canvas=cell.querySelector('canvas')
+      cells.push({cell,canvas,id,i})
+      cell.onclick=()=>choose(i,id)
+      band.append(cell)
+    })
+    matrix.append(band)
+  })
+  tasks.forEach(([id,name,label],i)=>{
+    const row=document.createElement('button')
+    row.className='task'+(id===3?' terminal':'')
+    row.style.setProperty('--tint',glyphs[id].ink)
+    row.innerHTML=`<canvas aria-hidden="true"></canvas><span class="name">${name}</span><span class="status"></span>`
+    row.setAttribute('aria-label',`${name} · ${glyphs[id].name} activity`)
+    row.onclick=()=>{
+      state.busy[i]=!state.busy[i]
+      state.focus=id
+      update()
+    }
+    $('#tasks').append(row)
+    strips.push({row,id,label,c:surface(row.querySelector('canvas'),14)})
+  })
+}
+function sizeGrid() {
+  if (state.size===56 && matchMedia('(max-width:355px)').matches) state.size=42
+  const size=state.size
+  matrix.style.setProperty('--size',size+'px')
+  for (const cell of cells) cell.c=surface(cell.canvas,size)
+}
+const offset=[.135,.03,.25,.41]
+function phase(id,i) {
+  return wrap(offset[id]+state.seconds/studies[i].loop[id])
+}
+function paint() {
+  for (const {c,id,i} of cells) {
+    if (!state.solo || state.choices[id]===i) draw(c,id,i,phase(id,i))
+  }
+  const copies=[0,0,0,0]
+  strips.forEach(({c,id},j)=>{
+    if (!state.busy[j]) return
+    const i=state.choices[id]
+    const shift=copies[id]++*.37
+    if (state.original) draw(c,id,'orbit',state.seconds+shift)
+    else draw(c,id,i,wrap(phase(id,i)+shift))
+  })
+  const id=state.focus
+  const i=state.choices[id]
+  const t=phase(id,i)
+  draw(closeup,id,i,t)
+  scrub.value=Math.round(t*1000)
+  scrub.style.setProperty('--pos',`${t*100}%`)
+}
+let frame=0
+let last=0
+function tick(now) {
+  if (now-last>=1000/60-1) {
+    state.seconds+=Math.min(.1,(now-last)/1000)*state.speed
+    last=now
+    paint()
+  }
+  frame=requestAnimationFrame(tick)
+}
+function playback() {
+  cancelAnimationFrame(frame)
+  $('#play').dataset.playing=state.playing
+  $('#play span').textContent=state.playing?'Pause':'Play'
+  if (state.playing && !document.hidden) {
+    last=performance.now()
+    frame=requestAnimationFrame(tick)
+  }
+}
+function update() {
+  const id=state.focus
+  const study=studies[state.choices[id]]
+  matrix.toggleAttribute('data-solo',state.solo)
+  rows.forEach((row,i)=>press(row,state.choices.every(n=>n===i)))
+  for (const {cell,c,id:k,i} of cells) {
+    const chosen=state.choices[k]===i
+    press(cell,chosen)
+    if (chosen && id===k) cell.setAttribute('aria-current','true')
+    else cell.removeAttribute('aria-current')
+    if (state.solo && !chosen) draw(c,k,i,offset[k])
+  }
+  document.querySelectorAll('[data-size]').forEach(el=>press(el,+el.dataset.size===state.size))
+  document.querySelectorAll('[data-orbit]').forEach(el=>press(el,el.dataset.orbit===String(state.original)))
+  press($('#solo'),state.solo)
+  updateSpeed()
+  strips.forEach(({row,c,id,label},j)=>{
+    const busy=state.busy[j]
+    press(row,busy)
+    row.classList.toggle('orbit',state.original)
+    row.querySelector('.status').textContent=busy?label:id===3?'shell':'ready'
+    if (!busy) draw(c,id,'idle',0)
+  })
+  $('#all').textContent=state.busy.every(Boolean)?'Restore tasks':'Run all'
+  $('#who').textContent=glyphs[id].name
+  $('#what').textContent=study.name
+  $('#note').textContent=study.notes[id]
+  $('.inspector').style.setProperty('--tint',glyphs[id].ink)
+  $('#copy-alt').hidden=true
+  paint()
+}
+function choose(i,id) {
+  if (id===undefined) state.choices.fill(i)
+  else {
+    state.choices[id]=i
+    state.focus=id
+  }
+  state.original=false
+  update()
+}
+function togglePlay() {
+  state.playing=!state.playing
+  playback()
+}
+function reset() {
+  state=initial()
+  sizeGrid()
+  update()
+  playback()
+}
+function compare(original) {
+  state.original=original
+  update()
+}
+$('#play').onclick=togglePlay
+$('#reset').onclick=reset
+function updateSpeed() {
+  $('#speed').value=String(state.speed).replace(/^0\./,'.')
+  $('#rate').textContent=state.speed+'×'
+  const i=state.choices[state.focus]
+  $('#duration').textContent=(studies[i].loop[state.focus]/state.speed).toFixed(2)+'s'
+}
+$('#speed').onchange=e=>{
+  state.speed=+e.target.value
+  updateSpeed()
+}
+$('#solo').onclick=()=>{
+  state.solo=!state.solo
+  update()
+}
+$('#all').onclick=()=>{
+  state.busy=state.busy.every(Boolean)?tasks.map(task=>task[3]):tasks.map(()=>true)
+  update()
+}
+document.querySelectorAll('[data-orbit]').forEach(el=>el.onclick=()=>compare(el.dataset.orbit==='true'))
+document.querySelectorAll('[data-size]').forEach(el=>el.onclick=()=>{
+  state.size=+el.dataset.size
+  sizeGrid()
+  update()
+})
+function nextGlyph(step) {
+  state.focus=(state.focus+step+glyphs.length)%glyphs.length
+  update()
+}
+$('#next').onclick=()=>nextGlyph(1)
+$('#prev').onclick=()=>nextGlyph(-1)
+scrub.oninput=()=>{
+  const id=state.focus
+  const i=state.choices[id]
+  state.playing=false
+  playback()
+  state.seconds+=(Math.min(.9999,+scrub.value/1000)-phase(id,i))*studies[i].loop[id]
+  paint()
+}
+document.addEventListener('keydown',e=>{
+  if (e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey || e.repeat) return
+  if (e.target.matches('select,textarea,input:not([type=range])')) return
+  if (/^[1-6]$/.test(e.key)) choose(+e.key-1)
+  else if (e.key.toLowerCase()==='c') compare(!state.original)
+  else if (e.key===' ' && !e.target.matches('button:focus-visible')) togglePlay()
+  else return
+  e.preventDefault()
+})
+let feedback
+$('#copy').onclick=async()=>{
+  const mix=glyphs.map((g,id)=>`${g.name} – ${studies[state.choices[id]].name}`).join(' · ')
+  const text=`Geju glyph activity (${state.speed}×)\n${mix}`
+  const label=$('#copy span')
+  try {
+    await navigator.clipboard.writeText(text)
+    label.textContent='Copied'
+  } catch {
+    const field=$('#copy-alt')
+    field.value=text
+    field.hidden=false
+    field.select()
+    label.textContent='Press ⌘C to copy'
+  }
+  clearTimeout(feedback)
+  feedback=setTimeout(()=>label.textContent='Copy mix',2400)
+}
+document.addEventListener('visibilitychange',playback)
+reduced.addEventListener('change',()=>{
+  if (reduced.matches) {
+    state.playing=false
+    playback()
+  }
+})
+window.addEventListener('resize',()=>{
+  surface($('#inspect'),98)
+  strips.forEach(({row})=>surface(row.querySelector('canvas'),14))
+  sizeGrid()
+  update()
+})
+build()
+reset()
+
+</script>
+</body>
+</html>

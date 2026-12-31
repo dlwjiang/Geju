@@ -14,10 +14,17 @@ export interface Envelope { seq: U64; surface: string; kind: string }
 export interface Cut { epoch: string; seq: U64; layout: U64; current: string; active: string }
 export type Tree = { key:string; tabs:string[]; tab:number } |
   { key:string; axis:'x'|'y'; children:[Tree,Tree]; ratio:number }
+export interface PaneTurn {
+  i: number; p: string; at: number; dur?: number; tools: number
+  edited?: boolean; err?: boolean; run: boolean; row?: number; restored?: boolean
+}
+export interface TurnViewport {
+  total: number; offset: number; length: number; revision: U64
+}
 export interface Pane {
   id: string; incarnation: U64; revision: U64; attention: U64
   attentionReason?:AttentionReason; activityUnread?:boolean; activity?:U64; outcome?:TurnOutcome
-  title: string; terminalTitle?:string; sessionTitle?:string; latestSummary?:string; cwd: string; alias: string; label?: string; hue?: PaneHue; agent: Vendor; status: Strip
+  title: string; terminalTitle?:string; sessionTitle?:string; latestSummary?:string; latestBrief?:string; cwd: string; alias: string; label?: string; hue?: PaneHue; agent: Vendor; status: Strip
   execution: 'unknown' | 'running' | 'idle' | 'waiting'
   ports: number[]; workers: number; tasks?: number; unread: boolean; changedAt: number
   created: number; branch: string; questions: string[]; notice: string; stale: boolean; resumable: string
@@ -25,14 +32,19 @@ export interface Pane {
   quotaPct?: number; quotaResetSec?: number; sandbox?: boolean; costUsd?: number; costEstimated?: boolean
   overdriveSince?: number
   conversation?: string
+  turns?: PaneTurn[]
+  viewport?: TurnViewport
+  focusedTurn?: number
+  inbox?: {count:number; latest:string; sender:string; connected:boolean; checking:boolean}
   unsupportedCallbacks?:number
 }
 export interface HostPane extends Pane {
   conversation: string; turn: string; input: U64; cols: number; rows: number; foreground: boolean
 }
+export type CoordinationMode = 'off' | 'manual' | 'auto'
 export interface Space<T extends Pane = Pane> {
   id: string; name:string; home:string; pinned:boolean; active:string
-  tree:Tree; panes:T[]; cooperate:boolean; cooperationId?:string; disclose:boolean; memoryKey?:string
+  tree:Tree; panes:T[]; cooperate:boolean; cooperationId?:string; coordination?:CoordinationMode; disclose:boolean; memoryKey?:string
 }
 export interface Snapshot<T extends Pane = HostPane> extends Cut {
   workspaces: Space<T>[]; memoryWorkspace?: string
@@ -79,10 +91,14 @@ export interface MemoryFrontierItem {
 }
 export interface MemoryFocus { node:MemoryNode; children:MemoryNode[]; leaves:MemoryLeaf[]; truncated?:boolean }
 export interface MemoryExpansion { children:MemoryNode[]; leaves:MemoryLeaf[]; truncated?:boolean }
-export interface MemoryRecall { query:string; total:number; items:MemoryLeaf[]; truncated?:boolean }
+export interface MemoryRecall {
+  query:string; total:number; items:MemoryLeaf[]; truncated?:boolean
+  offset?:number; matchMode?:'exact'|'stem'|'partial'
+}
 export interface MemoryView {
   undoPrune?:number
   workspace:string; revision:U64; leafCount:number; liveCount:number; redactedCount:number; nodeCount:number
+  maxLeaves?:number
   wakeChars:number; budgetChars:number
   wake:MemoryFrontierItem[]; roots:MemoryNode[]; nodes?:MemoryNode[]; recent:MemoryLeaf[]
   firstAt?:number; lastAt?:number
@@ -155,23 +171,51 @@ export interface DevHotReloadState {
 export interface SummarySettingsState {
   provider:'auto'|'codex'|'agy'|'off'
   model:string
+  target?:string
+  disabled?:boolean
+  failure?:'login'|'unsupported'|'timeout'|'unavailable'|'failed'|'limit'|'protocol'
   activeProvider?:string
   activeModel?:string
   available:string[]
 }
+export interface UserConfigShortcut {
+  id:string
+  label:string
+  category:string
+  binding:string
+  display:string
+  defaultBinding:string
+  defaultDisplay:string
+  custom:boolean
+}
+export interface UserConfigState {
+  path:string
+  exists:boolean
+  state?:'missing'|'loaded'|'invalid'|'changed'
+  ghosttyTheme:boolean
+  scrollbackRestore:boolean
+  claudeTeamsSplits:boolean
+  rootDirectory?:string
+  shortcuts:UserConfigShortcut[]
+}
 export interface DesktopSnapshot extends Snapshot<Pane> {
+  settingsDestination?:'workspace'|'phone'|'app'|'advanced'|''
+  settingsVisit?:string
+  shortcutLabels?:Record<string,string>
   setup?:AgentSetupState
   briefing?:BriefingState
   summary?:SummarySettingsState
+  userConfig?:UserConfigState
   devStatus?:DevHotReloadState
   publication?:U64
   profile:string; generation:string; mode:Mode; theme:'luminance'|'stone'|'sage'
   completionColor?:CompletionColor; completionPalette?:CompletionColor[]
+  petsEnabled?:boolean
   desktopNotifications?:DesktopNotificationsState
   agyIntegration?:AgyIntegration
   paneMoves?:boolean; navigation?:{back:boolean;forward:boolean}; sidebar:number; sidebarVisible:boolean; chief:boolean; search:boolean; zoomed:boolean
   controller:{status:'stopped'|'ready'|'starting'|'retrying'|'failed'; gen:U64; hint:string; startup:number}
-  board:Partial<Board>; relay:{enabled:boolean;workspace:string;running:boolean;control:boolean;push:boolean;port:number}
+  board:Partial<Board>; relay:{enabled:boolean;workspace:string;running:boolean;control:boolean;push:boolean;port:number;revision?:string}
   composition:string; toolReview:boolean; reviews:Review[]; asking:boolean; toast:string; toastID:string
   chiefDeck?:ChiefDeckState
 }

@@ -102,19 +102,23 @@ struct Workspace: Codable, Equatable {
     }
 
     mutating func add(_ mode: String) -> String? {
+        add(mode, relativeTo: active, focus: true)
+    }
+
+    mutating func add(_ mode: String, relativeTo targetSurface: String, focus: Bool) -> String? {
         let newID = id()
-        let current = active
+        let anchor = tree.all.contains(targetSurface) ? targetSurface : active
         var next = tree
-        guard next.edit(current, { node in
+        guard next.edit(anchor, { node in
             if mode == "tab" {
                 node.tabs.append(newID)
-                node.tab = node.tabs.count-1
+                if focus { node.tab = node.tabs.count-1 }
             } else {
                 node = PaneTree(tabs:[], axis:mode, children:[node, PaneTree(tabs:[newID])])
             }
         }), next.valid() else { return nil }
         tree = next
-        active = newID
+        if focus { active = newID }
         return newID
     }
 }
@@ -177,6 +181,9 @@ struct Layout: Codable, Equatable {
     var beacons: [String:PaneBeacon]?
     var bookmarks: [String:ResumePoint]?
     var groupKeys: [String] { spaces.flatMap { $0.tree.leafKeys } }
+    func workspace(containing surface: String) -> Workspace? {
+        spaces.first { $0.tree.group(containing: surface) != nil }
+    }
     func groupKey(for target:String) -> String? {
         for space in spaces {
             if space.tree.leafKeys.contains(target) { return target }
@@ -188,6 +195,21 @@ struct Layout: Codable, Equatable {
         guard let beacons else { return nil }
         if let gk = groupKey(for:surfaceOrGroup), let b = beacons[gk] { return b }
         return beacons[surfaceOrGroup]
+    }
+    // Full snapshots already visit each group. Resolve its beacon once and
+    // keep the same tab order and legacy surface fallback as beacon(for:).
+    func panesWithBeacons(in space: Workspace) -> [(id: String, beacon: PaneBeacon?)] {
+        var rows: [(String, PaneBeacon?)] = []
+        func visit(_ node: PaneTree) {
+            if node.children.isEmpty {
+                let group = beacons?[node.key]
+                for key in node.tabs { rows.append((key, group ?? beacons?[key])) }
+            } else {
+                for child in node.children { visit(child) }
+            }
+        }
+        visit(space.tree)
+        return rows
     }
     mutating func pruneBeacons() {
         guard let raw = beacons else { return }
@@ -263,6 +285,16 @@ struct Layout: Codable, Equatable {
     var desktopNotificationSound: Bool?
     var resolvedDesktopNotifications: Bool { desktopNotifications ?? true }
     var resolvedDesktopNotificationSound: Bool { desktopNotificationSound ?? true }
+    enum NotificationMode: String { case off, silent, sound }
+    var notificationMode: NotificationMode {
+        get { resolvedDesktopNotifications ? (resolvedDesktopNotificationSound ? .sound : .silent) : .off }
+        set {
+            desktopNotifications = newValue != .off
+            if newValue != .off { desktopNotificationSound = newValue == .sound }
+        }
+    }
+    var petsEnabled: Bool?
+    var resolvedPetsEnabled: Bool { petsEnabled ?? true }
     var sidebar = 448
     var sidebarCustomized:Bool?
     static let chiefClis = ["agy","claude","codex"]
@@ -273,13 +305,34 @@ struct Layout: Codable, Equatable {
     var chiefGuardrail: String?
     var chiefSplit: Double?
     var summaryProvider: String?
+    // Older layouts used a single model for every provider.
     var summaryModel: String?
+    var summaryModels: [String:String]?
     var resolvedSummaryProvider: String {
         if let v = summaryProvider, Self.summaryProviders.contains(v) { return v }
         return "auto"
     }
-    var resolvedSummaryModel: String {
-        clean(summaryModel ?? "", limit: 80)
+    func summaryTarget(available: [String]) -> String? {
+        switch resolvedSummaryProvider {
+        case "off": return nil
+        case "auto": return available.first
+        default: return resolvedSummaryProvider
+        }
+    }
+    func model(for provider:String) -> String {
+        clean(summaryModels?[provider] ?? "", limit:80)
+    }
+    mutating func setModel(_ model:String, for provider:String) {
+        guard provider == "codex" || provider == "agy" else { return }
+        let cleaned = clean(model, limit:80)
+        var models = summaryModels ?? [:]
+        models[provider] = cleaned.isEmpty ? nil : cleaned
+        summaryModels = models.isEmpty ? nil : models
+    }
+    mutating func migrateSummaryModel(available:[String]) {
+        guard let legacy = summaryModel, let provider = summaryTarget(available:available) else { return }
+        if model(for:provider).isEmpty { setModel(legacy, for:provider) }
+        summaryModel = nil
     }
     var resolvedChiefCli: String {
         if let v = chiefCli, Self.chiefClis.contains(v) { return v }
@@ -338,6 +391,17 @@ struct Layout: Codable, Equatable {
         directories[active] = directory
         if mode != "tab" { assignDefaultBeacon(for:active) }
         return active
+    }
+
+    @discardableResult
+    mutating func addSplit(_ mode: String, in workspaceKey: String, relativeTo targetSurface: String, directory: String, focus: Bool) -> String? {
+        guard all.count < Self.limit, ["tab","x","y"].contains(mode),
+              let idx = spaces.firstIndex(where: { $0.key == workspaceKey }),
+              let newID = spaces[idx].add(mode, relativeTo: targetSurface, focus: focus) else { return nil }
+        directories[newID] = directory
+        if mode != "tab" { assignDefaultBeacon(for: newID) }
+        if focus { current = idx }
+        return newID
     }
 
     @discardableResult

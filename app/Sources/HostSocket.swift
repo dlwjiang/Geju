@@ -33,6 +33,22 @@ extension Desktop {
                 if body["role"] as? String == "core" {
                     try self.supervisor.accept(body,pid:pid)
                     response.complete(.success(try self.coreRequest(op,body)))
+                } else if op == "hook", body["checkInbox"] as? Bool == true,
+                          let p = self.panes[body["surface"] as? String ?? ""],
+                          let workspace = self.inboxStopWorkspace(p, body) {
+                    // The controller rechecks the queue even if the desktop
+                    // hasn't received a projection for a just-arrived task.
+                    let revision = p.state.revision, input = p.state.inputRev
+                    self.checkPendingInbox(p, workspace:workspace) { ids in
+                        do {
+                            guard !self.stopping, self.panes[p.key] === p, !p.closed else { throw LocalRejection("closed") }
+                            let shouldContinue = p.state.revision == revision && p.state.inputRev == input &&
+                                self.inboxStopWorkspace(p, body) == workspace && p.inboxWake.hasUnseen(ids)
+                            let result = try self.hook(p,body,pid:pid,continueInbox:shouldContinue)
+                            if result["continueInbox"] as? Bool == true { _ = p.inboxWake.take(ids) }
+                            response.complete(.success(result))
+                        } catch { response.complete(.failure(error)) }
+                    }
                 } else if op == "bus" {
                     try self.agentRequest(body,pid:pid) { result in
                         if let error = result["error"] as? String { response.complete(.failure(LocalRejection(error))) }
@@ -46,7 +62,7 @@ extension Desktop {
 
     private func agentRequest(_ data:JSON,pid:pid_t,reply:@escaping (JSON)->Void) throws {
         let mailboxMethods = ["peers","inbox","send","claim","reply","cancel"]
-        let memoryMethods = ["memory_wake","memory_zoom","memory_recall","memory_note","memory_capture"]
+        let memoryMethods = ["memory_wake","memory_zoom","memory_recall","memory_note","memory_capture","memory_export"]
         let chiefOnlyMethods = ["fleet_status","fleet_memory","tail_pane","chief_stage_prompt"]
         guard let key = data["surface"] as? String, let p = panes[key], !p.closed,
               let name = data["method"] as? String, let args = data["args"] as? JSON else {
@@ -57,7 +73,7 @@ extension Desktop {
             return
         }
         if chiefOnlyMethods.contains(name) { throw LocalRejection("chief_only") }
-        guard let workspace = layout.spaces.first(where:{$0.tree.all.contains(key)}) else {
+        guard let workspace = layout.workspace(containing:key) else {
             throw LocalRejection("cooperation_disabled")
         }
         let incarnation = p.state.incarnation
@@ -108,13 +124,11 @@ extension Desktop {
             throw LocalRejection("unauthorized")
         }
 
-        guard mailboxMethods.contains(name),
-              cooperate.contains(workspace.key),
-              let policy = cooperationIDs[workspace.key], !policy.isEmpty else {
+        guard mailboxMethods.contains(name), let policy = inboxGrants[workspace.key]?.policy else {
             throw LocalRejection("cooperation_disabled")
         }
         func stillGranted(_ host:Desktop) -> Bool {
-            host.cooperate.contains(workspace.key) && host.cooperationIDs[workspace.key] == policy &&
+            host.inboxGrants[workspace.key]?.policy == policy &&
             host.layout.spaces.contains { $0.key == workspace.key && $0.tree.all.contains(key) }
         }
         if p.activeOwner, !p.state.stale, !p.state.launch.isEmpty,
@@ -144,13 +158,13 @@ extension Desktop {
         switch name {
         case "fleet_status":
             let spaces:[JSON] = layout.spaces.map { w in
-                let wsPanes:[JSON] = w.tree.all.compactMap { sid in
+                let wsPanes:[JSON] = layout.panesWithBeacons(in:w).compactMap { sid, beacon in
                     guard let pane = panes[sid] else { return nil }
-                    var proj = pane.projection(alias:layout.names[sid],beacon:layout.beacon(for:sid),forCore:false)
+                    var proj = pane.projection(alias:layout.names[sid],beacon:beacon,forCore:false)
                     proj["workspace"] = w.key
                     return proj
                 }
-                return ["id":w.key,"name":w.name,"home":w.home,"cooperate":cooperate.contains(w.key),
+                return ["id":w.key,"name":w.name,"home":w.home,"cooperate":inboxGrants[w.key] != nil,
                         "active":w.active,"panes":wsPanes]
             }
             reply(["guardrail":layout.resolvedChiefGuardrail,"stagedCount":chiefStaged.count,
@@ -158,7 +172,7 @@ extension Desktop {
         case "tail_pane":
             guard let targetKey = args["surface"] as? String, targetKey != chiefKey,
                   let targetPane = panes[targetKey], !targetPane.closed,
-                  let workspace = layout.spaces.first(where:{ $0.tree.all.contains(targetKey) }) else {
+                  let workspace = layout.workspace(containing:targetKey) else {
                 throw LocalRejection("unknown_surface")
             }
             let rawRows = (args["rows"] as? Int) ?? Int(args["rows"] as? String ?? "") ?? 80
@@ -174,7 +188,7 @@ extension Desktop {
         case "chief_stage_prompt":
             guard let targetKey = args["surface"] as? String, targetKey != chiefKey,
                   let targetPane = panes[targetKey], !targetPane.closed,
-                  let workspace = layout.spaces.first(where:{ $0.tree.all.contains(targetKey) }) else {
+                  let workspace = layout.workspace(containing:targetKey) else {
                 throw LocalRejection("unknown_surface")
             }
             guard let rawText = args["text"] as? String, DraftGate.safe(rawText) else {
@@ -205,7 +219,7 @@ extension Desktop {
             inform("Chief staged a prompt for “\(dispatch.targetName)”. Review in Command Deck.")
             reply(["staged":true,"id":dispatch.id,"guardrail":guardrail,"surface":targetKey,"workspace":workspace.key,
                    "note":guardrail == "direct" ? "Target pane was busy or prompt non-empty; staged for approval." : "Waiting for founder approval in Chief Command Deck."])
-        case "fleet_memory","memory_wake","memory_zoom","memory_recall","memory_note":
+        case "fleet_memory","memory_wake","memory_zoom","memory_recall","memory_note","memory_export":
             let guardrail = layout.resolvedChiefGuardrail
             if name == "memory_note" && guardrail == "observe" {
                 throw LocalRejection("guardrail_observe_only")
@@ -283,11 +297,35 @@ extension Desktop {
             return p.projection(alias:layout.names[key],beacon:layout.beacon(for:key),forCore:false)
         }
         let info = geju_peer(pid)
-        guard shell, info.birth != 0, let name = p.view.tty, info.tty == geju_tty("/dev/"+name) else {
+        let isShell = shell && info.birth != 0 && (p.view.tty.map { info.tty == geju_tty("/dev/" + $0) } ?? false)
+        let isAgent = p.activeOwner && !p.state.stale && !p.state.launch.isEmpty && data["launch"] as? String == p.state.launch
+        guard isShell || isAgent else {
             throw LocalRejection("unauthorized")
         }
+        let callerCreator = SpawnCreator(surface: key, incarnation: p.state.incarnation)
+        // Agent callers and any split pane spawned by an agent stay strictly
+        // workspace-scoped so an agent cannot escalate to shell privileges via split.
+        let isUnrestrictedShell = isShell && !p.agentSpawned
         switch op {
+        case "notify":
+            return try handleNotify(p, data: data)
+        case "panes":
+            return try handleListPanes(caller: p)
+        case "split":
+            return try handleSplit(caller: p, creator: callerCreator, data: data, unrestrictedShell: isUnrestrictedShell)
+        case "focus":
+            return try handleFocus(caller: p, creator: callerCreator, data: data, unrestrictedShell: isUnrestrictedShell)
+        case "tmuxRename":
+            return try handleTmuxRename(caller: p, creator: callerCreator, data: data, unrestrictedShell: isUnrestrictedShell)
+        case "tmuxKill":
+            return try handleTmuxKill(caller: p, creator: callerCreator, data: data, unrestrictedShell: isUnrestrictedShell)
+        case "tmuxBootstrap":
+            return try handleTmuxBootstrap(caller: p, creator: callerCreator, data: data)
+        case "workspace":
+            guard isUnrestrictedShell else { throw LocalRejection("unauthorized") }
+            return try handleWorkspace(data: data)
         case "launch":
+            guard isShell else { throw LocalRejection("unauthorized") }
             guard let agent = Agent(rawValue:data["agent"] as? String ?? ""), let token = data["token"] as? String,
                   info.group > 1, info.group == info.foreground, p.view.foreground == info.group else {
                 throw LocalRejection("not_foreground")
@@ -302,16 +340,322 @@ extension Desktop {
             p.notice = ""
             changed("bind",key)
             let isChiefPane = key == chiefKey
-            let cooperateHere = isChiefPane || layout.spaces.contains { cooperate.contains($0.key) && $0.tree.all.contains(key) }
+            let cooperateHere = isChiefPane || layout.spaces.contains { inboxGrants[$0.key] != nil && $0.tree.all.contains(key) }
+            if !isChiefPane, cooperateHere, data["inboxHooks"] as? Bool == true {
+                p.inboxWake = InboxWake(connectedAt:mono())
+            }
             let reviewHere = !isChiefPane && layout.spaces.contains { toolGrants[$0.key] != nil && $0.tree.all.contains(key) }
-            return ["cooperate":cooperateHere,"chief":isChiefPane,"incarnation":String(p.state.incarnation),"review":reviewHere]
+            return ["cooperate":cooperateHere,"chief":isChiefPane,"incarnation":String(p.state.incarnation),
+                    "review":reviewHere,"claudeTeamsSplits":userConfig.claudeTeamsSplits]
         case "prompt":
+            guard isShell else { throw LocalRejection("unauthorized") }
             guard let parent = data["parent"] as? Int32, parent == info.parent, parent > 1 else { throw LocalRejection("invalid_parent") }
             p.shell = parent
             if let owner = p.session.owner, !owner.matches(Probe.origin(owner.pid)) { reclaim(p) }
             if let path = data["directory"] as? String { directory(p,path) }
             return [:]
         default: throw LocalRejection("unsupported")
+        }
+    }
+
+    private func allowWorkspaceSpawn(_ wsKey: String) -> Bool {
+        let now = mono()
+        let cutoff = now > 60_000_000_000 ? now - 60_000_000_000 : 0
+        var times = (workspaceSpawnTimestamps[wsKey] ?? []).filter { $0 >= cutoff }
+        guard times.count < 8 else {
+            workspaceSpawnTimestamps[wsKey] = times
+            return false
+        }
+        times.append(now)
+        workspaceSpawnTimestamps[wsKey] = times
+        return true
+    }
+
+    private func handleNotify(_ p: Pane, data: JSON) throws -> JSON {
+        let kind = clean(data["kind"] as? String ?? "result", limit: 24).lowercased()
+        let title = clean(data["title"] as? String ?? "", limit: 120)
+        let message = clean(data["message"] as? String ?? "", limit: 200)
+        if !title.isEmpty { p.title = title }
+        if !message.isEmpty { p.notice = message }
+        if let telem = data["telemetry"] as? JSON, !telem.isEmpty, p.state.adapter != .shell {
+            _ = p.session.seedTelemetry(telem, at: nowMs())
+        }
+        switch kind {
+        case "result", "done":
+            p.session.note(.result)
+        case "error", "fail", "failed":
+            if p.notice.isEmpty { p.notice = "Command failed." }
+            p.session.note(.result)
+        case "input", "approve", "blocked":
+            p.session.note(.input)
+        case "info", "notice":
+            p.session.note(.manual)
+        case "working", "running":
+            break
+        default:
+            p.session.note(.result)
+        }
+        changed("attention", p.key, freshAttention: true)
+        if p.state.adapter == .shell {
+            maybeNotify(p, allowShell: true)
+        }
+        return ["ok": true, "surface": p.key]
+    }
+
+    private func handleListPanes(caller: Pane) throws -> JSON {
+        guard caller.key != chiefKey, let ws = layout.workspace(containing: caller.key) else {
+            throw LocalRejection("unknown_workspace")
+        }
+        let rows: [JSON] = ws.tree.all.compactMap { sid in
+            guard let pane = panes[sid], !pane.closed else { return nil }
+            let grid = pane.view.grid
+            return [
+                "id": sid,
+                "tmuxId": TmuxShim.formatPaneID(sid),
+                "title": clean(layout.names[sid] ?? pane.name, limit: 72),
+                "agent": pane.state.adapter.rawValue,
+                "status": pane.state.strip.rawValue,
+                "active": sid == ws.active,
+                "cwd": pane.directory,
+                "branch": pane.branch,
+                "ports": pane.state.ports,
+                "cols": grid.0,
+                "rows": grid.1,
+            ]
+        }
+        return [
+            "workspace": ws.key,
+            "workspaceName": ws.name.isEmpty ? URL(fileURLWithPath: ws.home).lastPathComponent : ws.name,
+            "active": ws.active,
+            "panes": rows,
+        ]
+    }
+
+    private func handleSplit(caller: Pane, creator: SpawnCreator, data: JSON, unrestrictedShell: Bool) throws -> JSON {
+        guard caller.key != chiefKey, let ws = layout.workspace(containing: caller.key) else {
+            throw LocalRejection("unknown_workspace")
+        }
+        let source = data["source"] as? String ?? "cli"
+        if source == "tmux" && !userConfig.claudeTeamsSplits {
+            throw LocalRejection("tmux_splits_disabled")
+        }
+        guard allowWorkspaceSpawn(ws.key) else { throw LocalRejection("rate_limited") }
+        let requestedTarget = TmuxShim.normalizePaneID(data["target"] as? String)
+        let anchorKey: String
+        if let requestedTarget, ws.tree.all.contains(requestedTarget), panes[requestedTarget] != nil {
+            anchorKey = requestedTarget
+        } else {
+            anchorKey = caller.key
+        }
+        let rawAxis = (data["axis"] as? String ?? "x").lowercased()
+        let axis = ["x", "y", "tab"].contains(rawAxis) ? rawAxis : "x"
+        let anchorDir = panes[anchorKey]?.directory ?? caller.directory
+        let dir: String = {
+            if let requestedDir = data["directory"] as? String, Desktop.acceptable(requestedDir) {
+                var isDir: ObjCBool = false
+                if FileManager.default.fileExists(atPath: requestedDir, isDirectory: &isDir), isDir.boolValue {
+                    return requestedDir
+                }
+            }
+            return anchorDir
+        }()
+        let title = clean(data["title"] as? String ?? "", limit: 72)
+        let launchAgent: Agent? = (data["agent"] as? String).flatMap { Agent(rawValue: $0) }.flatMap { $0 == .shell ? nil : $0 }
+        let command: String?
+        if let rawCmd = data["command"] as? String, !rawCmd.isEmpty {
+            guard TmuxShim.isSafeStartupCommand(rawCmd) else { throw LocalRejection("invalid_command") }
+            command = rawCmd
+        } else {
+            command = nil
+        }
+        let focus = (data["focus"] as? Bool) ?? (source != "tmux" && unrestrictedShell)
+        let allowBootstrap = source == "tmux" && (data["bootstrap"] as? Bool == true) && userConfig.claudeTeamsSplits && launchAgent == nil && command == nil
+        guard let newPane = createProgrammaticSplit(
+            workspaceKey: ws.key,
+            relativeTo: anchorKey,
+            axis: axis,
+            directory: dir,
+            title: title,
+            launch: launchAgent,
+            command: command,
+            focus: focus,
+            creator: creator,
+            agentSpawned: !unrestrictedShell,
+            allowBootstrap: allowBootstrap
+        ) else {
+            throw LocalRejection("pane_limit_reached")
+        }
+        return [
+            "id": newPane.key,
+            "tmuxId": TmuxShim.formatPaneID(newPane.key),
+            "workspace": ws.key,
+            "workspaceName": ws.name.isEmpty ? URL(fileURLWithPath: ws.home).lastPathComponent : ws.name,
+            "cwd": newPane.directory,
+            "title": clean(layout.names[newPane.key] ?? newPane.name, limit: 72),
+        ]
+    }
+
+    private func handleFocus(caller: Pane, creator: SpawnCreator, data: JSON, unrestrictedShell: Bool) throws -> JSON {
+        guard caller.key != chiefKey, let ws = layout.workspace(containing: caller.key) else {
+            throw LocalRejection("unknown_workspace")
+        }
+        guard let targetID = TmuxShim.normalizePaneID(data["target"] as? String),
+              ws.tree.all.contains(targetID), let targetPane = panes[targetID], !targetPane.closed else {
+            throw LocalRejection("unknown_surface")
+        }
+        if !unrestrictedShell && targetID != caller.key && targetPane.spawnedBy != creator {
+            throw LocalRejection("unauthorized")
+        }
+        reveal(targetID, acknowledge: false)
+        return ["ok": true, "id": targetID, "tmuxId": TmuxShim.formatPaneID(targetID)]
+    }
+
+    private func handleTmuxRename(caller: Pane, creator: SpawnCreator, data: JSON, unrestrictedShell: Bool) throws -> JSON {
+        guard caller.key != chiefKey, let ws = layout.workspace(containing: caller.key) else {
+            throw LocalRejection("unknown_workspace")
+        }
+        let targetID = TmuxShim.normalizePaneID(data["target"] as? String) ?? caller.key
+        guard ws.tree.all.contains(targetID), let targetPane = panes[targetID], !targetPane.closed else {
+            throw LocalRejection("unknown_surface")
+        }
+        if !unrestrictedShell && targetID != caller.key && targetPane.spawnedBy != creator {
+            throw LocalRejection("unauthorized")
+        }
+        let rawTitle = clean(data["title"] as? String ?? "", limit: 72)
+        layout.names[targetID] = rawTitle.isEmpty ? nil : rawTitle
+        markLayout(focus: false, structural: false)
+        return ["ok": true, "id": targetID]
+    }
+
+    private func handleTmuxKill(caller: Pane, creator: SpawnCreator, data: JSON, unrestrictedShell: Bool) throws -> JSON {
+        guard caller.key != chiefKey, let ws = layout.workspace(containing: caller.key) else {
+            throw LocalRejection("unknown_workspace")
+        }
+        guard let targetID = TmuxShim.normalizePaneID(data["target"] as? String),
+              ws.tree.all.contains(targetID), let targetPane = panes[targetID], !targetPane.closed else {
+            throw LocalRejection("unknown_surface")
+        }
+        if !unrestrictedShell {
+            // Agents and agent-spawned panes may ONLY close split panes they themselves spawned.
+            guard targetID != caller.key, targetPane.spawnedBy == creator else {
+                throw LocalRejection("unauthorized")
+            }
+        }
+        removePane(targetID)
+        return ["ok": true, "id": targetID]
+    }
+
+    private func handleTmuxBootstrap(caller: Pane, creator: SpawnCreator, data: JSON) throws -> JSON {
+        guard userConfig.claudeTeamsSplits else { throw LocalRejection("tmux_splits_disabled") }
+        guard caller.key != chiefKey, let ws = layout.workspace(containing: caller.key) else {
+            throw LocalRejection("unknown_workspace")
+        }
+        guard let targetID = TmuxShim.normalizePaneID(data["target"] as? String),
+              targetID != caller.key,
+              ws.tree.all.contains(targetID),
+              let targetPane = panes[targetID], !targetPane.closed else {
+            throw LocalRejection("pty_injection_denied")
+        }
+        // Strictly single-use, 10s, creator-bound bootstrap on a freshly spawned idle shell pane.
+        guard let boot = targetPane.spawnBootstrap,
+              !boot.used,
+              mono() < boot.expiresAt,
+              boot.creator == creator,
+              targetPane.state.adapter == .shell,
+              targetPane.session.owner == nil,
+              targetPane.state.inputRev == boot.initialInputRev else {
+            throw LocalRejection("pty_injection_denied")
+        }
+        // If the terminal already attached, require the login shell itself to be
+        // idle at its prompt in the foreground — never inject into ssh/REPL/child procs.
+        if targetPane.view.terminal != nil {
+            guard targetPane.shell > 1, targetPane.view.foreground == targetPane.shell else {
+                throw LocalRejection("pty_injection_denied")
+            }
+        }
+        // Burn token immediately before validating text so it can never be probed or reused.
+        targetPane.spawnBootstrap?.used = true
+        guard let text = data["text"] as? String, TmuxShim.isSafeStartupCommand(text) else {
+            throw LocalRejection("invalid_command")
+        }
+        let pressEnter = data["enter"] as? Bool ?? true
+        pendingBootstrap.remove(targetID)
+        if targetPane.view.terminal == nil {
+            pendingStartCommand[targetID] = text
+            attach(targetPane)
+        } else {
+            targetPane.view.pasteText(text)
+            if pressEnter {
+                targetPane.view.sendKey(code: 36, action: GHOSTTY_ACTION_PRESS, unshifted: 13, text: "\r")
+                targetPane.view.sendKey(code: 36, action: GHOSTTY_ACTION_RELEASE, unshifted: 13)
+            }
+        }
+        return ["ok": true, "id": targetID]
+    }
+
+    private func handleWorkspace(data: JSON) throws -> JSON {
+        let sub = (data["sub"] as? String ?? "list").lowercased()
+        switch sub {
+        case "list":
+            let rows: [JSON] = layout.spaces.enumerated().map { idx, w in
+                [
+                    "index": idx + 1,
+                    "id": w.key,
+                    "name": w.name.isEmpty ? URL(fileURLWithPath: w.home).lastPathComponent : w.name,
+                    "home": w.home,
+                    "current": idx == layout.current,
+                    "panes": w.tree.all.count,
+                ]
+            }
+            return ["current": current.key, "workspaces": rows]
+        case "new":
+            guard allowWorkspaceSpawn("_workspaces_") else { throw LocalRejection("rate_limited") }
+            let dir: String = {
+                if let raw = data["directory"] as? String, Desktop.acceptable(raw) {
+                    var isDir: ObjCBool = false
+                    if FileManager.default.fileExists(atPath: raw, isDirectory: &isDir), isDir.boolValue {
+                        return raw
+                    }
+                }
+                return defaultTerminalDirectory
+            }()
+            guard let newSurface = create("workspace", path: dir) else {
+                throw LocalRejection("pane_limit_reached")
+            }
+            let rawName = clean(data["name"] as? String ?? "", limit: 64)
+            if !rawName.isEmpty, let idx = layout.spaces.firstIndex(where: { $0.tree.all.contains(newSurface) }) {
+                layout.spaces[idx].name = rawName
+                markLayout(focus: false, structural: false)
+            }
+            let ws = layout.workspace(containing: newSurface) ?? current
+            return [
+                "id": ws.key,
+                "surface": newSurface,
+                "name": ws.name.isEmpty ? URL(fileURLWithPath: ws.home).lastPathComponent : ws.name,
+                "home": ws.home,
+            ]
+        case "focus":
+            let query = clean(data["target"] as? String ?? "", limit: 128)
+            guard !query.isEmpty else { throw LocalRejection("invalid_target") }
+            if let ws = layout.spaces.first(where: { $0.key == query }) {
+                reveal(ws.active, acknowledge: false)
+                return ["ok": true, "id": ws.key]
+            }
+            if let num = Int(query), (1...layout.spaces.count).contains(num) {
+                let ws = layout.spaces[num - 1]
+                reveal(ws.active, acknowledge: false)
+                return ["ok": true, "id": ws.key]
+            }
+            if let ws = layout.spaces.first(where: {
+                let display = $0.name.isEmpty ? URL(fileURLWithPath: $0.home).lastPathComponent : $0.name
+                return display.caseInsensitiveCompare(query) == .orderedSame
+            }) {
+                reveal(ws.active, acknowledge: false)
+                return ["ok": true, "id": ws.key]
+            }
+            throw LocalRejection("unknown_workspace")
+        default:
+            throw LocalRejection("unsupported")
         }
     }
 
@@ -332,11 +676,17 @@ extension Desktop {
             guard let value = data["body"] as? JSON else { throw LocalRejection("bad_board") }
             let applicable = data["current"] == nil || (data["current"] as? String == current.key &&
                 data["chiefScope"] as? String == (mode == "chief" ? chiefScope : nil))
-            if applicable { board = value }
+            if applicable {
+                board = value
+                updateInboxes(data["inboxes"] as? [JSON] ?? [])
+            }
             if supervisor.phase == .starting {
                 // The first projection proves SQLite opened and accepted the cut.
                 supervisor.ready()
                 if data["seq"] as? String != String(journal.seq) { supervisor.invalidate() }
+                for space in layout.spaces {
+                    drainMemoryRollups(workspaceKey: space.key)
+                }
             }
             let wasRunning = relayRunning
             relayRunning = value["relayRunning"] as? Bool == true && !relayWorkspace.isEmpty

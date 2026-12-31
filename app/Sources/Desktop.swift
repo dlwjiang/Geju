@@ -47,6 +47,18 @@ final class DragRegion:NSView {
     }
 }
 
+struct SpawnCreator: Equatable {
+    let surface: String
+    let incarnation: UInt64
+}
+
+struct SpawnBootstrap {
+    let creator: SpawnCreator
+    let initialInputRev: UInt64
+    let expiresAt: UInt64
+    var used: Bool = false
+}
+
 final class Pane {
     let key:String
     let cap = id()+id()
@@ -58,12 +70,19 @@ final class Pane {
     var title = ""
     var notice = ""
     var session = Session()
+    var inboxWake = InboxWake()
     var shell:Int32 = 0
     var closed = false
     var lastRemote:UInt64 = 0
     var lastCodexFooterOffset:UInt64 = 0
+    var summaryTicket:UInt64 = 0
+    var focusedTurn:Int?
+    let turnMap = PaneTurnMap()
     var remote:RemotePermit?
     var review:ToolReview?
+    var spawnedBy:SpawnCreator?
+    var spawnBootstrap:SpawnBootstrap?
+    var agentSpawned = false
     var state:SurfaceState { session.state }
     var canReceiveDraft:Bool {
         !closed && state.idleWithoutWorkers && activeOwner && state.recent(at:nowMs()) &&
@@ -124,7 +143,7 @@ final class Pane {
         completionRing = nil
         view.shutdown()
     }
-    func projection(alias:String?, beacon:PaneBeacon? = nil, forCore:Bool) -> JSON {
+    func projection(alias:String?, beacon:PaneBeacon? = nil, forCore:Bool, forUI:Bool = false) -> JSON {
         var p = state.presentation()
         p["id"] = key
         p["title"] = alias ?? name
@@ -133,7 +152,23 @@ final class Pane {
             if !session.aiTitle.isEmpty { p["sessionTitle"] = session.aiTitle }
             else if !session.title.isEmpty { p["sessionTitle"] = session.title }
             if !session.latestSummary.isEmpty { p["latestSummary"] = session.latestSummary }
+            if !session.latestBrief.isEmpty { p["latestBrief"] = session.latestBrief }
             if !state.conversation.isEmpty { p["conversation"] = state.conversation }
+            if forUI, let notice = inboxWake.notice, notice.incarnation == state.incarnation,
+               let latest = notice.tasks.last, notice.expires > nowMs() {
+                p["inbox"] = ["count":notice.tasks.count, "latest":latest, "sender":notice.sender,
+                              "connected":inboxWake.connectedAt > 0, "checking":inboxWake.checking]
+            }
+            let turns = forUI ? session.turns : session.turns.filter { !$0.restored }
+            if !turns.isEmpty {
+                p["turns"] = turns.map { turn in
+                    var item = turn.projection()
+                    if let row = turnMap.rows[turn.index] { item["row"] = row }
+                    return item
+                }
+                if let viewport = turnMap.viewport { p["viewport"] = viewport.projection }
+                if let focusedTurn, forUI || turns.contains(where: { $0.index == focusedTurn }) { p["focusedTurn"] = focusedTurn }
+            }
             if session.unsupportedCallbacks > 0 { p["unsupportedCallbacks"] = session.unsupportedCallbacks }
         }
         p["alias"] = alias ?? ""
@@ -162,18 +197,29 @@ final class Pane {
 final class Desktop:NSObject, NSWindowDelegate {
     let profile:Profile
     let runtime:GhosttyRuntime
+    var configFile:UserConfigFile
+    var userConfig:UserConfig { configFile.value }
+    lazy var shortcutLabels = userConfig.shortcutLabels
+    let scrollbackStore:ScrollbackStore
+    // A pane can return to a shell or be replaced in place before resuming.
+    // Keep its last named conversation here until the pane closes.
+    var turnHistories: [String: TurnHistory] = [:]
+    var onShortcutsChanged:((UserConfig)->Void)?
     let persistence:LayoutPersistence
     let hookTracer:HookTracer
     let window:WorkspaceWindow
     let stage = StageView()
     let trenchOverlay = TrenchOverlay()
+    let petOverlay: PetOverlay
+    private var petLayout: PetPaneLayout?
     let drag = DragRegion()
     let dropPreview = PaneDropPreview()
     let statusTooltip = StatusTooltipView()
+    let turnPopover = TurnPopover()
     lazy var missionControl = MissionControlOverlay(desktop: self)
-    var paneDrag:PaneDrag?
+    var paneDrag:PaneDrag? { didSet { syncPets() } }
     var pendingSplit:PendingSplit?
-    var splitAnimation:PaneSplitAnimation?
+    var splitAnimation:PaneSplitAnimation? { didSet { syncPets() } }
     let web:WKWebView
     var layout:Layout
     lazy var history = FocusHistory(layout.active)
@@ -212,6 +258,9 @@ final class Desktop:NSObject, NSWindowDelegate {
     var wantFocus = true
     var applyingFocus = false
     var pendingStart:[String:(Agent,String)] = [:]
+    var pendingStartCommand:[String:String] = [:]
+    var pendingBootstrap = Set<String>()
+    var workspaceSpawnTimestamps:[String:[UInt64]] = [:]
     var zoomed = false
     var relayBase = ""
     var webFailures:[UInt64] = []
@@ -221,23 +270,30 @@ final class Desktop:NSObject, NSWindowDelegate {
     var relayWorkspace = ""
     var relayToken = ""
     var relayControl = false
-    var cooperate = Set<String>()
-    var cooperationIDs = [String:String]()
+    var relayRevision: UInt64 = 0
+    var inboxGrants = [String:InboxGrant]()
     var disclosures = Set<String>()
     var toolGrants = [String:String]()
     let provider = Provider()
     var toast = ""
     var toastID = ""
     var agentSetup = AgentSetup()
+    var settingsDestination = ""
+    var settingsVisit: UInt64 = 0
     var mode = "terminal" {
         didSet {
-            if oldValue == "settings" && mode != "settings" { agentSetup.dismiss() }
+            if oldValue == "settings" && mode != "settings" {
+                agentSetup.dismiss()
+                settingsDestination = ""
+            }
             if mode == "settings" && oldValue != "settings" {
+                configFile.checkForChanges()
                 notifications.refreshPermission { [weak self] _ in
                     guard let self, self.mode == "settings" else { return }
                     self.schedule()
                 }
             }
+            if oldValue != mode { syncPets() }
         }
     }
     var chief = false
@@ -276,6 +332,8 @@ final class Desktop:NSObject, NSWindowDelegate {
     let disk = DispatchQueue(label:"geju.probe",qos:.utility)
     var current: Workspace { layout.spaces[layout.current] }
     var focused: Pane? { panes[layout.active] }
+    var configuredRootDirectory: String? { userConfig.resolvedRootDirectory() }
+    var defaultTerminalDirectory: String { configuredRootDirectory ?? NSHomeDirectory() }
     var chiefKey: String { layout.chiefPane ?? "" }
     var chiefPane: Pane? { chiefKey.isEmpty ? nil : panes[chiefKey] }
     var activeTerminalPane: Pane? {
@@ -295,12 +353,15 @@ final class Desktop:NSObject, NSWindowDelegate {
         return []
     }
 
-    init(profile:Profile,runtime:GhosttyRuntime) {
+    init(profile:Profile,runtime:GhosttyRuntime,configFile:UserConfigFile = UserConfigFile()) {
         self.profile = profile
         self.runtime = runtime
+        petOverlay = PetOverlay(resources: profile.resources)
+        self.configFile = configFile
+        self.scrollbackStore = ScrollbackStore(root:profile.root)
         persistence = LayoutPersistence(profile.file)
         hookTracer = HookTracer(root:profile.root,alwaysOn:profile.dev)
-        layout = Layout.restore(from:profile.file,home:NSHomeDirectory())
+        layout = Layout.restore(from:profile.file,home:configFile.value.resolvedRootDirectory() ?? NSHomeDirectory())
         _ = layout.ensureChiefPane()
         supervisor = Supervisor(profile,epoch:journal.epoch)
         let config = WKWebViewConfiguration()
@@ -314,6 +375,12 @@ final class Desktop:NSObject, NSWindowDelegate {
                           styleMask:[.titled,.closable,.miniaturizable,.resizable,.fullSizeContentView],
                           backing:.buffered,defer:false)
         super.init()
+        if layout.summaryModel != nil {
+            layout.migrateSummaryModel(available:summarizer.availableProviders(profile:profile))
+        }
+        summarizer.onStatusChange = { [weak self] in
+            if self?.mode == "settings" { self?.schedule() }
+        }
     }
 
     func start() throws {
@@ -330,6 +397,14 @@ final class Desktop:NSObject, NSWindowDelegate {
             return try self.handleSocket(body,pid:pid)
         }
         try profile.prepareShell()
+        if userConfig.scrollbackRestore {
+            scrollbackStore.prune(keeping:Set(layout.all))
+            for (key, point) in layout.bookmarks ?? [:] {
+                turnHistories[key] = scrollbackStore.loadTurns(paneID:key, for:point)
+            }
+        } else if configFile.editable {
+            scrollbackStore.clearAll()
+        }
         notifications.start(
             enabled:layout.resolvedDesktopNotifications,
             sound:layout.resolvedDesktopNotificationSound,
@@ -360,6 +435,7 @@ final class Desktop:NSObject, NSWindowDelegate {
                 self.relayScreens.reset()
                 for p in self.panes.values {
                     p.session.gate.cancel()
+                    p.inboxWake.update(nil)
                     p.remote = nil
                 }
             }
@@ -399,15 +475,25 @@ final class Desktop:NSObject, NSWindowDelegate {
         stage.webView = web
         stage.trenchOverlay = trenchOverlay
         stage.addSubview(trenchOverlay, positioned:.above, relativeTo:web)
+        petOverlay.frame = stage.bounds
+        petOverlay.autoresizingMask = [.width,.height]
+        petOverlay.setEnabled(layout.resolvedPetsEnabled)
+        petOverlay.setOccluded(!window.occlusionState.contains(.visible))
+        stage.addSubview(petOverlay, positioned:.above, relativeTo:trenchOverlay)
         stage.addSubview(drag)
         window.onMouseMoved = { [weak self] pt in
             guard let self else { return }
-            if let pt { self.trenchOverlay.pointerMoved(windowPoint:pt) }
-            else { self.trenchOverlay.pointerLeft() }
+            if let pt {
+                self.trenchOverlay.pointerMoved(windowPoint:pt)
+                self.petOverlay.pointerMoved(windowPoint:pt)
+            } else {
+                self.trenchOverlay.pointerLeft()
+            }
         }
         window.onMouseUp = { [weak self] in
             self?.trenchOverlay.setDragging(id:"", axis:"")
         }
+        window.onMouseDown = { [weak self] in self?.petOverlay.pointerLeft() }
         dropPreview.wantsLayer=true
         dropPreview.dismiss()
         stage.addSubview(dropPreview)
@@ -428,7 +514,7 @@ final class Desktop:NSObject, NSWindowDelegate {
         view.baseDirectories = { [weak self, weak pane] in
             guard let self, let pane else { return [] }
             var dirs = [pane.directory]
-            if let ws = self.layout.spaces.first(where: { $0.tree.all.contains(key) }) {
+            if let ws = self.layout.workspace(containing:key) {
                 if !ws.home.isEmpty && !dirs.contains(ws.home) { dirs.append(ws.home) }
                 for siblingKey in ws.tree.all where siblingKey != key {
                     if let dir = self.panes[siblingKey]?.directory, !dir.isEmpty, !dirs.contains(dir) {
@@ -458,12 +544,12 @@ final class Desktop:NSObject, NSWindowDelegate {
         for w in layout.spaces {
             for key in w.tree.all where panes[key] == nil {
                 let path = layout.directories[key] ?? w.home
-                let cwd = Self.acceptable(path) ? path : NSHomeDirectory()
+                let cwd = Self.acceptable(path) ? path : defaultTerminalDirectory
                 let pane = makePane(key:key,directory:cwd,restoring:layout.bookmarks?[key])
                 panes[key] = pane
                 // Restored, hidden shells stay descriptors until first revealed.
                 // A running surface is never suspended by switching tabs.
-                if pendingStart[key] == nil && w.key == current.key && visible.contains(key) { attach(pane) }
+                if pendingStart[key] == nil && !pendingBootstrap.contains(key) && w.key == current.key && visible.contains(key) { attach(pane) }
             }
         }
     }
@@ -503,10 +589,26 @@ final class Desktop:NSObject, NSWindowDelegate {
 
     var shellCommand:String?
     func attach(_ p:Pane) {
+        pendingBootstrap.remove(p.key)
         var values = profile.environment(p.key,cap:p.cap,chief:p.key == chiefKey)
+        let hasPendingAgent:Bool
         if let (agent,resume) = pendingStart.removeValue(forKey:p.key) {
             values["GEJU_START_AGENT"] = agent.rawValue
             if !resume.isEmpty { values["GEJU_START_RESUME"] = resume }
+            hasPendingAgent = true
+        } else {
+            hasPendingAgent = false
+        }
+        let hasPendingCommand:Bool
+        if let cmd = pendingStartCommand.removeValue(forKey:p.key), !cmd.isEmpty {
+            values["GEJU_START_COMMAND"] = cmd
+            hasPendingCommand = true
+        } else {
+            hasPendingCommand = false
+        }
+        if p.key != chiefKey && userConfig.scrollbackRestore && !hasPendingAgent && !hasPendingCommand,
+           scrollbackStore.pathIfPresent(paneID:p.key) != nil {
+            values["GEJU_RESTORE_SCROLLBACK"] = scrollbackStore.directory.path
         }
         do { try p.view.attach(directory:p.directory,environment:values,command:shellCommand) }
         catch { p.closed = true; p.notice = error.localizedDescription; p.session.note(.manual); inform(p.notice) }
@@ -554,6 +656,7 @@ final class Desktop:NSObject, NSWindowDelegate {
                 if p.state.adapter == .codex { p.session.resolved(review.request, at: nowMs()) }
                 changed("review_expired",p.key)
             }
+            if p.inboxWake.hasNewWork { tryAutoWake(p) }
             p.view.context.output.expire()
         }
         if let pk = chiefPeek,
@@ -624,11 +727,12 @@ final class Desktop:NSObject, NSWindowDelegate {
 
     func reclaim(_ p:Pane) {
         guard p.session.owner != nil else { return }
-        summarizer.cancel(paneKey:p.key)
+        summarizer.cancel(paneKey:p.key, profile:profile, revision:supervisor.revision)
         p.session.end(at:nowMs())
         p.title = ""
         p.notice = ""
         p.lastCodexFooterOffset = 0
+        p.focusedTurn = nil
         changed("reclaim",p.key)
     }
     func directory(_ pane:Pane,_ path:String) {
@@ -645,6 +749,8 @@ final class Desktop:NSObject, NSWindowDelegate {
     func terminal(_ key:String,_ event:TerminalEvent) {
         guard let p = panes[key], !stopping else { return }
         switch event {
+        case .scrollbar:
+            queueTurnViewport(p)
         case let .title(s):
             let titleChanged = p.title != s
             if titleChanged { p.title = s }
@@ -744,7 +850,15 @@ final class Desktop:NSObject, NSWindowDelegate {
     func changed(_ kind:String,_ key:String = "", freshAttention:Bool = false) {
         var separated = false
         if let p=panes[key] {
-            let scope = key == chiefKey ? nil : layout.spaces.first { $0.tree.all.contains(key) }
+            if kind == "reclaim" || kind == "bind" { p.inboxWake = InboxWake() }
+            if userConfig.scrollbackRestore, key != chiefKey,
+               kind == "bind" || kind == "observation" || kind == "turnPrompt" {
+                turnHistories[key] = p.session.syncTurnHistory(turnHistories[key])
+            }
+            if p.turnMap.epoch != p.session.conversationEpoch || p.turnMap.latest != p.session.turns.last?.index {
+                refreshTurnViewport(p)
+            }
+            let scope = key == chiefKey ? nil : layout.workspace(containing:key)
             if let scope, briefCapture.reconcile(surface:key,state:p.state,at:nowMs(),workspace:scope.key) { schedule() }
             if kind == "observation", freshAttention, p.state.unread, p.state.attentionReason == .result, isActivelyFocused(p) {
                 p.session.ack(p.state.attention)
@@ -754,10 +868,9 @@ final class Desktop:NSObject, NSWindowDelegate {
                 let state = p.state
                 if state.adapter == .shell { activity.end(key,at:nowMs()) }
                 else {
-                    let questions = state.presentation()["questions"] as? [String]
                     let mark = ActivityBuffer.Mark(workspace:w.key, surface:key, incarnation:String(state.incarnation),
                         agent:state.adapter.rawValue, status:state.strip.rawValue, title:layout.names[key] ?? p.name,
-                        note:questions?.first ?? (p.notice.isEmpty ? p.branch : p.notice),
+                        note:state.questionTitles.first ?? (p.notice.isEmpty ? p.branch : p.notice),
                         turn:state.activeTurn, attention:String(state.attention),
                         attentionReason:state.attentionReason?.rawValue ?? "", outcome:state.outcome, activityUnread:state.activityUnread)
                     activity.observe(mark,at:nowMs())
@@ -770,6 +883,7 @@ final class Desktop:NSObject, NSWindowDelegate {
                 if p.state.adapter != .shell, let live = p.session.bookmark {
                     for other in panes.values where other.key != p.key && other.state.adapter == .shell && other.session.bookmark == live {
                         other.session.clearBookmark()
+                        turnHistories[other.key] = nil
                         if layout.remember(nil,for:other.key) { bookmarksChanged = true }
                         dirtyPanes.insert(other.key)
                     }
@@ -787,8 +901,47 @@ final class Desktop:NSObject, NSWindowDelegate {
         journal.record(kind,surface:key)
         supervisor.invalidate()
         let justPane = ["observation","bind","reclaim","attention","ack","suspend","metadata","directory",
-                        "title","resolved","review","review_expired","preempt","exit","bookmark"].contains(kind)
+                        "title","resolved","review","review_expired","preempt","exit","bookmark","turnPrompt","turnNav"].contains(kind)
+        if ["observation","bind","reclaim","attention","ack","suspend","layout","close"].contains(kind) {
+            syncPets()
+        }
         if !separated { schedule(pane:justPane ? key : nil) }
+    }
+    func syncPets(frames:[PaneFrame]? = nil) {
+        let ws = current
+        if let frames {
+            petLayout = mode == "terminal" ? PetPaneLayout(workspace: ws, frames: frames) : nil
+        }
+        petOverlay.setEnabled(layout.resolvedPetsEnabled)
+        // Zoom and compact mode only measure the focused terminal. Pause the
+        // world instead of treating every unmeasured pane as a closed split.
+        guard layout.resolvedPetsEnabled, mode == "terminal", webApplied, !zoomed,
+              !missionControl.isOpen, paneDrag == nil, splitAnimation == nil, NSApp.modalWindow == nil,
+              let petLayout, petLayout.workspaceKey == ws.key else {
+            petOverlay.setSuppressed(true)
+            return
+        }
+        guard let petPanes = petLayout.inputs(in: ws, status: { tab in
+            guard let pane = panes[tab] else { return nil }
+            if pane.state.adapter == .shell {
+                return .shell
+            } else if pane.state.strip == .running || pane.state.strip == .swarm {
+                return .working
+            } else if pane.state.unread && pane.state.attentionReason == .result {
+                return .result
+            }
+            return .ready
+        }) else { return }
+        let petDividers: [PetDividerInput] = trenchOverlay.handles.map { handle in
+            PetDividerInput(id: handle.id, isVertical: handle.axis == "x", rect: handle.seam)
+        }
+        petOverlay.updateLayout(
+            workspaceKey: ws.key,
+            in: stage.bounds,
+            panes: petPanes,
+            dividers: petDividers
+        )
+        petOverlay.setSuppressed(false)
     }
     func inform(_ message:String) {
         let event = id()
@@ -839,10 +992,10 @@ final class Desktop:NSObject, NSWindowDelegate {
         case .shell: return "Terminal"
         }
     }
-    func maybeNotify(_ p:Pane) {
-        guard p.state.adapter != .shell, !p.closed, p.state.unread,
+    func maybeNotify(_ p:Pane, allowShell:Bool = false) {
+        guard (allowShell || p.state.adapter != .shell), !p.closed, p.state.unread,
               let reason = p.state.attentionReason,
-              reason == .result || reason == .input else { return }
+              reason == .result || reason == .input || (allowShell && reason == .manual) else { return }
         guard notifications.shouldNotify(pane:p.key, attention:p.state.attention) else { return }
         if isActivelyFocused(p) || !layout.resolvedDesktopNotifications {
             notifications.recordSeen(pane:p.key, attention:p.state.attention)
@@ -853,7 +1006,7 @@ final class Desktop:NSObject, NSWindowDelegate {
         let paneName = rawPaneName.isEmpty ? agentName : rawPaneName
         let spaceName:String = {
             if p.key == chiefKey { return "Chief" }
-            guard let ws = layout.spaces.first(where:{ $0.tree.all.contains(p.key) }) else { return "" }
+            guard let ws = layout.workspace(containing:p.key) else { return "" }
             if !ws.name.isEmpty { return clean(ws.name, limit:48) }
             let dir = layout.directories[ws.active] ?? p.directory
             return clean(URL(fileURLWithPath:dir).lastPathComponent, limit:48)
@@ -872,8 +1025,11 @@ final class Desktop:NSObject, NSWindowDelegate {
             body = !p.notice.isEmpty ? clean(p.notice, limit:160) : "Finished its turn."
         case .input:
             subtitle = "Needs input · \(agentName)"
-            let q = (p.state.presentation()["questions"] as? [String])?.first ?? p.review?.title ?? p.notice
+            let q = p.state.questionTitles.first ?? p.review?.title ?? p.notice
             body = !q.isEmpty ? clean(q, limit:160) : "Waiting for your approval or reply."
+        case .manual:
+            subtitle = "Notice · \(agentName)"
+            body = !p.notice.isEmpty ? clean(p.notice, limit:160) : "Requested your attention."
         default:
             return
         }
@@ -907,6 +1063,12 @@ final class Desktop:NSObject, NSWindowDelegate {
 
     func windowDidBecomeKey(_ notification:Notification) {
         if wantFocus { focusNative() }
+        if mode == "settings" {
+            configFile.checkForChanges()
+            schedule()
+        }
+        petOverlay.setOccluded(!window.occlusionState.contains(.visible))
+        syncPets()
         notifications.refreshPermission { [weak self] _ in
             guard let self, self.mode == "settings" else { return }
             self.schedule()
@@ -915,17 +1077,26 @@ final class Desktop:NSObject, NSWindowDelegate {
     func windowDidResignKey(_ notification:Notification) {
         missionControl.dismiss(restoreFocus:false)
         statusTooltip.dismiss()
+        if !turnPopover.ownsKeyWindow(NSApp.keyWindow) {
+            turnPopover.dismiss()
+        }
         trenchOverlay.setDragging(id:"", axis:"")
         trenchOverlay.clearHover(immediate:true)
+        petOverlay.pointerLeft()
         endPaneDrag()
         window.resetDragTracking()
+    }
+    func windowDidChangeOcclusionState(_ notification:Notification) {
+        petOverlay.setOccluded(!window.occlusionState.contains(.visible))
     }
     func windowDidResize(_ notification:Notification) {
         missionControl.resize(to:stage.bounds)
         statusTooltip.dismiss()
+        turnPopover.dismiss()
         trenchOverlay.clearHover(immediate:true)
         finishSplitAnimation()
         endPaneDrag()
+        syncPets()
         if !webReady {
             nativeFrames()
         } else if window.alphaValue == 0 || !window.occlusionState.contains(.visible) {
@@ -943,13 +1114,33 @@ final class Desktop:NSObject, NSWindowDelegate {
     func windowDidChangeBackingProperties(_ notification:Notification) {
         panes.values.forEach { $0.view.updateScale() }
     }
-    func windowShouldClose(_ sender:NSWindow) -> Bool { NSApp.terminate(nil); return false }
+    // Ghostty can synchronously call back onto the main queue during free.
+    // Start AppKit's modal quit loop outside any current main-queue task.
+    @objc func requestQuit(_ sender:Any?) {
+        RunLoop.main.perform { NSApp.terminate(nil) }
+    }
+    func windowShouldClose(_ sender:NSWindow) -> Bool { requestQuit(sender); return false }
     func shutdown() {
         guard !stopping else { return }
         stopping = true
+        configFile.checkForChanges()
+        if configFile.editable && userConfig.scrollbackRestore {
+            for (key, pane) in panes where key != chiefKey && !pane.closed {
+                let history = turnHistories[key]
+                scrollbackStore.saveTurns(paneID:key, history:history?.point == layout.bookmarks?[key] ? history : nil)
+                if let (raw, _) = pane.view.vtTail(rows:1500) {
+                    scrollbackStore.save(paneID:key, raw:raw)
+                }
+            }
+            scrollbackStore.prune(keeping:Set(layout.all))
+        } else if configFile.editable {
+            scrollbackStore.clearAll()
+        }
+        petOverlay.shutdown()
         notifications.shutdown()
         missionControl.dismiss(restoreFocus:false)
         statusTooltip.dismiss()
+        turnPopover.dismiss()
         finishSplitAnimation()
         endPaneDrag(restore:false)
         listener?.stop()

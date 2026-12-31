@@ -780,8 +780,17 @@ export function MemoryIcicle({
                 {mem.redactedCount > 0 && (
                   <span className="mono-meta">{mem.redactedCount} ablated tombstone{mem.redactedCount === 1 ? '' : 's'}</span>
                 )}
+                {mem.maxLeaves && mem.leafCount >= Math.floor(mem.maxLeaves * 0.85) && (
+                  <span className="mono-meta">
+                    Near capacity ({mem.leafCount.toLocaleString()} / {mem.maxLeaves.toLocaleString()})
+                  </span>
+                )}
                 <div className="grow" />
-                <span className="mono-meta">{plural(mem.leafCount)}</span>
+                <span className="mono-meta">
+                  {mem.maxLeaves
+                    ? `${mem.leafCount.toLocaleString()} / ${mem.maxLeaves.toLocaleString()}`
+                    : plural(mem.leafCount)}
+                </span>
               </summary>
               <div className="mem-maint-acts row">
                 {!!mem.undoPrune && (
@@ -801,6 +810,15 @@ export function MemoryIcicle({
                     onClick={() => send('memoryClean', { mode: 'compact', revision: mem.revision })}
                   >
                     Compact ablated ({mem.redactedCount})
+                  </button>
+                )}
+                {mem.liveCount > 256 && (
+                  <button
+                    className="plain"
+                    disabled={busy || !!edit || pending(note)}
+                    onClick={() => send('memoryClean', { mode: 'compact', keep: '256', revision: mem.revision })}
+                  >
+                    Keep latest 256 ({mem.liveCount - 256} older)…
                   </button>
                 )}
                 {mem.liveCount > 64 && (

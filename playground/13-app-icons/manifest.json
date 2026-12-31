@@ -1,0 +1,196 @@
+{
+  "title": "Geju app icon concepts",
+  "generator": "Built-in image generation",
+  "gallery": "index.html",
+  "artwork": "All 24 JPEG sources are embedded by key in the HTML artwork data block. The gallery works without this manifest.",
+  "export": "The gallery clips the corners to 24.8% of the tile width and centers 424px artwork on a transparent 512px square.",
+  "slicing": "image-assets imgtool.py, two rows by three columns, detected line separators, 5px inset. Each cell was trimmed to the tile and encoded as JPEG at quality 97.",
+  "usage": "Each sheet used the common prompt followed by a newline and its own sheet prompt. Asset keys follow row-major order within the sheet.",
+  "commonPrompt": "Use case: logo-brand, app icon design originals. Make a clean 3:2 landscape production sprite sheet of SIX completely different beautiful finished Mac application icons for Geju, a high-end native multi-agent terminal workspace. Single sheet only. \nGRID non-negotiable: EXACTLY 3 equal columns by 2 equal rows. SIX equal square cells. Fine straight solid BLACK separator lines 6 pixels wide at exact thirds and half and a black outer border. ALL CELL BACKGROUNDS outside each icon pure uniform white. One physical rounded-square app tile centered in each cell, perfectly front-on, orthographic, upright, no perspective on the outer square. Each tile is BIG, 84% tile width to cell width, same dimensions, true 1:1, corner radius ~22%. Leave 8% pure white margin on all four sides of each icon. No floating cast shadow on the white outside. All artwork and depth inside the silhouette. Absolutely NO captions, no extra objects in the margins, no words, no numerals, no watermarks.\nART DIRECTION: award-worthy, bespoke, iconic and extremely readable even at 32px in a dock. Like special-order hardware from a boutique design atelier. One huge, bold, simple, immediately distinctive silhouette per icon, soft tactile depth, sculpted continuous corners, beautiful bevels and ambient occlusion. Deep rich color, sophisticated art direction, large forms with precision, restraint. Soft broad keylight upper left. No fussy small details, overdesign, stock symbols, distracting sparkles, neon outlines or iridescent borders. They are six individual app icon alternatives with DIFFERENT colorways and shapes, not six versions of one symbol.",
+  "sheets": [
+    {
+      "group": "Terminal",
+      "sheetSize": [
+        1536,
+        1024
+      ],
+      "prompt": "THEME: modern terminal and developer tools. Follow cell list exactly, from left to right.\n1. Top left: a machined graphite near-black anodized aluminum keycap. On it a very bold sculpted pair of warm ivory squared code brackets [ ] surrounding a bright tangerine orange horizontal dash cursor with a warm inner glow, like [–]. Chunky distinctive brackets are ivory ceramic, corners just eased. Minimal, confident, touchable. No other marks.\n2. Top center: A delicious glossy saturated tangerine-orange vermilion squircle with a large ivory white three dimensional lowercase \"g\" in the form of a single continuous broad monoline of ceramic tubing, clean single-storey modern geometric g with sweeping curled descender and round bowl. Minimal logo.\n3. Top right: A retro-futurist physical miniature computer terminal. Warm light putty-cream plastic enclosure is the whole icon. A big deep convex rounded dark forest glass CRT display inset into the plastic face with one luminous large bright mint green >_ command prompt. A single tiny orange activity light at bottom of the cream lip. Iconic 1980s industrial design.\n4. Bottom left: Brilliant cobalt blue satin enamel rounded-square with ONE thick crisp white folded-paper ribbon forming two parallel overlapping right-facing terminal chevrons >>. Sculpted folded ends with darker blue occlusion shadows. Bold and energetic.\n5. Bottom center: Deep grape-purple soft touch keycap. One precise ivory raised symbol: two interlocked squared off chunky geometric letters G and J in a clever monogram with shared stem. Ultra-reduced weighty geometry. Entire monogram centered and facing viewer.\n6. Bottom right: Creamy warm porcelain white squircle. Inlaid in it, two oversized charcoal black bold angled command-slash marks // cut in like two parallel vents, and one small vibrant orange square cursor towards their bottom right. Precision offset print. Swiss, daring, graphic.",
+      "icons": [
+        {
+          "key": "keycap",
+          "name": "Keycap",
+          "position": 1,
+          "sourceXYWH": [45, 44, 428, 435]
+        },
+        {
+          "key": "loop",
+          "name": "Loop",
+          "position": 12,
+          "sourceXYWH": [552, 45, 432, 435]
+        },
+        {
+          "key": "phosphor",
+          "name": "Phosphor",
+          "position": 6,
+          "sourceXYWH": [1061, 45, 431, 434]
+        },
+        {
+          "key": "fast-forward",
+          "name": "Forward",
+          "position": 22,
+          "sourceXYWH": [46, 547, 428, 438]
+        },
+        {
+          "key": "ligature",
+          "name": "Ligature",
+          "position": 8,
+          "sourceXYWH": [552, 547, 431, 439]
+        },
+        {
+          "key": "slashes",
+          "name": "Slashes",
+          "position": 16,
+          "sourceXYWH": [1061, 547, 430, 439]
+        }
+      ]
+    },
+    {
+      "group": "Layouts",
+      "sheetSize": [
+        1536,
+        1024
+      ],
+      "prompt": "THEME: window tiling, parallel work and a shared workspace. Fashion-forward modern spatial geometry. From left to right:\n1. Top left: An ivory porcelain rounded square holding a deep inset arrangement of THREE raised, glossy, translucent pillowed glass rectangular panes forming a single square composition, separated by clean white gutters. Left pane tall azure-cobalt. Right top pane coral-red. Right bottom pane golden yellow. Think Bauhaus stained glass candy with crisp refraction and luminous edges. It's a striking workspace split logo, no text.\n2. Top center: An impossibly deep midnight ink blue tile. Centered is an architectural glowing isometric open cube floating in space. Three faces formed from translucent vivid electric-blue, cyan and violet glass panels with bright polished edges. Tiny intensely white core glows through. Dreamy dimensional abstract icon, very simple strong silhouette. No platform.\n3. Top right: Minty pistachio light green soft-touch silicone tile featuring THREE smooth very dark bottle-green key-like vertical rounded bars. They are like three elegant staggered volume faders with a single short bright ivory crossbar bridging them. Bold simple graphic rhythm. No numerals or extra marks.\n4. Bottom left: A near-black midnight tile with one large unified sculptural symbol of four vivid broad looped silk bands, folding over one another into a square woven knot with negative space in the centre. Hot orange, magenta, indigo, turquoise. Modern, simple over-under paths. Dynamic soft gradients. Make it feel like a custom Japanese paper-weaving identity, not a chat logo.\n5. Bottom center: A charming bright ultramarine blue rounded square. A small stack of THREE thick creamy white floating app windows with one simple horizontal groove in each top margin, offset and rotated slightly like a deck of index cards fanned out. The frontmost card displays only a large clean blue >_ terminal mark. Crisp shadows. Large confident silhouette.\n6. Bottom right: A deep charcoal polished aluminum tile divided into FOUR large dark charcoal mechanical rounded keycaps in strict 2x2 formation like a boutique keyboard macro pad filling the icon, one key (top right) vivid glowing translucent hot safety orange. One large white asterisk symbol on just that orange key. Tiny tactile dimples on the other blank keys. Handsome dimensional designer object, no other markings.",
+      "icons": [
+        {
+          "key": "triptych",
+          "name": "Split View",
+          "position": 2,
+          "sourceXYWH": [44, 40, 433, 439]
+        },
+        {
+          "key": "prism",
+          "name": "Prism",
+          "position": 5,
+          "sourceXYWH": [550, 38, 437, 441]
+        },
+        {
+          "key": "faders",
+          "name": "Faders",
+          "position": 20,
+          "sourceXYWH": [1062, 39, 432, 440]
+        },
+        {
+          "key": "weave",
+          "name": "Weave",
+          "position": 17,
+          "sourceXYWH": [43, 545, 436, 444]
+        },
+        {
+          "key": "stack",
+          "name": "Stack",
+          "position": 13,
+          "sourceXYWH": [551, 545, 435, 444]
+        },
+        {
+          "key": "hotkey",
+          "name": "Hotkey",
+          "position": 9,
+          "sourceXYWH": [1059, 545, 434, 444]
+        }
+      ]
+    },
+    {
+      "group": "Heritage",
+      "sheetSize": [
+        1536,
+        1024
+      ],
+      "prompt": "THEME: the name Geju 格局 in Chinese evokes layout, strategic vision, seeing the whole board. Reinterpret traditional East Asian craft with the relentless minimalism of modern Mac product design. Beautiful authentic textures, strong light-dark contrast. No generic travel souvenir motifs. Follow this exact row-major design order.\n1. Top left: One rich cinnabar red carved stone seal forms the entire tile. Carve two large ivory white accurate Chinese characters \"格局\" (literally 格 and 局, in this order, same size, side by side, centered), extra bold structured modern seal script, strong square strokes. Inset one thin ivory continuous rounded-square line border. Clean, ink press surface irregularities, restrained negative space. No other writing.\n2. Top center: Pale honey bamboo wood Go board forming the tile with an extremely simple inset sparse dark 3x3 grid of thin black lines. Exactly THREE large domed lens-shaped Go stones resting on the intersections in a triangle, two glossy black and one milky white. A perfectly top-down view, very minimal, bold at small size.\n3. Top right: A translucent pale mint-green jade rounded-square tile with an exquisitely cut darker saturated emerald geometric Chinese lattice window motif. Very simple graphic form: four mirrored right-angle spirals that frame a luminous milky square hole at the center, wide bold bevelled dark emerald bars. Carved gemstone. No letters.\n4. Bottom left: Deep Prussian dark blue lacquer tile with only one elegant big smooth sculptural white origami crane in flight folded from thick paper with its wings raised, long neck to right with red beak. Centered against ink blue. One single round vermilion sun in the sky at upper right. Large shapes. A poetic minimal paper sculpture.\n5. Bottom center: A stunning matte warm ivory rice-paper square. It carries a large, dramatically simple printed landscape of two sweeping deep indigo ink-brush mountains layered in different values like a monumental graphic woodcut, with a single large vivid red-orange round sun peeking over the peak. The ridges gently resemble terminal chevrons. No other ornamentation, no text. Ultra graphic, meditative elegance, touches of ink grain.\n6. Bottom right: Midnight black satin cast iron tile. A single three-dimensional, interlocking traditional wooden burr puzzle cube emblem, simple fat square puzzle sticks, assembled from just a few thick honey oak, warm walnut and pale maple pieces with square notches and precise joinery forming an exploded cross-like symmetrical silhouette. Sculpture viewed axonometrically. The tile remains front-facing.",
+      "icons": [
+        {
+          "key": "seal",
+          "name": "Seal",
+          "position": 4,
+          "sourceXYWH": [39, 37, 439, 445]
+        },
+        {
+          "key": "goban",
+          "name": "Goban",
+          "position": 23,
+          "sourceXYWH": [548, 37, 439, 445]
+        },
+        {
+          "key": "lattice",
+          "name": "Lattice",
+          "position": 11,
+          "sourceXYWH": [1057, 37, 440, 445]
+        },
+        {
+          "key": "crane",
+          "name": "Paper Crane",
+          "position": 21,
+          "sourceXYWH": [38, 544, 441, 447]
+        },
+        {
+          "key": "horizon",
+          "name": "Horizon",
+          "position": 7,
+          "sourceXYWH": [547, 545, 440, 446]
+        },
+        {
+          "key": "joinery",
+          "name": "Joinery",
+          "position": 15,
+          "sourceXYWH": [1057, 545, 442, 446]
+        }
+      ]
+    },
+    {
+      "group": "Mascots",
+      "sheetSize": [
+        1536,
+        1024
+      ],
+      "prompt": "THEME: Original little companions for a multi-agent terminal app. Make each deliberately art-directed, beautifully simple and recognizable like a designer vinyl toy. The faces are mostly just two black vertical oval eyes, expressive, friendly, not saccharine. 6 different distinct physical materials and colorways. Subjects very big and readable. Use the specified cell compositions exactly.\n1. Top left: The entire app tile IS a cute chunky pale mint green physical mini robot face. An inset glossy rounded black horizontal visor with 2 glowing vertical oval mint eyes, no mouth. Tiny orange indicator at upper right and two tiny symmetrical angled vent grooves down low on each cheek. Gentle, iconic, ultra clean. ABS molded toy hardware, straight-on. No antenna.\n2. Top center: A cheerful bold golden yellow glazed rounded-square tile. A big matte black kitten head with triangular ears rising up from the bottom taking up most of the canvas. Two tall bright golden eyes. A single cream command line >_ emblazoned on its forehead. Simple iconic graphic, bold contrast. No whiskers. No body, front view, mischievous.\n3. Top right: Soft powder-blue tile with a dimensional sculpted vermilion coral chubby crab mascot with just two glossy dark pill-shaped oval eyes and its two big symmetrical claws raised exactly like code brackets [ ]. Tiny rounded feet. No mouth. Serious yet endearing. Charming soft matte vinyl. \n4. Bottom left: A deep dark periwinkle night sky tile. A single large softly inflated four-point star mascot in pale icy sky-blue, shaped like a curved diamond star, floating centered, with two tall navy oval eyes on its face. No mouth. Backlit blue glow. One tiny golden companion four-point glint at top right. Bold memorable simple character.\n5. Bottom center: A muted apricot peach square app tile. Huge friendly chubby rosy-orange octopus mascot with a smooth round domed head, just two wide-spaced black oval eyes, and its small group of tiny rounded arms curled around the front edge of a little charcoal-colored laptop. The centered lid of the laptop has a single ivory white command line >_ prompt on the back of it. Mascot and laptop occupy whole tile. Charming miniature tactile art toy, sculpted clay. \n6. Bottom right: On a saturated deep forest teal green tile, a single large white, black and orange magpie-like courier bird flying right carrying a tiny golden envelope in its short orange beak. Triangular swept-back wings and simple black cap. Color-blocked minimalist midcentury relief, distinctive silhouette. Profile view. Crisp folded ivory paper craft with soft shadows. Very few shapes.",
+      "icons": [
+        {
+          "key": "pico",
+          "name": "Pico",
+          "position": 3,
+          "sourceXYWH": [39, 36, 440, 443]
+        },
+        {
+          "key": "bit",
+          "name": "Bit",
+          "position": 14,
+          "sourceXYWH": [549, 36, 438, 443]
+        },
+        {
+          "key": "pincer",
+          "name": "Pincer",
+          "position": 10,
+          "sourceXYWH": [1057, 36, 441, 443]
+        },
+        {
+          "key": "wisp",
+          "name": "Wisp",
+          "position": 24,
+          "sourceXYWH": [38, 542, 442, 447]
+        },
+        {
+          "key": "octet",
+          "name": "Octet",
+          "position": 19,
+          "sourceXYWH": [547, 542, 440, 447]
+        },
+        {
+          "key": "courier",
+          "name": "Courier",
+          "position": 18,
+          "sourceXYWH": [1056, 542, 443, 447]
+        }
+      ]
+    }
+  ]
+}

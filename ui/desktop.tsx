@@ -1,20 +1,22 @@
 import * as React from 'react'
+import { ShortcutLabels, useShortcuts } from './shortcut-labels'
 import { applyPanePatch } from './publication'
 import { drafts } from './memory-icicle'
 import type { MemoryDrafts } from './memory-drafts'
 import { createRoot } from 'react-dom/client'
-import type { DesktopSnapshot, Pane, PaneHue, Space, Tree } from '../protocol/types.ts'
+import type { DesktopSnapshot, Pane, Space, Tree } from '../protocol/types.ts'
 import { act, agents, measure, post, receive, tilde, title } from './bridge'
 import { Icon, Tool } from './icons'
 import { AgentSprite } from './agent-sprite'
-import { contrastInk, noticeInk } from './completion'
+import { noticeInk } from './completion'
 import { Rail } from './rail'
-import { effectiveStatus, paneLabel, paneSignal, paneSummary } from './strips'
+import { agentIsWorking, effectiveStatus, paneHeaderSummary, paneHeaderTitle, paneLabel, paneSignal, serverPorts } from './strips'
 import { AttentionDot, syncPulse } from './attention'
 import { usePaneDrag } from './pane-drag'
 import { Preferences } from './panels'
 import { ChiefDeck } from './chief-deck'
-import { hideCockpitTooltip, PaneCockpit } from './cockpit'
+import { hideCockpitTooltip, PaneCockpit, showPaneHeaderTooltip } from './cockpit'
+import { CodexTurnPill, PromptStrip } from './session-nav'
 import { clamp, gap, limits, sidebar, sizeTree, type Axis, type Track } from './layout'
 
 type Drag = {
@@ -99,56 +101,94 @@ function Search() {
   </div>
 }
 
-const BEACON_HUES: PaneHue[] = ['gold','cyan','violet','emerald','coral','sapphire','tangerine','teal']
+function openPaneMenu(pane:Pane, x:number, y:number) {
+  act('paneMenu', pane, {x:Math.round(x), y:Math.round(y)})
+}
 
-function BeaconEditor({pane,close}:{pane:Pane;close:()=>void}) {
-  const [label,setLabel] = React.useState(pane.label || '')
-  const [hue,setHue] = React.useState<PaneHue | ''>(pane.hue || '')
-  const ref = React.useRef<HTMLDivElement>(null)
-  React.useEffect(()=>{
-    const onDown = (e:PointerEvent)=>{
-      if (ref.current && !ref.current.contains(e.target as Node)) close()
-    }
-    document.addEventListener('pointerdown',onDown,true)
-    return ()=>document.removeEventListener('pointerdown',onDown,true)
-  },[close])
-  const commit = (nextLabel:string, nextHue:PaneHue | '', done:boolean)=>{
-    setLabel(nextLabel)
-    setHue(nextHue)
-    act('setBeacon',pane,{label:nextLabel.trim().slice(0,24),hue:nextHue})
-    if (done) close()
-  }
-  return <div ref={ref} className="beacon-editor" onClick={e=>e.stopPropagation()}>
-    <div className="beacon-swatches" role="radiogroup" aria-label="Pane color">
-      {BEACON_HUES.map(h=>
-        <button key={h} type="button" className="beacon-swatch" data-hue={h}
-          aria-checked={hue===h} role="radio" title={h}
-          onClick={()=>commit(label,h,false)}/>
-      )}
-    </div>
-    <input autoFocus className="beacon-input" maxLength={24} placeholder="Short label…"
-      aria-label="Pane label" value={label}
-      onChange={e=>setLabel(e.target.value)}
-      onKeyDown={e=>{
-        if (e.nativeEvent.isComposing) return
-        if (e.key==='Enter') { e.preventDefault(); commit(label,hue || 'gold',true) }
-        else if (e.key==='Escape') { e.preventDefault(); close() }
-      }}/>
-    <button type="button" className="beacon-act ok" title="Save beacon" onClick={()=>commit(label,hue,true)}>✓</button>
-    {(pane.hue || pane.label) && <button type="button" className="beacon-act clear" title="Clear beacon"
-      onClick={()=>commit('','',true)}>✕</button>}
-  </div>
+function PaneInbox({pane,byID}:{pane:Pane;byID:Map<string,Pane>}) {
+  const notice = pane.inbox
+  if (!notice || pane.agent==='shell') return null
+  const sender = byID.get(notice.sender)
+  const origin = sender ? ' from '+agents[sender.agent] : notice.sender==='owner' ? ' from you' : ''
+  const label = notice.count+' '+(notice.count===1?'task':'tasks')+origin
+  const canRun = notice.connected && !notice.checking && pane.execution==='idle' && !pane.stale &&
+    !pane.questions.length && !pane.workers && !pane.tasks && pane.status!=='approve'
+  const help = !notice.connected ? 'Start a fresh agent session with Agent coordination set to Manual or Auto.' :
+    notice.checking ? 'Checking the agent and queue…' : canRun ?
+    'Ask this agent to check its Geju inbox. Only the fixed prompt is submitted.' : 'Available when the agent is idle.'
+  return <button type="button" className="pane-inbox" disabled={!canRun} title={label+' · '+help}
+    aria-label={label+'. '+(canRun?'Run inbox. ':'')+help}
+    onClick={e=>{e.stopPropagation(); act('runInbox',pane,{latest:notice.latest,revision:pane.revision})}}>
+    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" aria-hidden="true">
+      <path d="M2 8 4 3h8l2 5v5H2zM2 8h3l1 2h4l1-2h3"/>
+    </svg>
+    <span>{notice.count}<span className="inbox-name"> {notice.count===1?'task':'tasks'}{origin}</span></span>
+    {canRun && <b>Run</b>}{notice.checking && <span>…</span>}
+  </button>
+}
+
+function ServerFlag({pane}:{pane:Pane}) {
+  const ports=serverPorts(pane)
+  if (!ports.length) return null
+  const multiple=ports.length>1
+  const label=multiple ? 'Choose a localhost port to open · '+ports.join(', ') : 'Open http://localhost:'+ports[0]
+  return <button type="button" className="server-flag" title={label} aria-label={label}
+    aria-haspopup={multiple?'menu':undefined} onClick={e=>{
+      const r=e.currentTarget.getBoundingClientRect()
+      act('openServer',pane,{ports,x:Math.round(r.right),y:Math.round(r.bottom+3)})
+    }}>
+    <svg className="server-waves" width="18" height="18" viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
+      <circle fill="currentColor" stroke="none" cx="12" cy="12" r="2.15"/>
+      <path d="M8 7.6a6 6 0 0 0 0 8.8m8-8.8a6 6 0 0 1 0 8.8"/>
+      <path d="M5.2 4.7a10 10 0 0 0 0 14.6M18.8 4.7a10 10 0 0 1 0 14.6"/>
+    </svg>
+    <span>Listening</span><code>:{ports[0]}</code>
+    {multiple && <small>+{ports.length-1}</small>}
+    <Icon name="pop" size={14}/>
+  </button>
 }
 
 function Split({node,byID,active,tracks}:{node:Tree;byID:Map<string,Pane>;active:string;tracks:Map<string,Track>}) {
+  const {hint}=useShortcuts()
   const ref = React.useRef<HTMLDivElement>(null)
-  const [editingBeacon,setEditingBeacon] = React.useState(false)
   const ratio = 'ratio' in node ? node.ratio : undefined
   const leafPane = 'children' in node ? undefined : byID.get(node.tabs[node.tab])
-  const leafStatus = leafPane ? effectiveStatus(leafPane) : undefined
-  const leafPulsing = leafStatus === 'running' || leafStatus === 'swarm'
+  const agentRunning = leafPane ? agentIsWorking(leafPane) : false
+  const headerOwnerId = `header:${node.key}`
+  const headerHoverRef = React.useRef<{ paneId: string; el: HTMLElement } | null>(null)
   React.useLayoutEffect(()=>{ ref.current?.style.removeProperty('--preview') },[ratio])
-  React.useLayoutEffect(()=>{ if (leafPulsing) syncPulse(ref.current) },[leafPulsing])
+  React.useLayoutEffect(()=>{ if (agentRunning) syncPulse(ref.current) },[agentRunning])
+  React.useEffect(()=>{
+    const cur = headerHoverRef.current
+    if (!cur) return
+    if (!cur.el.isConnected || !cur.el.matches(':hover')) {
+      headerHoverRef.current = null
+      hideCockpitTooltip(headerOwnerId)
+      return
+    }
+    const targetPane = byID.get(cur.paneId)
+    if (!targetPane) {
+      headerHoverRef.current = null
+      hideCockpitTooltip(headerOwnerId)
+      return
+    }
+    showPaneHeaderTooltip(targetPane, cur.el, headerOwnerId, true)
+  },[byID, headerOwnerId])
+  React.useEffect(()=>{
+    const clear = () => {
+      if (!headerHoverRef.current) return
+      headerHoverRef.current = null
+      hideCockpitTooltip(headerOwnerId)
+    }
+    window.addEventListener('blur', clear)
+    document.addEventListener('mouseleave', clear)
+    return () => {
+      window.removeEventListener('blur', clear)
+      document.removeEventListener('mouseleave', clear)
+      clear()
+    }
+  },[headerOwnerId])
   if ('children' in node) {
     const track = tracks.get(node.key)!
     const style = {'--ratio':node.ratio*100+'%', '--min':track.min+'px', '--end':track.end+'px','--gap':gap+'px'} as React.CSSProperties
@@ -159,58 +199,85 @@ function Split({node,byID,active,tracks}:{node:Tree;byID:Map<string,Pane>;active
     </div>
   }
   const pane = leafPane!
-  const paneStatus = leafStatus!
+  const paneStatus = effectiveStatus(pane)
+  const signal = paneSignal(pane)
   const hasAgent = pane.agent !== 'shell'
   const singleAgent = hasAgent && node.tabs.length === 1
-  const agentRunning = hasAgent && (paneStatus === 'running' || paneStatus === 'swarm')
   const groupHasAgent = node.tabs.some(id => byID.get(id)?.agent !== 'shell')
-  const displayTitle = pane.title || agents[pane.agent]
-  const summary = singleAgent ? paneSummary(pane, displayTitle) : ''
+  const summary = paneHeaderSummary(pane, singleAgent)
   const showBeacon = groupHasAgent
+  const hasTurns = hasAgent && !!pane.turns && pane.turns.length > 0
+  const showPromptStrip = hasTurns && pane.agent !== 'codex'
+  const showCodexPill = hasTurns && pane.agent === 'codex'
   return <div ref={ref} className={'leaf'+(pane.id===active?' active':'')+(hasAgent?' has-agent':'')+(singleAgent?' single-agent':'')+(agentRunning?' agent-running':'')} data-group={node.key} data-hue={hasAgent ? (pane.hue || undefined) : undefined} data-agent-group={groupHasAgent ? 'true' : undefined}>
-    <div className="tab-row" onContextMenu={showBeacon ? e=>{ e.preventDefault(); e.stopPropagation(); setEditingBeacon(true) } : undefined}>
+    <div className="tab-row" onContextMenu={e=>{ e.preventDefault(); e.stopPropagation(); openPaneMenu(pane, e.clientX, e.clientY) }}>
       <span className="pane-grip" data-stack="" data-move={pane.id}
         title="Drag the entire pane. Drop in the center to swap, or at an edge to split."/>
-      {editingBeacon && showBeacon ? (
-        <BeaconEditor key={node.key} pane={pane} close={()=>setEditingBeacon(false)}/>
-      ) : <>
-        {showBeacon && pane.label && <button type="button" className="pane-beacon set" data-hue={pane.hue || undefined}
-          onClick={e=>{ e.stopPropagation(); setEditingBeacon(true) }}
-          title={`Beacon: ${pane.label} — click to edit`}>
-          <span className="beacon-label truncate">{pane.label}</span>
-        </button>}
-        {showBeacon && pane.label && !singleAgent && <i className="tab-sep" aria-hidden="true"/>}
-        <div className="tabs" role="tablist" aria-label="Terminals">{node.tabs.map(id=>{
-          const p = byID.get(id)!
-          const pStatus = effectiveStatus(p)
-          const pTitle = p.title || agents[p.agent]
-          return <button className={'tab '+pStatus+(id===pane.id?' picked':'')} key={id}
-            data-signal={paneSignal(p)} data-move={id} role="tab" aria-selected={id===pane.id} onClick={()=>act('select',p)}
-            onDoubleClick={()=>act('rename',p)} title={pTitle+' · '+paneLabel(p)+'\n'+tilde(p.cwd)}>
-            {!singleAgent && node.tabs.length > 1 && <i className="tab-dot" aria-hidden="true"/>}
-            <AgentSprite agent={p.agent} model={p.model} status={pStatus} reason={p.attentionReason} stale={p.stale} size={14} calmIdle />
-            <span className="truncate">{pTitle}</span>
-            <AttentionDot pane={p}/>
-          </button>
-        })}</div>
-        {!groupHasAgent && <Tool name="plus" size={15} label="New tab in pane  ⌥⌘T" hit={()=>act('tab',pane)}/>}
-        <div className="grow pane-header-space" data-stack="" data-move={pane.id} onDoubleClick={()=>act('zoom',pane)}>
-          {summary && <span className="pane-summary truncate" title={summary}>{summary}</span>}
-        </div>
-        <div data-signal={paneSignal(pane)} className={'leaf-state '+paneStatus}><i className="dot"/>{pane.agent!=='shell'||paneSignal(pane)?paneLabel(pane):''}</div>
-      </>}
+      {showBeacon && pane.label && <button type="button" className="pane-beacon set" data-hue={pane.hue || undefined}
+        onClick={e=>{
+          e.stopPropagation()
+          const r = e.currentTarget.getBoundingClientRect()
+          openPaneMenu(pane, r.left, r.bottom + 3)
+        }}
+        title={`Beacon: ${pane.label} — click for pane options`}>
+        <span className="beacon-label truncate">{pane.label}</span>
+      </button>}
+      {showBeacon && pane.label && !singleAgent && <i className="tab-sep" aria-hidden="true"/>}
+      <div className="tabs" role="tablist" aria-label="Terminals">{node.tabs.map(id=>{
+        const p = byID.get(id)!
+        const pStatus = effectiveStatus(p)
+        const pTitle = paneHeaderTitle(p, agents[p.agent])
+        return <button className={'tab '+pStatus+(id===pane.id?' picked':'')} key={id}
+          data-signal={paneSignal(p)} data-move={id} role="tab" aria-selected={id===pane.id} onClick={()=>act('select',p)}
+          onDoubleClick={()=>act('rename',p)}
+          onMouseEnter={e=>{ headerHoverRef.current = { paneId: p.id, el: e.currentTarget }; showPaneHeaderTooltip(p, e.currentTarget, headerOwnerId) }}
+          onMouseLeave={()=>{ headerHoverRef.current = null; hideCockpitTooltip(headerOwnerId) }}
+          onMouseDown={()=>{ headerHoverRef.current = null; hideCockpitTooltip(headerOwnerId) }}>
+          {!singleAgent && node.tabs.length > 1 && <i className="tab-dot" aria-hidden="true"/>}
+          <AgentSprite agent={p.agent} model={p.model} status={pStatus} reason={p.attentionReason} stale={p.stale} size={14} calmIdle />
+          <span className="truncate">{pTitle}</span>
+          {id!==pane.id && p.inbox && <span className="tab-inbox" title="Pending inbox tasks">{p.inbox.count}</span>}
+          <AttentionDot pane={p}/>
+        </button>
+      })}</div>
+      {!groupHasAgent && <Tool name="plus" size={15} label={hint('New tab in pane','tab')} hit={()=>act('tab',pane)}/>}
+      <div className="grow pane-header-space" data-stack="" data-move={pane.id} onDoubleClick={()=>act('zoom',pane)}>
+        {summary && <span className="pane-summary truncate"
+          onMouseEnter={e=>{ headerHoverRef.current = { paneId: pane.id, el: e.currentTarget }; showPaneHeaderTooltip(pane, e.currentTarget, headerOwnerId) }}
+          onMouseLeave={()=>{ headerHoverRef.current = null; hideCockpitTooltip(headerOwnerId) }}
+          onMouseDown={()=>{ headerHoverRef.current = null; hideCockpitTooltip(headerOwnerId) }}>{summary}</span>}
+      </div>
+      {pane.inbox && <PaneInbox pane={pane} byID={byID}/>}
+      {showCodexPill && <CodexTurnPill pane={pane}/>}
+      {paneStatus==='serving' && !signal ? <ServerFlag pane={pane}/> :
+      <button type="button" data-signal={signal} className={'leaf-state '+paneStatus}
+        aria-haspopup="menu"
+        title="Pane options · Mark as unread, color, rename"
+        onClick={e=>{
+          e.stopPropagation()
+          const r = e.currentTarget.getBoundingClientRect()
+          openPaneMenu(pane, r.left, r.bottom + 3)
+        }}>
+        <i className="dot"/>{hasAgent||signal?paneLabel(pane):''}
+      </button>}
     </div>
+    {showPromptStrip && <PromptStrip pane={pane} active={pane.id===active}/>}
     <div data-pane={pane.id} data-incarnation={pane.incarnation} className="terminal-rect" aria-hidden="true"/>
     {pane.agent!=='shell' && <PaneCockpit pane={pane} active={pane.id===active}/>}
   </div>
 }
 
+// An update in a different workspace preserves this workspace's pane array
+// and tree. Keep the entire terminal subtree mounted without rendering it.
+const TerminalTree = React.memo(Split)
+
 function Toolbar({s,w,p}:{s:DesktopSnapshot;w:Space;p:Pane}) {
+  const {hint,keys}=useShortcuts()
   const stagedCount = s.chiefDeck?.staged.length ?? 0
   const inChiefSplit = s.mode==='chief' && !s.chiefDeck?.fullManifold
   const inFullManifold = s.mode==='chief' && !!s.chiefDeck?.fullManifold
   return <header data-titlebar className={'toolbar'+(!s.sidebarVisible?' pad':'')}>
-    {!s.sidebarVisible && <Tool name="sidebar" label="Show sidebar  ⌘B" hit={()=>post('sidebar')}/>}
+    {!s.sidebarVisible && <Tool name="sidebar" label={hint('Show sidebar','sidebar')} hit={()=>post('sidebar')}/>}
     {s.mode==='chief' ? (
       <div className="crumbs" title="Global Chief Command Deck (~)">
         <Icon name="chief" size={15}/><b className="truncate">{inFullManifold ? 'Manifold' : 'Chief'}</b>
@@ -231,13 +298,13 @@ function Toolbar({s,w,p}:{s:DesktopSnapshot;w:Space;p:Pane}) {
     )}
     <div className="grow"/>
     {s.mode==='terminal' && <div className="layout-tools">
-      <Tool name="search" label="Find  ⌘F" on={s.search} hit={()=>post('find')}/>
-      <Tool name="x" label="Split right  ⌘D" hit={()=>act('x',p)}/>
-      <Tool name="y" label="Split down  ⇧⌘D" hit={()=>act('y',p)}/>
-      {w.panes.length>1 && <Tool name={s.zoomed?'compress':'expand'} label="Zoom pane  ⇧⌘↩" on={s.zoomed} hit={()=>post('zoom')}/>}
+      <Tool name="search" label={hint('Find','find')} on={s.search} hit={()=>post('find')}/>
+      <Tool name="x" label={hint('Split right','x')} hit={()=>act('x',p)}/>
+      <Tool name="y" label={hint('Split down','y')} hit={()=>act('y',p)}/>
+      {w.panes.length>1 && <Tool name={s.zoomed?'compress':'expand'} label={hint('Zoom pane','zoom')} on={s.zoomed} hit={()=>post('zoom')}/>}
     </div>}
     {inChiefSplit && <div className="layout-tools">
-      <Tool name="search" label="Find in Chief terminal  ⌘F" on={s.search} hit={()=>post('find')}/>
+      <Tool name="search" label={hint('Find in Chief terminal','find')} on={s.search} hit={()=>post('find')}/>
     </div>}
     {s.mode!=='terminal' && <button className="toolbar-button" onClick={()=>post('terminal')}><Icon name="terminal"/>Terminal</button>}
     {s.reviews.length>0 && <button className="review-now" onClick={()=>post('reviewTool',{...s.reviews[0]})}>
@@ -245,18 +312,18 @@ function Toolbar({s,w,p}:{s:DesktopSnapshot;w:Space;p:Pane}) {
     {s.devStatus && s.devStatus.state!=='live' && <button
       className={'toolbar-button dev-pill is-'+s.devStatus.state}
       title={s.devStatus.reason+(s.devStatus.files.length?'\nChanged: '+s.devStatus.files.join(', '):'')}
-      onClick={()=>post('settings')}>
+      onClick={()=>post('openSettings',{text:'advanced'})}>
       <i className="dev-pill-dot" aria-hidden="true"/>
       <span>{s.devStatus.state==='rebuild'?'Rebuild DEV':s.devStatus.state==='paused'?'Rebuild required':s.devStatus.state==='error'?'Build error':'Watcher off'}</span>
     </button>}
     <div className="divider"/>
-    <button className="toolbar-button mc-trigger" title="Mission Control  ⌘K" onClick={()=>post('missionControl')}>
-      <Icon name="search" size={12}/><span>Mission</span><kbd>⌘K</kbd>
+    <button className="toolbar-button mc-trigger" title={hint('Mission Control','missionControl')} onClick={()=>post('missionControl')}>
+      <Icon name="search" size={12}/><span>Mission</span>{keys.missionControl && <kbd>{keys.missionControl}</kbd>}
     </button>
-    <button className={'toolbar-button'+(inChiefSplit?' on':'')} title="Global Chief Command Deck  ⌘0" onClick={()=>post(inChiefSplit?'chief':'openChief')}>
+    <button className={'toolbar-button'+(inChiefSplit?' on':'')} title={hint('Global Chief Command Deck','openChief')} onClick={()=>post(inChiefSplit?'chief':'openChief')}>
       <Icon name="chief"/>Chief{stagedCount>0 && <span className="badge blue">{stagedCount}</span>}
     </button>
-    <button className={'toolbar-button'+(inFullManifold?' on':'')} title="Full-width Fleet Manifold  ⇧⌘B" onClick={()=>post('board')}><Icon name="layers"/>Manifold</button>
+    <button className={'toolbar-button'+(inFullManifold?' on':'')} title={hint('Full-width Fleet Manifold','board')} onClick={()=>post('board')}><Icon name="layers"/>Manifold</button>
   </header>
 }
 
@@ -281,10 +348,10 @@ function App({s}:{s:DesktopSnapshot}) {
   React.useInsertionEffect(()=>{receive(s)},[s])
   const ref = React.useRef<HTMLDivElement>(null)
   const w = s.workspaces.find(o=>o.id===s.current)!
-  const byID = new Map(w.panes.map(p=>[p.id,p]))
+  const byID = React.useMemo(()=>new Map(w.panes.map(p=>[p.id,p])),[w.panes])
   const p = byID.get(s.active)!
   const center = React.useRef<HTMLDivElement>(null)
-  const {minimum,tracks} = sizeTree(w.tree)
+  const {minimum,tracks} = React.useMemo(()=>sizeTree(w.tree),[w.tree])
   const [tooSmall,setTooSmall] = React.useState(false)
   // WebKit can defer ResizeObserver while a resize gesture is in flight.
   // Read the actual clamped sidebar layout on pointer moves as well. Only
@@ -307,9 +374,12 @@ function App({s}:{s:DesktopSnapshot}) {
   const compact = !s.zoomed && s.mode==='terminal' && 'children' in w.tree && tooSmall
   const movable=!!s.paneMoves && s.mode==='terminal' && !s.zoomed && !compact && w.panes.length>1
   const drag=usePaneDrag(movable,s.layout,byID,w.tree)
-  const ids=w.panes.map(item=>item.id)
-  const tree = s.zoomed ? {key:p.id,tabs:[p.id],tab:0} :
-    compact ? {key:'compact',tabs:ids,tab:ids.indexOf(p.id)} : w.tree
+  const tree = React.useMemo<Tree>(()=>{
+    if (s.zoomed) return {key:p.id,tabs:[p.id],tab:0}
+    if (!compact) return w.tree
+    const tabs=w.panes.map(item=>item.id)
+    return {key:'compact',tabs,tab:tabs.indexOf(p.id)}
+  },[s.zoomed,compact,p.id,w.tree,w.panes])
   React.useLayoutEffect(()=>{
     const obs = new ResizeObserver(entries=>{
       for (const {target} of entries) {
@@ -321,19 +391,17 @@ function App({s}:{s:DesktopSnapshot}) {
     syncLayout()
     return ()=>obs.disconnect()
   },[s.generation,s.layout,compact,s.active,s.mode,s.chiefDeck?.split,s.chiefDeck?.fullManifold,s.chiefDeck?.pane?.id])
-  const paneIdentities=w.panes.map(p=>p.id+':'+p.incarnation).join('/')
+  const paneIdentities=w.panes.map(p=>p.id+':'+p.incarnation+':'+p.agent+':'+(p.turns?.length?1:0)).join('/')
   React.useLayoutEffect(()=>{measure()},[paneIdentities,s.sidebar,s.sidebarVisible,s.search,s.zoomed,
     s.navigation?.back,s.navigation?.forward,s.chiefDeck?.pane?.incarnation])
   React.useEffect(()=>{ hideCockpitTooltip() },[s.mode,s.current,s.zoomed])
   const footPane = s.mode==='chief' && s.chiefDeck?.pane ? s.chiefDeck.pane : p
   const width = !s.navigation && s.sidebar===268 ? sidebar.initial : s.sidebar
-  const noticeOn = s.completionColor ? contrastInk(s.completionColor.start, s.completionColor.end) : '#ffffff'
   const style = {'--width':(s.sidebarVisible?width:0)+'px',
     '--completion':s.completionColor && noticeInk(s.completionColor.start),
-    '--completion-end':s.completionColor && noticeInk(s.completionColor.end),
-    '--notice-on':noticeOn,
-    '--notice-shadow':noticeOn==='#ffffff'?'0 1px 1px rgba(0,0,0,.22)':'none'} as React.CSSProperties
-  return <div ref={ref} style={style} data-theme={s.theme} className={'app'+(s.sidebarVisible?'':' no-rail')}>
+    '--completion-end':s.completionColor && noticeInk(s.completionColor.end)} as React.CSSProperties
+  return <div ref={ref} style={style} data-theme={s.theme} data-completion={s.completionColor?.key}
+    className={'app'+(s.sidebarVisible?'':' no-rail')}>
     {s.sidebarVisible && <><Rail s={s} w={w}/><Handle axis="x" value={width} resize={checkSpace}/></>}
     <div className="main">
       <Toolbar s={s} w={w} p={p}/>
@@ -342,7 +410,7 @@ function App({s}:{s:DesktopSnapshot}) {
           {s.mode==='chief' || s.mode==='board' ? (
             <>{s.search && !s.chiefDeck?.fullManifold && <Search/>}<ChiefDeck s={s} w={w}/></>
           ) : s.mode==='settings' ? <Preferences s={s} w={w}/> :
-            <>{s.search && <Search/>}<div className="canvas" data-movable={movable} {...drag}><Split key={tree.key} node={tree} byID={byID} active={s.active} tracks={tracks}/></div></>}
+            <>{s.search && <Search/>}<div className="canvas" data-movable={movable} {...drag}><TerminalTree key={tree.key} node={tree} byID={byID} active={s.active} tracks={tracks}/></div></>}
         </div>
       </div>
       <footer data-signal={paneSignal(footPane)} className={'foot '+footPane.status}>
@@ -394,11 +462,15 @@ window.gejuReceive = s=>{
   if (s.generation !== window.gejuDocument) return
   const { memoryDrafts, ...view } = s as DesktopSnapshot & { memoryDrafts?:Record<string,MemoryDrafts> }
   if (!incoming && memoryDrafts) drafts.restore(memoryDrafts)
+  // A full native snapshot may carry the same key labels in a new object.
+  const prev=incoming?.shortcutLabels
+  if(prev && view.shortcutLabels && Object.keys(prev).length===Object.keys(view.shortcutLabels).length &&
+     Object.keys(prev).every(k=>prev[k]===view.shortcutLabels![k])) view.shortcutLabels=prev
   incoming=view
-  root.render(<App s={view}/>)
+  root.render(<ShortcutLabels.Provider value={view.shortcutLabels ?? {}}><App s={view}/></ShortcutLabels.Provider>)
 }
 window.gejuPatch = patch=>{
-  if(patch.generation!==window.gejuDocument)return false
+  if(patch?.generation!==window.gejuDocument)return false
   const snapshot=applyPanePatch(incoming,patch)
   if(!snapshot)return false
   window.gejuReceive(snapshot)

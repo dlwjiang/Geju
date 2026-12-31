@@ -1,6 +1,9 @@
-import { DatabaseSync, type SQLInputValue, type StatementSync } from 'node:sqlite'
-import { requireFact, u64, hash, type Fields } from './domain.ts'
+import { DatabaseSync, type SQLInputValue, type SQLOutputValue, type StatementSync } from 'node:sqlite'
+import { Rejected, requireFact, u64, hash, type Fields } from './domain.ts'
 import { schema } from './schema.ts'
+
+const lockWaitMs = 1500
+const sqliteBusy = 5
 
 export class Ledger {
   private db:DatabaseSync
@@ -11,7 +14,7 @@ export class Ledger {
     this.epoch = epoch
     this.gen = gen
     this.db = new DatabaseSync(file)
-    this.db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=1500; PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF; PRAGMA temp_store=MEMORY')
+    this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=${lockWaitMs}; PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF; PRAGMA temp_store=MEMORY`)
     try {
       this.transaction(()=>{
         requireFact(Number(this.one('PRAGMA user_version')?.user_version) <= 3,'unsupported_database')
@@ -27,7 +30,7 @@ export class Ledger {
           'INSERT INTO task_completions(task,workspace,epoch,sender,source) '+
           'SELECT t.id,t.workspace,t.epoch,t.sender,t.source FROM tasks t LEFT JOIN outbox o ON o.id=t.id '+
           "WHERE t.state NOT IN ('Pending','Claimed') ORDER BY coalesce(o.updated,t.created),t.rowid")
-      },true)
+      },{initial:true})
     } catch (e) { this.close();throw e }
   }
   private query(sql:string) {
@@ -43,9 +46,31 @@ export class Ledger {
   all<T=Fields>(sql:string,...params:SQLInputValue[]):T[] {
     return this.query(sql).all(...params) as T[]
   }
+  tuples(sql:string,...params:SQLInputValue[]):SQLOutputValue[][] {
+    const stmt=this.query(sql)
+    if(!stmt.setReturnArrays) return stmt.all(...params).map(Object.values)
+    // Cached statements are shared with one() and all(), which expect names.
+    stmt.setReturnArrays(true)
+    try { return stmt.all(...params) as unknown as SQLOutputValue[][] }
+    finally { stmt.setReturnArrays(false) }
+  }
   run(sql:string,...params:SQLInputValue[]) { return Number(this.query(sql).run(...params).changes) }
-  transaction<T>(task:()=>T,initial=false):T {
-    this.db.exec('BEGIN IMMEDIATE')
+  private begin(deadline:number) {
+    // Only bound the wait to acquire the writer. SQLite's setting belongs to
+    // the connection, so restore it before user code or a later transaction.
+    const wait=Number.isFinite(deadline) ? Math.max(0,Math.floor(deadline-Date.now())) : lockWaitMs
+    if(wait>=lockWaitMs) return this.db.exec('BEGIN IMMEDIATE')
+    this.db.exec('PRAGMA busy_timeout='+wait)
+    try {
+      this.db.exec('BEGIN IMMEDIATE')
+    } catch(error) {
+      // No request has run yet. Never classify a commit failure as retryable.
+      if((error as {errcode?:number})?.errcode===sqliteBusy) throw new Rejected('busy')
+      throw error
+    } finally { this.db.exec('PRAGMA busy_timeout='+lockWaitMs) }
+  }
+  transaction<T>(task:()=>T,{initial=false,deadline=Infinity}:{initial?:boolean;deadline?:number}={}):T {
+    this.begin(deadline)
     try {
       if(!initial) {
         const lease = this.one('SELECT * FROM lease WHERE singleton=1')

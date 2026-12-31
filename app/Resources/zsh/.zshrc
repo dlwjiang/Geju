@@ -10,6 +10,14 @@ fi
 if [[ $_geju_original_rc == $HOME ]]; then unset ZDOTDIR; else export ZDOTDIR=$_geju_original_rc; fi
 unset _geju_original_rc _geju_rc_dir
 [[ -o interactive && -x "$GEJU_BIN" && -n "$GEJU_CAP" ]] || return 0
+if [[ -n ${_geju_restore_scrollback:-} ]]; then
+  _geju_sb_dir=$_geju_restore_scrollback
+  unset _geju_restore_scrollback
+  if [[ -n ${GEJU_SURFACE:-} ]] && "$GEJU_BIN" _restore-scrollback "$_geju_sb_dir" "$GEJU_SURFACE" 2>/dev/null; then
+    printf '\033[0;2m─── restored scrollback ───\033[0m\n'
+  fi
+  unset _geju_sb_dir
+fi
 typeset -g _geju_last_directory=''
 typeset -gi _geju_refresh=1
 typeset -gU path
@@ -21,9 +29,9 @@ _geju_prompt() {
     _geju_last_directory=$PWD
     "$GEJU_BIN" prompt </dev/null >/dev/null 2>&1
   fi
-  if [[ -n $_geju_requested_agent ]]; then
+  if [[ -n ${_geju_requested_agent:-} ]]; then
     local agent=$_geju_requested_agent resume=$_geju_requested_resume
-    unset _geju_requested_agent _geju_requested_resume
+    unset _geju_requested_agent _geju_requested_resume _geju_requested_command
     if [[ -n $resume && $resume != -* && $resume != *[^[:alnum:]_-]* ]]; then
       case $agent in
         agy) "$GEJU_BIN" run agy --conversation "$resume" ;;
@@ -34,6 +42,11 @@ _geju_prompt() {
     else
       "$GEJU_BIN" run "$agent"
     fi
+    "$GEJU_BIN" prompt </dev/null >/dev/null 2>&1
+  elif [[ -n ${_geju_requested_command:-} ]]; then
+    local cmd=$_geju_requested_command
+    unset _geju_requested_command
+    eval "$cmd"
     "$GEJU_BIN" prompt </dev/null >/dev/null 2>&1
   fi
   return 0

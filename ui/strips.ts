@@ -90,6 +90,22 @@ export function paneSummary(p:Pane,displayTitle:string) {
   return ''
 }
 
+// Primary header label for a pane tab. Respects manual renames (alias);
+// otherwise surfaces the freshest live agent description instead of a stale title.
+export function paneHeaderTitle(p:Pane,fallback:string) {
+  if (p.alias) return p.alias
+  if (p.agent==='shell') return p.title || fallback
+  return paneSummary(p,'') || p.title || fallback
+}
+
+// Secondary grey description in a single-agent pane header — only shown when
+// the user manually renamed the tab so their custom label stays primary while
+// the up-to-date description remains visible alongside it.
+export function paneHeaderSummary(p:Pane,singleAgent:boolean) {
+  if (!singleAgent || p.agent==='shell' || !p.alias) return ''
+  return paneSummary(p,p.alias)
+}
+
 // The reason for asking a person to look is independent from execution.
 // Old hosts expose only the original strip, so keep their labels and colors.
 export type Signal = 'input' | 'result' | 'manual' | 'legacy'
@@ -109,6 +125,11 @@ export function paneSignal(p:Pane):Signal|undefined {
 export function effectiveStatus(p:Pane):Strip {
   if (p.status==='ready' && (p.tasks??0)>0 && !p.stale) return 'running'
   return p.status
+}
+// An unread result or an open question can coexist with independent work.
+export function agentIsWorking(p:Pane) {
+  return p.agent!=='shell' && !p.stale &&
+    (p.status==='running' || p.status==='swarm' || p.workers>0 || (p.tasks??0)>0)
 }
 export function paneLabel(p:Pane) {
   const status=effectiveStatus(p)
@@ -142,6 +163,11 @@ export function attentionSummary(panes:readonly Pane[]) {
   return { unread, blocked, results, manual, legacy, summary, badge }
 }
 
+// High ports are typically agent IPC. Keep the unfiltered list in the footer.
+export function serverPorts(p:Pane) {
+  return p.agent==='shell' ? p.ports.filter(n=>n>=1 && n<49152) : []
+}
+
 const priority:Record<Strip,number>={approve:0,swarm:2,running:3,done:4,ready:5,unknown:6,serving:7,shell:8}
 export function card(w:Space) {
   const root=workspaceRoot(w.panes)
@@ -149,8 +175,7 @@ export function card(w:Space) {
   const inRoot=(p:Pane)=>project(shortPath(p.cwd))===root
   const branch=(!root || inRoot(here)) && here.branch || w.panes.find(p=>inRoot(p)&&p.branch)?.branch || ''
   const rows=w.panes.map(p=>{
-    // High ports are typically agent IPC. Preserve raw ports in the terminal footer.
-    const ports=p.agent==='shell'?p.ports.filter(n=>n>=1 && n<49152):[]
+    const ports=serverPorts(p)
     const raw=effectiveStatus(p)
     const status:Strip=raw==='serving' && !ports.length?'shell':raw
     const rank=needsInput(p)?0:priority[status]

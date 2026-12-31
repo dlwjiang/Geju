@@ -2,12 +2,53 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { ActivityMark, Tree } from '../protocol/types.ts'
 import { buildBars } from '../ui/activity.ts'
+import { badgeDigits, badgeWidth } from '../ui/badge-digits.ts'
+import { configIssue, notificationMode, summaryStatus } from '../ui/settings.ts'
 import { clamp, computeSlotTops, gap, limits, paneZone, peerShift, resolveTargetSlot, rubberBand, sizeTree } from '../ui/layout.ts'
-import { actionable, attentionSummary, card, paneLabel, paneSignal, paneSummary, quietActivity, shortPath, statusLabel, stripName, workspaceRoot } from '../ui/strips.ts'
+import { actionable, agentIsWorking, attentionSummary, card, paneHeaderSummary, paneHeaderTitle, paneLabel, paneSignal, paneSummary, quietActivity, serverPorts, shortPath, statusLabel, stripName, workspaceRoot } from '../ui/strips.ts'
 import { pane, workspace } from './fake.ts'
 
 const leaf=(key:string):Tree=>({key,tabs:[key],tab:0})
 const split=(key:string,axis:'x'|'y',a:Tree,b:Tree,ratio=.5):Tree=>({key,axis,children:[a,b],ratio})
+
+test('inline workspace counts have stable widths, complete numerals and distinct 6 and 9',()=>{
+  for(const count of [1,7,8,9,10,11,12,99,100,234,567,890,999]){
+    const glyphs=badgeDigits(count)
+    assert.equal(badgeWidth(count),count<10?15:count<100?22:29)
+    assert.equal(glyphs.length,String(count).length)
+    assert.ok(glyphs.every(g=>g.d.startsWith('M') && !g.transform.includes('NaN')))
+  }
+  assert.notDeepEqual(badgeDigits(6),badgeDigits(9))
+})
+
+test('summary status follows the available target and never attributes a stale result to a different CLI',()=>{
+  const last={provider:'auto' as const,model:'',available:['codex','agy'],activeProvider:'codex',activeModel:'previous'}
+  assert.deepEqual(summaryStatus(last),{target:'codex',label:'Last run · Codex · previous',tone:'on'})
+  assert.equal(summaryStatus({...last,provider:'agy',available:['codex']}).label,'Antigravity unavailable · Text only')
+  assert.equal(summaryStatus({...last,provider:'codex',available:[]}).tone,'warn')
+  assert.equal(summaryStatus({...last,available:[]}).label,'No CLI found · Text only')
+  assert.equal(summaryStatus({...last,target:'agy',failure:'login'}).label,'Antigravity · No result yet')
+  assert.equal(summaryStatus({...last,disabled:true}).target,'')
+  assert.equal(summaryStatus({...last,provider:'off'}).label,'Text only')
+  for(const failure of ['login','limit','unsupported','timeout','protocol','unavailable','failed'] as const){
+    const state=summaryStatus({...last,failure})
+    assert.equal(state.tone,'warn')
+    assert.match(state.label,/Text fallback/)
+    assert.doesNotMatch(state.label,/previous/)
+  }
+})
+
+test('notification choice survives system denial and config issues block file edits only when necessary',()=>{
+  for(const sound of [false,true]){
+    assert.equal(notificationMode({enabled:false,sound,permission:'authorized'}),'off')
+    assert.equal(notificationMode({enabled:true,sound,permission:'denied'}),sound?'sound':'silent')
+  }
+  const cfg={path:'config.json',exists:true,ghosttyTheme:false,scrollbackRestore:true,claudeTeamsSplits:false,shortcuts:[]}
+  assert.match(configIssue({...cfg,state:'changed'}),/outside Geju/)
+  assert.match(configIssue({...cfg,state:'invalid'}),/can’t read/)
+  assert.equal(configIssue({...cfg,state:'missing',exists:false}),'')
+  assert.equal(configIssue({...cfg,state:'loaded'}),'')
+})
 
 test('pane drops use relative edge bands, prefer the nearest edge and reject off-pane releases',()=>{
   assert.equal(paneZone(.5,.5),'center')
@@ -179,6 +220,50 @@ test('paneSummary surfaces recent agent activity alongside custom aliases withou
   assert.equal(paneSummary(shell,'zsh'),'')
 })
 
+test('paneHeaderTitle and paneHeaderSummary show one live line by default and split only on manual rename',()=>{
+  const p=pane('ag')
+  p.cwd='/work/yubai'
+  p.title='Investigate phantom moved to today toasts'
+  p.sessionTitle='Investigate phantom moved to today toasts'
+  p.latestSummary='Good catch — inspecting live DOM transitions'
+  // Default (no manual rename): single up-to-date primary line, no grey summary
+  assert.equal(paneHeaderTitle(p,'Antigravity'),'Good catch — inspecting live DOM transitions')
+  assert.equal(paneHeaderSummary(p,true),'')
+  // Active question takes priority on the single line
+  p.questions=['Approve git push to main?']
+  assert.equal(paneHeaderTitle(p,'Antigravity'),'Approve git push to main?')
+  assert.equal(paneHeaderSummary(p,true),'')
+  // Manual rename: custom alias becomes primary line and live description moves to grey summary
+  p.alias='Collapse Debug'
+  assert.equal(paneHeaderTitle(p,'Antigravity'),'Collapse Debug')
+  assert.equal(paneHeaderSummary(p,true),'Approve git push to main?')
+  // Multi-tab groups omit the trailing grey summary
+  assert.equal(paneHeaderSummary(p,false),'')
+  // Falls back cleanly to title/agent when no live description exists yet
+  const fresh=pane('fresh')
+  fresh.title='Initial task'
+  assert.equal(paneHeaderTitle(fresh,'Antigravity'),'Initial task')
+  assert.equal(paneHeaderSummary(fresh,true),'')
+  // Shells keep their own title with no summary
+  const sh=pane('sh','shell')
+  sh.title='zsh'
+  sh.alias='Dev Server'
+  assert.equal(paneHeaderTitle(sh,'Shell'),'Dev Server')
+  assert.equal(paneHeaderSummary(sh,true),'')
+})
+
+test('server flags and workspace rows share the shell port filter without changing raw ports',()=>{
+  const shell=pane('weather','shell')
+  shell.status='serving'
+  shell.ports=[3000,5173,49151,49152,65535]
+  assert.deepEqual(serverPorts(shell),[3000,5173,49151])
+  assert.deepEqual(card(workspace('w',[shell])).shells[0].ports,serverPorts(shell))
+  assert.deepEqual(shell.ports,[3000,5173,49151,49152,65535])
+  assert.deepEqual(serverPorts({...shell,agent:'codex'}),[])
+  assert.deepEqual(serverPorts({...shell,ports:[49152]}),[])
+  assert.deepEqual(serverPorts({...shell,ports:[]}),[])
+})
+
 test('blocked agents, workers, ready sessions and serving shells have stable priorities and ages',()=>{
   const ready=pane('a'), waiting=pane('b'), running=pane('c'), workers=pane('d')
   const plain=pane('e','shell'), server=pane('f','shell')
@@ -231,6 +316,21 @@ test('agent activity and worker counts never create unread badges or reorder pee
   assert.equal(bgCard.agents[0].status,'running')
   assert.equal(paneLabel(bg),'Working')
   assert.equal(statusLabel(bgCard.agents[0],bg.changedAt+10_000),'running · 10s')
+})
+
+test('status bar color follows live work in each pane regardless of focus',()=>{
+  const p=pane('a','agy')
+  for(const foreground of [true,false]) {
+    p.foreground=foreground
+    for(const status of ['running','swarm','ready','approve','done','unknown'] as const) {
+      assert.equal(agentIsWorking({...p,status}),status==='running'||status==='swarm')
+    }
+    assert.equal(agentIsWorking({...p,status:'approve',execution:'running',questions:['Review']}),false)
+    assert.equal(agentIsWorking({...p,status:'ready',tasks:1}),true)
+    assert.equal(agentIsWorking({...p,status:'done',workers:1}),true)
+    assert.equal(agentIsWorking({...p,status:'running',stale:true,tasks:1}),false)
+    assert.equal(agentIsWorking({...p,status:'running',agent:'shell'}),false)
+  }
 })
 
 test('unread priority is independent of lasting input status',()=>{

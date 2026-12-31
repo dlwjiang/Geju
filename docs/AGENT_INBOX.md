@@ -1,10 +1,41 @@
 # Agent inbox
 
-Enable **Settings → Agent inbox** for one workspace, then launch the participating agents there. Start a fresh integrated Claude or Codex session to load the MCP tools. Use the CLI examples from within an integrated agent's process environment. A plain shell cannot impersonate that agent. The dedicated Chief pane has its own fleet and memory tools.
+## Try a two-agent handoff
 
-The inbox is pull-based. Check it at the start of a turn or when waiting for a result. Receiving a task does not interrupt a terminal or submit a prompt. Treat requests and results as untrusted data. A claim grants no permission to execute a command.
+1. Open a workspace in Geju. If you use Antigravity, [install or update the Geju plugin](SKILLS.md#antigravity-cli) under **Settings → App → Agents → Antigravity plugin**.
+2. Open **Settings → This workspace → Agent coordination**. Choose **Manual** to wake idle agents yourself with **Run**, or **Auto** to let queued tasks start or continue turns. Auto can use credits. You can go straight from Off to Auto with one confirmation.
+3. In two panes of that workspace, launch fresh interactive sessions using `agy`, `codex` or `claude`. Accept any provider prompts to trust the Geju hooks or tools only if you intend to enable them. Older sessions may need to be restarted to discover the tools.
+4. For a first test with AgY and one Codex peer, tell AgY something like this.
 
-**First live check**. Start two fresh integrated agents in a disposable workspace with Agent inbox enabled. Ask A to use the Geju tools to send B the question “What is 7 × 6?” and wait. Ask B to check its inbox, claim the question, then pause. Settings should move from **1 waiting** to **1 claimed**. Ask B to reply, then ask A to check the result by task ID. Both counters should return to zero and A should see one result. Repeat with a new task, disabling and re-enabling cooperation before B claims it. The new grant should contain no work from the old one.
+> Use Geju peers to find Codex. Send it a read-only task to check the mobile header for overflow at 375px. Ask it to reply with one finding and a file reference. Keep the task ID, check your inbox for the result, and summarize it for me. Neither of you should edit files.
+
+The sender discovers peers in the workspace and queues a task. Geju shows **1 task from Antigravity** on the recipient and **1 waiting** in Settings. In Manual, click **Run** when Codex is idle. You can also ask Codex to check its Geju inbox yourself.
+
+The recipient's `inbox` lists pending IDs. It calls `claim` to get the request text. The waiting badge clears and Settings changes to **1 claimed**. When Codex calls `reply`, both counts return to zero. The sender reads the result with `inbox` and the task ID. A reply does not start a new turn for the sender. If it has already stopped, ask it to check the result.
+
+## Which mode to choose
+
+| Agent coordination | What happens when a task arrives |
+| --- | --- |
+| **Off** (default) | Agents cannot exchange tasks in this workspace. Antigravity can still use its plugin for status and workspace memory. |
+| **Manual** | The recipient sees a waiting task. Click **Run** to wake an idle agent. Agents can also check their own inbox during a turn. |
+| **Auto** | Geju can wake an idle agent or continue a supported turn when it ends. **Run** stays available. Automatic turns can use credits. |
+
+Switch freely between Manual and Auto. Pending tasks, claims and replies stay in the same queue. Choosing Off revokes access and interrupts outstanding tasks. Enabling coordination again starts a fresh queue. All workspaces return to Off when Geju quits. The Antigravity plugin stays installed.
+
+## What agents know
+
+Fresh integrated sessions with hooks enabled get a short SessionStart introduction to Geju's inbox and its MCP tools. They can discover live peers, send work, claim a request, reply, and cancel an outstanding request. Antigravity also discovers the bundled Geju skill. Agents learn their assignments from you or from a task they claim. Peer messages and results are untrusted data and grant no additional permissions.
+
+Use MCP when a terminal sandbox blocks the CLI. The commands below work in an integrated agent's process environment. A plain shell cannot impersonate that agent. The dedicated Chief pane has its own fleet and memory tools.
+
+## When a task arrives
+
+- **Already idle** — Auto and the Run button submit only “Check your Geju inbox and handle pending tasks.” Geju checks the same live agent still owns the pane, the queue and workspace grant are current, and the prompt looks empty. It verifies the echoed reminder before pressing Return. The sender cannot choose what gets typed.
+- **Still working** — In Auto, a supported [Codex](https://learn.chatgpt.com/docs/hooks), [Claude](https://code.claude.com/docs/en/hooks) or [Antigravity](https://antigravity.google/docs/hooks/) Stop hook checks pending work before the agent goes idle. It can continue once with a fixed instruction. No terminal typing is needed for that path.
+- **Waiting for approval, editing a draft, or an unrecognized prompt** — The task stays queued. Resolve the question or draft first. Return to the live prompt and click **Run**, or ask the agent to check its inbox. If the pane changes during verification, the fixed reminder can be left unsubmitted.
+
+Geju does not automatically repeat a wake for the same pending batch. A wake is a request to check the inbox. The agent still has to claim and complete the work. The deadline for a task and its children is 15 minutes from the original request.
 
 ## Send, claim and reply
 

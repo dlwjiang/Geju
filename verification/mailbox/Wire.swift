@@ -10,6 +10,15 @@ struct LocalRejection: Error {
 enum Wire {
     private static var stamp:String?
     static func request(_ path:String,_ body:JSON) throws -> JSON {
+        if path == "offline-fixture", body["op"] as? String == "launch",
+           let surface = body["surface"] as? String, surface.hasPrefix("agy-") {
+            precondition(body["agent"] as? String == "agy" && body["cap"] as? String == "fixture")
+            return ["ok":true,"result":["cooperate":surface == "agy-inbox"]]
+        }
+        if path == "offline-fixture", body["op"] as? String == "hook", body["surface"] as? String == "wake" {
+            let check = body["checkInbox"] as? Bool == true
+            return ["ok":true,"result":["continueInbox":check, "inboxAvailable":true]]
+        }
         if path == "offline-fixture", let surface=body["surface"] as? String, surface.hasPrefix("brief-") {
             precondition(body["launch"] as? String == "example")
             switch body["op"] as? String {
